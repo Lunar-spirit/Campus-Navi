@@ -19,6 +19,7 @@ export interface Step {
   distanceM: number; // how far this step walks, in meters
   endNodeId: string; // the node where this step finishes
   nodeIds: string[]; // every node in this step, start to end (used to draw this part of the line)
+  endAction: Turn | 'arrive'; // what happens at the end: a turn, going straight on, or arriving
 }
 
 /** What a walker does at a node. */
@@ -61,7 +62,7 @@ export function makeSteps(route: Route, floor: Floor): Step[] {
   if (ids.length === 1) {
     // start and destination are the same node: nothing to walk
     const where = destRoom ?? 'your destination'; // name it if we can
-    return [{ text: `You are already at ${where}.`, distanceM: 0, endNodeId: ids[0], nodeIds: [...ids] }];
+    return [{ text: `You are already at ${where}.`, distanceM: 0, endNodeId: ids[0], nodeIds: [...ids], endAction: 'arrive' }];
   }
 
   // The turn at route position i (needs a node before and after it).
@@ -136,7 +137,8 @@ export function makeSteps(route: Route, floor: Floor): Step[] {
       text = `${walk}${joiner}${actionText(turnAt(to))}`; // "..., then turn left"
     }
 
-    steps.push({ text, distanceM: meters, endNodeId: ids[to], nodeIds: stepIds }); // save the step
+    const endAction = to === last ? 'arrive' : turnAt(to); // what the walker does at the end of this step
+    steps.push({ text, distanceM: meters, endNodeId: ids[to], nodeIds: stepIds, endAction }); // save the step
   }
 
   return steps; // all done

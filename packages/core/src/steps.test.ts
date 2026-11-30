@@ -106,7 +106,7 @@ describe('makeSteps on the sample floor', () => {
 
   it('a route to where you already are is a single step', () => {
     expect(stepsFor('B1-F2-N017', 'B1-F2-N017')).toEqual([
-      { text: 'You are already at Room 214.', distanceM: 0, endNodeId: 'B1-F2-N017', nodeIds: ['B1-F2-N017'] },
+      { text: 'You are already at Room 214.', distanceM: 0, endNodeId: 'B1-F2-N017', nodeIds: ['B1-F2-N017'], endAction: 'arrive' },
     ]);
   });
 });
