@@ -45,9 +45,96 @@
   }
 }
 
-/* People who turned on "Reduce motion" get no animations. */
+/* Destination highlight on arrival. */
+.room--arrived {
+  stroke: #10b981;
+  stroke-width: 4px;
+  fill: #d1fae5;
+  animation: arrived-pulse 1.4s ease-in-out infinite;
+}
+@keyframes arrived-pulse {
+  50% {
+    stroke-width: 7px;
+  }
+}
+
+/* ---------- "You are here" marker ---------- */
+.nav-marker {
+  pointer-events: none;
+}
+.nav-marker__cone {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* A 70° wedge pointing up; rotated to the walking direction from JS. */
+  background: conic-gradient(from -35deg, rgba(37, 99, 235, 0.45) 0deg 70deg, transparent 70deg 360deg);
+  -webkit-mask: radial-gradient(circle, #000 0 30%, rgba(0, 0, 0, 0.6) 45%, transparent 70%);
+  mask: radial-gradient(circle, #000 0 30%, rgba(0, 0, 0, 0.6) 45%, transparent 70%);
+  will-change: transform;
+}
+.nav-marker__dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.35);
+}
+
+/* ---------- Bottom sheet controls ---------- */
+.hold-button {
+  touch-action: none; /* no scrolling or zooming while holding */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none; /* no long-press menu on iPhone */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Thin progress bar that is also a draggable scrubber. */
+.nav-scrubber {
+  --progress: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 24px; /* big enough to grab */
+  background: transparent;
+  touch-action: none;
+  cursor: pointer;
+}
+.nav-scrubber::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #4f46e5 var(--progress), #e2e8f0 var(--progress));
+}
+.nav-scrubber::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #4f46e5 var(--progress), #e2e8f0 var(--progress));
+}
+.nav-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #4f46e5;
+}
+.nav-scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #4f46e5;
+}
+
+/* People who turned on "Reduce motion" get no decorative animations. */
 @media (prefers-reduced-motion: reduce) {
-  .route-flow {
+  .route-flow,
+  .room--arrived {
     animation: none;
   }
   .room,

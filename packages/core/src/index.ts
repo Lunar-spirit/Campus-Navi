@@ -22,3 +22,6 @@ export * from './geometry';
 
 // Route position model: everything that moves along a route is "meters along the track".
 export * from './track';
+
+// Movement rules for Walk and Steps modes (the screen supplies the clock).
+export * from './navigation';
