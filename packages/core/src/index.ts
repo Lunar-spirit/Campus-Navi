@@ -1,0 +1,18 @@
+// The "front door" of the core package.
+// Anything exported here can be imported by the viewer and the studio with:
+//   import { hello } from '@campus-nav/core'
+
+/** A tiny placeholder function, just to prove the apps can reach core. */
+export function hello(appName: string): string {
+  return `Hello from core, ${appName}!`;
+}
+
+// The map data format (types + Zod checkers).
+export * from './schema';
+
+// Routing: build a graph from a floor, then find the shortest route with A*.
+export * from './graph';
+export * from './route';
+
+// Turn instructions: split a route into steps people can follow.
+export * from './steps';

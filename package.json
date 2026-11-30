@@ -1,0 +1,14 @@
+{
+  "name": "campus-nav",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:viewer": "npm run dev -w @campus-nav/viewer",
+    "dev:studio": "npm run dev -w @campus-nav/studio",
+    "test": "npm run test -w @campus-nav/core",
+    "build": "npm run build -w @campus-nav/core -w @campus-nav/viewer -w @campus-nav/studio"
+  }
+}

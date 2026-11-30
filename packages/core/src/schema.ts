@@ -1,0 +1,237 @@
+// schema.ts — the shape of ALL map data in this project.
+//
+// Each "...Schema" below is a Zod checker: give it some JSON and it says
+// "yes, this is valid" or "no, here's what's wrong".
+// Each `type` is made FROM its schema with z.infer, so the TypeScript type and
+// the checker can never disagree.
+//
+// ⚠️ Rule from CLAUDE.md: never change this file without asking first.
+//
+// Data rules followed here:
+//   - Coordinates are meters, stored as { x, y } (never [y, x] arrays).
+//   - IDs are stable strings, never array positions.
+//   - Manifest, Floor and QrRecord carry campusId; everything nested inside a
+//     Floor (rooms, nodes, edges, walls, landmarks) belongs to that floor's campus.
+//   - Bearing = degrees clockwise from the top of the drawing.
+//   - Edge length is NOT stored; it is always calculated from coordinates.
+
+import { z } from 'zod';
+
+// ─────────────────────────────────────────────────────────────
+// Small building blocks used everywhere
+// ─────────────────────────────────────────────────────────────
+
+/** A stable ID, e.g. "B1-F2-R014". Any non-empty text; never an array index. */
+export const IdSchema = z.string().min(1);
+
+/** A position in METERS on the drawing. x grows to the right, y grows upwards. */
+export const PointSchema = z.object({
+  x: z.number(), // meters from the left edge (0) of the drawing
+  y: z.number(), // meters from the bottom edge (0) of the drawing
+});
+export type Point = z.infer<typeof PointSchema>;
+
+/** Degrees clockwise from the top of the drawing: 0 = up, 90 = right, 180 = down, 270 = left. */
+export const BearingSchema = z.number().min(0).lt(360);
+
+// ─────────────────────────────────────────────────────────────
+// Graph: nodes and edges (what A* routes on)
+// ─────────────────────────────────────────────────────────────
+
+/** What kind of spot a node is. */
+export const NodeKindSchema = z.enum([
+  'corridor', // a point along a corridor where it bends
+  'junction', // where corridors meet (3+ ways to go)
+  'door', // a room's door, sitting on the corridor
+  'stairs', // the stairs on this floor (linked to other floors in the manifest)
+  'elevator', // the elevator on this floor
+  'entrance', // a building entrance (links outdoor layer ↔ ground floor)
+  'qr', // where a QR sticker is; routes can start here
+]);
+export type NodeKind = z.infer<typeof NodeKindSchema>;
+
+/** A dot in the routing graph. */
+export const NodeSchema = z.object({
+  id: IdSchema, // stable ID, e.g. "B1-F2-N007"
+  x: z.number(), // meters from the left
+  y: z.number(), // meters from the bottom
+  kind: NodeKindSchema, // what this dot is (see NodeKindSchema)
+});
+export type Node = z.infer<typeof NodeSchema>;
+
+/** A line between two nodes that people can walk along. No length field on purpose. */
+export const EdgeSchema = z.object({
+  id: IdSchema, // stable ID, e.g. "B1-F2-E012"
+  from: IdSchema, // node ID at one end
+  to: IdSchema, // node ID at the other end
+  stepFree: z.boolean().default(true), // true = no steps (wheelchair-friendly)
+  closed: z.boolean().default(false), // true = temporarily blocked, routing skips it
+  oneWay: z.boolean().default(false), // true = only walkable from `from` to `to`
+});
+export type Edge = z.infer<typeof EdgeSchema>;
+
+// ─────────────────────────────────────────────────────────────
+// Rooms, walls, landmarks (what people see / what instructions mention)
+// ─────────────────────────────────────────────────────────────
+
+/** What a room is used for. Decides its colour and icon on the map. */
+export const RoomTypeSchema = z.enum([
+  'classroom',
+  'lab',
+  'office',
+  'restroom',
+  'canteen',
+  'library',
+  'hall',
+  'stairs',
+  'elevator',
+  'entrance',
+  'other',
+]);
+export type RoomType = z.infer<typeof RoomTypeSchema>;
+
+/** A room drawn as a shape. */
+export const RoomSchema = z.object({
+  id: IdSchema, // stable ID, e.g. "B1-F2-R014" (never changes)
+  label: z.string().min(1), // what's printed on the door, e.g. "214"
+  name: z.string().optional(), // optional longer name, e.g. "Physics Lab"
+  type: RoomTypeSchema, // what the room is used for
+  polygon: z.array(PointSchema).min(3), // the room's outline, corner by corner (at least 3)
+  doorNodes: z.array(IdSchema).min(1), // node IDs of its doors; at least one, can be several
+  aliases: z.array(z.string()).default([]), // other names people search for
+  hidden: z.boolean().default(false), // true = never shown in search
+});
+export type Room = z.infer<typeof RoomSchema>;
+
+/** A gap in a wall where a door is. Measured along the wall from its `start` point. */
+export const WallOpeningSchema = z.object({
+  doorNodeId: IdSchema, // the door node this gap belongs to
+  startM: z.number().min(0), // where the gap begins, meters from the wall's start
+  endM: z.number().min(0), // where the gap ends, meters from the wall's start
+});
+export type WallOpening = z.infer<typeof WallOpeningSchema>;
+
+/** A straight wall segment. Used by the linter and AR later, NOT by routing. */
+export const WallSchema = z.object({
+  id: IdSchema, // stable ID
+  start: PointSchema, // one end of the wall (meters)
+  end: PointSchema, // the other end (meters)
+  openings: z.array(WallOpeningSchema).default([]), // door gaps in this wall
+});
+export type Wall = z.infer<typeof WallSchema>;
+
+/** Something easy to spot, used in instructions ("turn left after the water cooler"). */
+export const LandmarkSchema = z.object({
+  id: IdSchema, // stable ID
+  nodeId: IdSchema, // the node it's next to
+  name: z.string().min(1), // e.g. "water cooler"
+});
+export type Landmark = z.infer<typeof LandmarkSchema>;
+
+// ─────────────────────────────────────────────────────────────
+// QR stickers
+// ─────────────────────────────────────────────────────────────
+
+/** One QR sticker on a wall. Its shortId never changes, so stickers are never reprinted. */
+export const QrRecordSchema = z.object({
+  shortId: z
+    .string()
+    .regex(/^[a-z0-9]{4,12}$/, 'shortId must be 4–12 lowercase letters or digits'), // in the link: /q/a3f9
+  campusId: IdSchema, // which campus
+  nodeId: IdSchema, // graph node where a route starts after scanning
+  floorId: IdSchema, // which floor the sticker is on
+  x: z.number(), // sticker position on the wall, meters from the left
+  y: z.number(), // sticker position on the wall, meters from the bottom
+  heightM: z.number().positive(), // height above the floor, in meters (e.g. 1.4)
+  bearing: BearingSchema, // direction the sticker FACES (away from the wall, into the corridor)
+  sizeMm: z.number().positive(), // printed size in millimetres
+  label: z.string().min(1), // human-readable, e.g. "Block 1, Floor 2, near stairs"
+});
+export type QrRecord = z.infer<typeof QrRecordSchema>;
+
+// ─────────────────────────────────────────────────────────────
+// Floor file (one per floor, plus one for the outdoor layer with id "outdoor")
+// ─────────────────────────────────────────────────────────────
+
+export const FloorSchema = z.object({
+  campusId: IdSchema, // which campus this floor belongs to
+  buildingId: IdSchema, // which building (use "outdoor" for the outdoor layer)
+  id: IdSchema, // this floor's ID, e.g. "B1-F2" (or "outdoor")
+  rooms: z.array(RoomSchema).default([]), // room shapes
+  walls: z.array(WallSchema).default([]), // wall lines (linter + AR)
+  nodes: z.array(NodeSchema).default([]), // routing dots
+  edges: z.array(EdgeSchema).default([]), // routing lines
+  landmarks: z.array(LandmarkSchema).default([]), // named spots for instructions
+  qrRecords: z.array(QrRecordSchema).default([]), // stickers on this floor (published copy)
+});
+export type Floor = z.infer<typeof FloorSchema>;
+
+// ─────────────────────────────────────────────────────────────
+// Campus manifest (campus.json) — the "table of contents" for a campus
+// ─────────────────────────────────────────────────────────────
+
+/** One floor listed in the manifest (the floor's data lives in its own file). */
+export const FloorEntrySchema = z.object({
+  id: IdSchema, // floor ID, must match the `id` inside the floor file
+  label: z.string().min(1), // shown to people, e.g. "Floor 2"
+  file: z.string().min(1), // file name, e.g. "B1-F2.json"
+  elevationM: z.number(), // height above ground in meters (ground floor = 0)
+});
+export type FloorEntry = z.infer<typeof FloorEntrySchema>;
+
+/** Where a building sits on the campus map. */
+export const PlacementSchema = z.object({
+  offset: PointSchema, // where the building's (0,0) is on the campus map, in meters
+  rotationDeg: z.number(), // how far the building is turned, in degrees clockwise
+});
+export type Placement = z.infer<typeof PlacementSchema>;
+
+export const BuildingSchema = z.object({
+  id: IdSchema, // e.g. "B1"
+  name: z.string().min(1), // e.g. "Main Block"
+  placement: PlacementSchema, // position + rotation on the campus map
+  floors: z.array(FloorEntrySchema).min(1), // its floors (at least one)
+});
+export type Building = z.infer<typeof BuildingSchema>;
+
+/** A point in the graph on a specific floor. */
+export const FloorNodeRefSchema = z.object({
+  floorId: IdSchema, // which floor
+  nodeId: IdSchema, // which node on that floor
+});
+export type FloorNodeRef = z.infer<typeof FloorNodeRefSchema>;
+
+/** A link between floors (stairs, elevator) or between outdoor and a building (entrance). */
+export const ConnectionSchema = z.object({
+  id: IdSchema, // stable ID
+  kind: z.enum(['stairs', 'elevator', 'entrance']), // what kind of link
+  from: FloorNodeRefSchema, // one end
+  to: FloorNodeRefSchema, // other end
+  stepFree: z.boolean(), // true for elevators and level entrances
+  timeS: z.number().positive().optional(), // time cost in seconds; routing picks a default if missing
+});
+export type Connection = z.infer<typeof ConnectionSchema>;
+
+/** Ties a spot on the drawing to a real GPS position. */
+export const GpsControlPointSchema = z.object({
+  map: PointSchema, // spot on the campus drawing, in meters
+  lat: z.number().min(-90).max(90), // real latitude
+  lng: z.number().min(-180).max(180), // real longitude
+});
+export type GpsControlPoint = z.infer<typeof GpsControlPointSchema>;
+
+export const CampusManifestSchema = z.object({
+  schemaVersion: z.literal(1), // version of THIS data format (bump only if the format changes)
+  mapVersion: z.number().int().min(1), // goes up by 1 on every publish
+  campusId: IdSchema, // e.g. "main-campus"
+  name: z.string().min(1), // e.g. "City Engineering College"
+  buildings: z.array(BuildingSchema).default([]), // all buildings
+  outdoor: z.object({ file: z.string().min(1) }).optional(), // outdoor layer file (floor id "outdoor")
+  connections: z.array(ConnectionSchema).default([]), // stairs / elevators / entrances between floors
+  gps: z
+    .object({
+      controlPoints: z.array(GpsControlPointSchema).length(3), // exactly 3 points
+    })
+    .optional(), // only needed for the GPS dot outdoors
+});
+export type CampusManifest = z.infer<typeof CampusManifestSchema>;
