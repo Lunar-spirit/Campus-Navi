@@ -19,3 +19,6 @@ export * from './steps';
 
 // Measuring helpers (distance from a point to a path, middle of a shape).
 export * from './geometry';
+
+// Route position model: everything that moves along a route is "meters along the track".
+export * from './track';
