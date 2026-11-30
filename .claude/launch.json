@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "viewer-http",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:http", "-w", "@campus-nav/viewer"],
+      "port": 5180
+    }
+  ]
+}

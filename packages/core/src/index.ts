@@ -16,3 +16,6 @@ export * from './route';
 
 // Turn instructions: split a route into steps people can follow.
 export * from './steps';
+
+// Measuring helpers (distance from a point to a path, middle of a shape).
+export * from './geometry';

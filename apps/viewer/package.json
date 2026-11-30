@@ -5,16 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:http": "vite --mode http --port 5180 --strictPort",
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@campus-nav/core": "*",
+    "leaflet": "^1.9.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/leaflet": "^1.9.23",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-basic-ssl": "^2.3.0",

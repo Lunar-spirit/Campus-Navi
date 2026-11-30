@@ -1,1 +1,57 @@
 @import "tailwindcss";
+
+/* ---------- Map look ---------- */
+.leaflet-container {
+  background: #f8fafc; /* light grey "floor" behind the rooms */
+  font: inherit;
+}
+
+/* Room shapes and their labels fade smoothly. */
+.room,
+.room-label {
+  transition: opacity 400ms ease;
+}
+.room--faded {
+  opacity: 0.18;
+}
+.room-label.room--faded {
+  opacity: 0.2 !important; /* !important beats the opacity Leaflet writes on the label itself */
+}
+
+/* Room labels: plain text in the middle of the room, no tooltip bubble. */
+.room-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+.room-label::before {
+  display: none; /* hide the little tooltip arrow */
+}
+.labels-hidden .room-label {
+  display: none; /* zoomed far out: labels would be unreadable */
+}
+
+/* The flowing dashes on the route line. */
+.route-flow {
+  animation: route-flow 0.8s linear infinite;
+}
+@keyframes route-flow {
+  to {
+    stroke-dashoffset: -12; /* one full dash + gap (2 + 10), so the loop is seamless */
+  }
+}
+
+/* People who turned on "Reduce motion" get no animations. */
+@media (prefers-reduced-motion: reduce) {
+  .route-flow {
+    animation: none;
+  }
+  .room,
+  .room-label {
+    transition: none;
+  }
+}
