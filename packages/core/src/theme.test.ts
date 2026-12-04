@@ -94,3 +94,11 @@ describe('walls', () => {
     expect(fp.map((p) => p.y).sort()).toEqual([-0.1, -0.1, 0.1, 0.1, 0.1].sort());
   });
 });
+
+describe('theme: Facing camera values', () => {
+  it('has calm walking smoothing and a dead band by default', () => {
+    expect(defaultTheme.camera.facingWalkingRate).toBeLessThan(defaultTheme.camera.facingRate);
+    expect(defaultTheme.camera.facingDeadbandDeg).toBeGreaterThan(0);
+    expect(resolveTheme({ camera: { facingPitchDeg: 30 } }).camera.facingPitchDeg).toBe(30);
+  });
+});

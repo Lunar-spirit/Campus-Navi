@@ -100,7 +100,11 @@ export const ThemeSchema = z.object({
     lookAheadShare: Fraction,
     markerScreenY: Fraction, // marker height in the visible map (0 top, 1 bottom)
     positionRate: z.number().positive(), // camera smoothing
-    bearingRate: z.number().positive(), // heading-up turning smoothness
+    bearingRate: z.number().positive(), // route-up turning smoothness
+    facingRate: z.number().positive(), // Facing mode: how quickly the map follows the phone when standing
+    facingWalkingRate: z.number().positive(), // ...and while walking (calmer: the phone sways with each step)
+    facingDeadbandDeg: z.number().min(0), // Facing mode ignores wobble smaller than this
+    facingPitchDeg: z.number().min(0).max(85),
     northUpPitchDeg: z.number().min(0).max(85),
     headingUpPitchDeg: z.number().min(0).max(85),
     threeDPitchDeg: z.number().min(0).max(85),
@@ -217,6 +221,10 @@ export const defaultTheme: Theme = {
     markerScreenY: 0.62,
     positionRate: 5,
     bearingRate: 3,
+    facingRate: 6,
+    facingWalkingRate: 1.5,
+    facingDeadbandDeg: 2,
+    facingPitchDeg: 50,
     northUpPitchDeg: 0,
     headingUpPitchDeg: 50,
     threeDPitchDeg: 45,
