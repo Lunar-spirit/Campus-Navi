@@ -51,6 +51,15 @@ describe('HeadingFilter', () => {
     close(f.heading, 25);
   });
 
+  it('after a sensor restart the first reading only sets a new zero', () => {
+    const f = new HeadingFilter();
+    f.anchorToSticker(180);
+    f.updateGyro(10);
+    f.resetGyro();
+    f.updateGyro(50); // would have been +40°
+    close(f.heading, 0);
+  });
+
   it('the compass is learned at a sticker and only nudges gently', () => {
     const f = new HeadingFilter();
     f.anchorToSticker(180); // heading 0

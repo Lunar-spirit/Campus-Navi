@@ -48,7 +48,8 @@ docs/PLAN.md     build order (goal prompts)       docs/MASTER-PLAN.md  backgroun
 
 Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test` (all workspaces), `npm run build`,
 `npm run screenshots [filter]` (Playwright phone PNGs → `screenshots/`), `npm run check:nav` (walks the
-route in a real browser: marker on the line, no camera jumps). Both need the viewer on port 5180.
+route in a real browser: marker on the line, no camera jumps), `npm run check:facing` (Facing mode with
+simulated phone sensors, permission and fallbacks). All need the viewer on port 5180.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
@@ -86,6 +87,9 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Map layers are created once per floor/route; per-frame work only moves the marker/camera.
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Respect `prefers-reduced-motion`.
+- Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
+  alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run
+  only while Facing is chosen; heading fusion lives in `packages/core/src/heading.ts`.
 - Security (from Supabase on): browser checks are never protection; only Row Level Security,
   default deny on every table. All database code in one `storage.ts` per app. Secrets only in
   `.env.local` (never committed).

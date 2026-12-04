@@ -82,6 +82,11 @@ export class HeadingFilter {
     this.source = 'route';
   }
 
+  /** Forget the last gyro reading (sensors restarted): the next reading only sets a new zero. */
+  resetGyro(): void {
+    this.lastYaw = null;
+  }
+
   /** Gyro-based yaw from the relative device orientation; only its changes are used. */
   updateGyro(yawDeg: number): void {
     if (this.lastYaw !== null && this.heading !== null) {

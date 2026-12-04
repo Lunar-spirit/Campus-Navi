@@ -1,9 +1,10 @@
-// MapControls.tsx — camera mode (North-up / Heading-up / Free), 2D/3D, reset-to-north (Free only).
+// MapControls.tsx — camera mode (Facing / North-up / Route-up / Free), 2D/3D, reset-to-north (Free only).
 import type { ReactNode } from 'react';
 import type { CameraMode } from '../map/MapView';
 
 interface Props {
-  cameraMode: CameraMode;
+  cameraMode: CameraMode; // the chosen mode (Facing may be falling back to Route-up)
+  facingAvailable: boolean; // phone has usable motion sensors (or may, after a tap on iPhone)
   onCameraMode: (mode: CameraMode) => void;
   threeD: boolean;
   onThreeD: (on: boolean) => void;
@@ -17,7 +18,17 @@ const on = 'bg-[var(--ui-primary)] text-[var(--ui-primary-text)]';
 const off = 'bg-[var(--ui-sheet)] text-[var(--ui-text)] active:bg-[var(--ui-surface)]';
 
 export default function MapControls(p: Props) {
-  const modes: Array<{ id: CameraMode; label: string; icon: ReactNode }> = [
+  const all: Array<{ id: CameraMode; label: string; icon: ReactNode }> = [
+    {
+      id: 'facing',
+      label: 'Facing: map turns with your phone',
+      icon: (
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <rect x="7" y="8" width="10" height="14" rx="2" />
+          <path d="M12 2l3 3.5h-6z" fill="currentColor" />
+        </svg>
+      ),
+    },
     {
       id: 'north',
       label: 'North up',
@@ -30,7 +41,7 @@ export default function MapControls(p: Props) {
     },
     {
       id: 'heading',
-      label: 'Heading up',
+      label: 'Route up',
       icon: (
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
           <path d="M12 2l7 19-7-4-7 4z" fill="currentColor" />
@@ -48,6 +59,7 @@ export default function MapControls(p: Props) {
       ),
     },
   ];
+  const modes = all.filter((m) => m.id !== 'facing' || p.facingAvailable);
 
   return (
     <div className="absolute right-3 z-[1000] flex flex-col items-center gap-2" style={{ top: p.top }}>

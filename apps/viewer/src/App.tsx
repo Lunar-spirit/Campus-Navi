@@ -1,7 +1,7 @@
 // App.tsx — the viewer's main screen: picks the route, owns the navigation engine, and wires
 // the (lazy-loaded) map, the controls and the bottom sheet together.
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { buildTrack, distanceToStepEnd, findRoute, makeSteps, stepAtDistance, type Room } from '@campus-nav/core';
+import { buildTrack, distanceToStepEnd, findRoute, makeSteps, pointAtDistance, stepAtDistance, type Room } from '@campus-nav/core';
 import type { CameraMode, MapViewHandle } from './map/MapView';
 import DevPanel from './components/DevPanel';
 import MapControls from './components/MapControls';
@@ -9,6 +9,7 @@ import NavSheet, { type NavUi } from './components/NavSheet';
 import { floor, graph, pickableRooms, roomTitle, theme } from './data/floor';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { useNavEngine } from './nav/useNavEngine';
+import { useDeviceHeading } from './nav/useDeviceHeading';
 import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
 
 const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
@@ -27,9 +28,11 @@ function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
 function loadCamera(): { mode: CameraMode; threeD: boolean } {
   try {
     const v = JSON.parse(localStorage.getItem(CAMERA_KEY) ?? '{}');
-    return { mode: v.mode === 'heading' || v.mode === 'free' ? v.mode : 'north', threeD: v.threeD === true };
+    const modes: CameraMode[] = ['facing', 'north', 'heading', 'free'];
+    // Facing is the default; it falls back to Route-up by itself when the phone has no sensors.
+    return { mode: modes.includes(v.mode) ? v.mode : 'facing', threeD: v.threeD === true };
   } catch {
-    return { mode: 'north', threeD: false };
+    return { mode: 'facing', threeD: false };
   }
 }
 
@@ -52,16 +55,46 @@ export default function App() {
   const scrubbing = useRef(false);
 
   // Route → steps → track (recomputed only when the rooms change).
+  // The start is a room, or a scanned sticker ("qr:<shortId>").
+  const startSticker = startId.startsWith('qr:') ? floor.qrRecords.find((q) => `qr:${q.shortId}` === startId) ?? null : null;
   const nav = useMemo(() => {
-    const start = floor.rooms.find((r) => r.id === startId)!;
+    const startNode = startSticker ? startSticker.nodeId : floor.rooms.find((r) => r.id === startId)!.doorNodes[0];
     const dest = floor.rooms.find((r) => r.id === destId)!;
-    const route = findRoute(graph, start.doorNodes[0], dest.doorNodes[0]);
+    const route = findRoute(graph, startNode, dest.doorNodes[0]);
     if (!route) return null;
     const steps = makeSteps(route, floor);
     return { route, steps, track: buildTrack(route, floor, steps) };
-  }, [startId, destId]);
+  }, [startId, destId]); // eslint-disable-line react-hooks/exhaustive-deps
   const track = nav?.track ?? null;
   const engine = useNavEngine(track, reducedMotion);
+
+  // Facing mode: phone sensors (only running while Facing is chosen).
+  const sensors = useDeviceHeading(camera.mode === 'facing');
+  const facingAvailable = sensors.status !== 'unsupported' && sensors.status !== 'denied' && sensors.status !== 'no-data';
+  const effectiveCamera: CameraMode = camera.mode === 'facing' && sensors.status !== 'active' ? 'heading' : camera.mode; // fallback: Route-up
+
+  /** A sticker scan: you're facing its wall, so the facing direction is known exactly. */
+  const scanSticker = useCallback(
+    (shortId: string) => {
+      const qr = floor.qrRecords.find((q) => q.shortId === shortId);
+      if (qr) sensors.filter.anchorToSticker(qr.bearing);
+    },
+    [sensors.filter],
+  );
+
+  // No sticker yet: assume the phone faces along the route until a scan says otherwise.
+  useEffect(() => {
+    if (track) sensors.filter.assumeRouteDirection(pointAtDistance(track, 0).headingDeg);
+  }, [track, sensors.filter]);
+
+  // Walking along a known corridor straightens out gyro drift.
+  useEffect(() => {
+    return engine.subscribe(({ distance, dt }) => {
+      const t = engine.state.track;
+      if (!t || camera.mode !== 'facing' || sensors.status !== 'active' || !sensors.isWalking()) return;
+      sensors.filter.alignToCorridor(pointAtDistance(t, distance).headingDeg, dt);
+    });
+  }, [engine, camera.mode, sensors]);
 
   useEffect(() => {
     engine.state.speedFactor = speed;
@@ -208,22 +241,56 @@ export default function App() {
           reducedMotion={reducedMotion}
           padTop={DEV_PANEL_SPACE}
           padBottom={sheetHeight}
-          cameraMode={camera.mode}
+          cameraMode={effectiveCamera}
           threeD={camera.threeD}
           onFollowChange={setFollowing}
           onBearingChange={setBearing}
+          facingHeading={() => sensors.filter.heading}
+          isWalking={sensors.isWalking}
         />
       </Suspense>
-      <DevPanel rooms={pickableRooms} startId={startId} destId={destId} onChange={(s, d) => (setStartId(s), setDestId(d))} />
+      <DevPanel
+        rooms={pickableRooms}
+        stickers={floor.qrRecords}
+        startId={startId}
+        destId={destId}
+        onChange={(s, d) => {
+          if (s !== startId && s.startsWith('qr:')) scanSticker(s.slice(3)); // picking a sticker = scanning it
+          setStartId(s);
+          setDestId(d);
+        }}
+        onRescan={startSticker ? () => scanSticker(startSticker.shortId) : undefined}
+      />
       <MapControls
         top={DEV_PANEL_SPACE + 8}
         cameraMode={camera.mode}
+        facingAvailable={facingAvailable}
         onCameraMode={(m) => changeCamera({ ...camera, mode: m })}
         threeD={camera.threeD}
         onThreeD={(on) => changeCamera({ ...camera, threeD: on })}
         bearing={bearing}
         onResetNorth={() => mapRef.current?.resetNorth()}
       />
+
+      {camera.mode === 'facing' && sensors.status === 'needs-permission' && (
+        <button
+          type="button"
+          onClick={sensors.requestPermission}
+          className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-primary)] px-4 py-2 text-left text-sm font-semibold text-[var(--ui-primary-text)] shadow-[var(--ui-shadow)]"
+          style={{ top: DEV_PANEL_SPACE + 8 }}
+        >
+          Tap to let the map turn with your phone
+        </button>
+      )}
+      {camera.mode === 'facing' && (sensors.status === 'denied' || sensors.status === 'no-data') && (
+        <p
+          role="status"
+          className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-sheet)] px-3 py-1.5 text-xs text-[var(--ui-muted)] shadow-[var(--ui-shadow)]"
+          style={{ top: DEV_PANEL_SPACE + 8 }}
+        >
+          {sensors.status === 'denied' ? 'Motion access off' : 'No motion sensors'}: using Route-up
+        </p>
+      )}
 
       {nav && (
         <div className="absolute right-3 z-[1000] flex flex-col items-end gap-2" style={{ bottom: sheetHeight + 12 }}>

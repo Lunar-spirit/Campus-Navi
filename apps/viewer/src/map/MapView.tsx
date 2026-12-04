@@ -11,6 +11,7 @@ import {
   distanceToPath,
   lerpAngleDeg,
   pointAtDistance,
+  smoothBearing,
   polygonCenter,
   stepAtDistance,
   stepStart,
@@ -28,7 +29,8 @@ import type { NavEngine } from '../nav/useNavEngine';
 // MapLibre's worker is served as a plain file next to the app (see vite.config.ts).
 setWorkerUrl(new URL(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`, location.href).href);
 
-export type CameraMode = 'north' | 'heading' | 'free';
+/** facing = turns with the phone; north = north up; heading = route up; free = gestures. */
+export type CameraMode = 'facing' | 'north' | 'heading' | 'free';
 
 export interface MapViewHandle {
   overview(): void;
@@ -50,6 +52,8 @@ interface Props {
   threeD: boolean;
   onFollowChange: (following: boolean) => void;
   onBearingChange: (bearingDeg: number) => void;
+  facingHeading: () => number | null; // phone direction in map degrees (Facing mode), null if unknown
+  isWalking: () => boolean;
 }
 
 const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
@@ -81,6 +85,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const fadeCheckAt = useRef(0);
   const fade = useRef(new Map<string, { value: number; target: number }>());
   const arrivedRoom = useRef<string | null>(null);
+  const facingDisplay = useRef<number | null>(null); // smoothed phone direction shown by the map
 
   const setFollowing = (value: boolean) => {
     if (following.current === value) return;
@@ -114,7 +119,15 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     const ahead = pointAtDistance(track!, d + theme.camera.lookAheadM);
     const share = theme.camera.lookAheadShare;
     const routeBearing = Math.hypot(ahead.x - pos.x, ahead.y - pos.y) > 0.05 ? bearingDeg(pos, ahead) : pos.headingDeg;
-    const bearing = cameraMode === 'north' ? 0 : cameraMode === 'heading' ? routeBearing : map.getBearing();
+    const facing = facingDisplay.current ?? propsRef.current.facingHeading();
+    const bearing =
+      cameraMode === 'north'
+        ? 0
+        : cameraMode === 'heading'
+          ? routeBearing
+          : cameraMode === 'facing'
+            ? (facing ?? routeBearing)
+            : map.getBearing();
     // Free mode keeps the user's angle, but a flat view in 3D starts tilted.
     const freePitch = threeD && map.getPitch() < 5 ? theme.camera.threeDPitchDeg : map.getPitch();
     const pitch =
@@ -122,6 +135,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         ? freePitch
         : cameraMode === 'heading'
           ? Math.max(theme.camera.headingUpPitchDeg, threeD ? theme.camera.threeDPitchDeg : 0)
+          : cameraMode === 'facing'
+            ? Math.max(theme.camera.facingPitchDeg, threeD ? theme.camera.threeDPitchDeg : 0)
           : threeD
             ? theme.camera.threeDPitchDeg
             : theme.camera.northUpPitchDeg;
@@ -319,11 +334,22 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       const { track, theme, reducedMotion, keepRoomsForStep, destRoomId, floor } = propsRef.current;
       if (!map || !readyRef.current || !track) return;
 
-      // Marker: on the route, cone turning the short way round.
+      // Facing mode: smooth the phone direction (dead band; calmer while walking).
+      const facingMode = propsRef.current.cameraMode === 'facing';
+      const rawFacing = facingMode ? propsRef.current.facingHeading() : null;
+      if (rawFacing === null) facingDisplay.current = null;
+      else {
+        const rate = propsRef.current.isWalking() ? theme.camera.facingWalkingRate : theme.camera.facingRate;
+        facingDisplay.current =
+          facingDisplay.current === null ? map.getBearing() : smoothBearing(facingDisplay.current, rawFacing, dt, rate, theme.camera.facingDeadbandDeg);
+      }
+
+      // Marker: on the route; the cone shows the walking direction, or where the phone faces in Facing mode.
       const pos = pointAtDistance(track, distance);
-      const hk = reducedMotion ? 1 : 1 - Math.exp(-dt * theme.marker.headingRate);
-      heading.current = lerpAngleDeg(heading.current, pos.headingDeg, hk);
-      if (Math.abs(angleDiffDeg(heading.current, pos.headingDeg)) < 0.05) heading.current = pos.headingDeg;
+      const coneTarget = facingDisplay.current ?? pos.headingDeg;
+      const hk = reducedMotion || facingDisplay.current !== null ? 1 : 1 - Math.exp(-dt * theme.marker.headingRate);
+      heading.current = lerpAngleDeg(heading.current, coneTarget, hk);
+      if (Math.abs(angleDiffDeg(heading.current, coneTarget)) < 0.05) heading.current = coneTarget;
       const lm = lastMarker.current;
       if (pos.x !== lm.x || pos.y !== lm.y) markerRef.current?.setLngLat(toLngLat(pos));
       if (heading.current !== lm.heading) markerRef.current?.setRotation(heading.current);
@@ -350,7 +376,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         }
         const target = targetCam(distance);
         const pk = reducedMotion ? 1 : 1 - Math.exp(-dt * theme.camera.positionRate);
-        const bk = reducedMotion ? 1 : 1 - Math.exp(-dt * theme.camera.bearingRate);
+        // Facing mode is already smoothed above, so the map turns exactly with it.
+        const bk = reducedMotion || facingDisplay.current !== null ? 1 : 1 - Math.exp(-dt * theme.camera.bearingRate);
         const next: Cam = {
           x: current.x + (target.x - current.x) * pk,
           y: current.y + (target.y - current.y) * pk,
