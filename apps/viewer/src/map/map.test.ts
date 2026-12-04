@@ -1,0 +1,104 @@
+import { describe, it, expect } from 'vitest';
+import { FloorSchema, defaultTheme, resolveTheme } from '@campus-nav/core';
+import floorJson from '@campus-nav/core/samples/sample-floor.json';
+import { boundsOf, fromLngLat, pxPerMeterAtZoom, toLngLat, toRing, zoomForPxPerMeter } from './adapter';
+import { buildStyle, floorSources, flowDashFrames, layerVisibility, LAYERS } from './style';
+import { themeCssVars } from '../theme/cssVars';
+
+const floor = FloorSchema.parse(floorJson);
+
+describe('adapter', () => {
+  it('round-trips meters through MapLibre coordinates', () => {
+    const p = { x: 31.25, y: -4.5 };
+    const back = fromLngLat({ lng: toLngLat(p)[0], lat: toLngLat(p)[1] });
+    expect(back.x).toBeCloseTo(p.x, 9);
+    expect(back.y).toBeCloseTo(p.y, 9);
+  });
+
+  it('keeps x → lng and y → lat (no swap)', () => {
+    const [lng, lat] = toLngLat({ x: 10, y: 0 });
+    expect(lng).toBeGreaterThan(0);
+    expect(lat).toBe(0);
+  });
+
+  it('converts between zoom and pixels per meter', () => {
+    expect(pxPerMeterAtZoom(zoomForPxPerMeter(16))).toBeCloseTo(16, 9);
+    expect(zoomForPxPerMeter(32) - zoomForPxPerMeter(16)).toBeCloseTo(1, 9);
+  });
+
+  it('closes polygon rings and boxes points', () => {
+    const ring = toRing([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }]);
+    expect(ring).toHaveLength(4);
+    expect(ring[0]).toEqual(ring[3]);
+    const [[w, s], [e, n]] = boundsOf([{ x: -1, y: 2 }, { x: 3, y: -4 }]);
+    expect(w).toBeLessThan(e);
+    expect(s).toBeLessThan(n);
+  });
+});
+
+describe('style built from the theme', () => {
+  const findLayer = (style: ReturnType<typeof buildStyle>, id: string) => style.layers.find((l) => l.id === id)!;
+
+  it('uses theme colours and heights, not hard-coded values', () => {
+    const theme = resolveTheme({
+      map: { background: '#010203' },
+      route: { color: '#abcdef' },
+      rooms: { types: { lab: { fill: '#123456', heightM: 7 } } },
+    });
+    const style = buildStyle(floor, theme, true);
+    expect((findLayer(style, 'background') as { paint: Record<string, unknown> }).paint['background-color']).toBe('#010203');
+    expect((findLayer(style, 'route-line') as { paint: Record<string, unknown> }).paint['line-color']).toBe('#abcdef');
+    const lab = floorSources(floor, theme).rooms.features.find((f) => f.properties!.id === 'B1-F2-R214')!;
+    expect(lab.properties).toMatchObject({ fill: '#123456', height: 7 });
+  });
+
+  it('changing the theme changes the style; the default stays polished and complete', () => {
+    const a = JSON.stringify(buildStyle(floor, defaultTheme, false));
+    const b = JSON.stringify(buildStyle(floor, resolveTheme({ walls: { color: '#ff0000' } }), false));
+    expect(a).not.toBe(b);
+    expect(a).not.toContain('undefined');
+  });
+
+  it('needs no network resources (works offline)', () => {
+    const style = buildStyle(floor, defaultTheme, false);
+    expect(style.glyphs).toBeUndefined();
+    expect(style.sprite).toBeUndefined();
+    expect(JSON.stringify(style)).not.toMatch(/https?:\/\//);
+  });
+
+  it('2D/3D switch shows flat or extruded layers', () => {
+    expect(layerVisibility(true)).toMatchObject({ [LAYERS.rooms3d]: 'visible', [LAYERS.roomsFill]: 'none' });
+    expect(layerVisibility(false)).toMatchObject({ [LAYERS.rooms3d]: 'none', [LAYERS.roomsFill]: 'visible' });
+  });
+
+  it('draws the route above the 3D blocks so it is never hidden', () => {
+    const ids = buildStyle(floor, defaultTheme, true).layers.map((l) => l.id);
+    expect(ids.indexOf('route-line')).toBeGreaterThan(ids.indexOf(LAYERS.rooms3d));
+    expect(ids.indexOf('route-line')).toBeGreaterThan(ids.indexOf(LAYERS.walls3d));
+  });
+
+  it('cuts door gaps into the wall geometry', () => {
+    const sources = floorSources(floor, defaultTheme);
+    const openings = floor.walls.reduce((n, w) => n + w.openings.length, 0);
+    expect(sources.wallLines.features.length).toBe(floor.walls.length + openings);
+  });
+});
+
+describe('flowDashFrames', () => {
+  it('every frame covers exactly one dash + gap period with no negative parts', () => {
+    for (const frame of flowDashFrames([1, 3], 16)) {
+      expect(frame.reduce((a, b) => a + b, 0)).toBeCloseTo(4, 9);
+      expect(Math.min(...frame)).toBeGreaterThanOrEqual(0);
+      expect(frame[0] + frame[2]).toBeCloseTo(1, 9); // dash length is constant
+    }
+  });
+});
+
+describe('theme CSS variables', () => {
+  it('maps theme values to CSS custom properties', () => {
+    const vars = themeCssVars(resolveTheme({ ui: { primary: '#112233' }, fading: { transitionMs: 250 } }));
+    expect(vars['--ui-primary']).toBe('#112233');
+    expect(vars['--fade-ms']).toBe('250ms');
+    expect(Object.values(vars).every((v) => typeof v === 'string' && v.length > 0)).toBe(true);
+  });
+});

@@ -1,0 +1,126 @@
+// LabelLayer.ts — room labels as plain HTML on top of the map: always upright (they never rotate or
+// tilt with the map), need no font downloads (works offline), and are decluttered by priority.
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { declutterLabels, polygonCenter, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { pxPerMeterAtZoom, toLngLat } from './adapter';
+
+const DECLUTTER_INTERVAL_MS = 120;
+
+interface Label {
+  id: string;
+  el: HTMLSpanElement;
+  center: Point;
+  area: number; // m², bigger rooms win ties
+  heightM: number; // block height in 3D (label sits on top)
+  width: number;
+  height: number;
+}
+
+function polygonArea(points: Point[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
+export class LabelLayer {
+  private labels: Label[];
+  private root: HTMLDivElement;
+  private shown = new Set<string>();
+  private important = new Map<string, number>(); // id → priority boost
+  private lastDeclutter = 0;
+  private threeD = false;
+  private onRender = () => this.update();
+  private onSettled = () => this.update(true);
+
+  constructor(
+    private map: MapLibreMap,
+    floor: Floor,
+    private theme: Theme,
+  ) {
+    this.root = document.createElement('div');
+    this.root.className = 'room-labels';
+    map.getCanvasContainer().appendChild(this.root); // inside the canvas container, below markers
+    this.labels = floor.rooms.map((room) => {
+      const el = document.createElement('span');
+      el.className = 'room-label';
+      el.textContent = room.label;
+      this.root.appendChild(el);
+      return { id: room.id, el, center: polygonCenter(room.polygon), area: polygonArea(room.polygon), heightM: theme.rooms.types[room.type].heightM, width: 0, height: 0 };
+    });
+    this.shown = new Set(this.labels.map((l) => l.id)); // all labels start visible
+    map.on('render', this.onRender);
+    map.on('moveend', this.onSettled);
+    map.on('resize', this.onSettled);
+    this.update(true);
+  }
+
+  /** Rooms that must win when labels overlap (destination, rooms named in the instruction). */
+  setImportant(priorities: Map<string, number>): void {
+    this.important = priorities;
+    this.update(true);
+  }
+
+  /** In 3D, labels sit on top of their room blocks. */
+  setThreeD(on: boolean): void {
+    this.threeD = on;
+    this.update(true);
+  }
+
+  setFaded(id: string, faded: boolean): void {
+    this.labels.find((l) => l.id === id)?.el.classList.toggle('room-label--faded', faded);
+  }
+
+  /** Moves every label to its room (every rendered frame); re-runs decluttering a few times a second. */
+  update(force = false): void {
+    const pxPerMeter = pxPerMeterAtZoom(this.map.getZoom());
+    const zoomOk = pxPerMeter >= this.theme.labels.minPxPerMeter;
+    // Screen lift for a point h meters up, at this tilt (good enough for label placement).
+    const lift = this.threeD ? pxPerMeter * Math.sin((this.map.getPitch() * Math.PI) / 180) : 0;
+    const points = this.labels.map((l) => {
+      const p = this.map.project(toLngLat(l.center));
+      return { x: p.x, y: p.y - l.heightM * lift };
+    });
+    this.labels.forEach((l, i) => {
+      if (l.width === 0) {
+        l.width = l.el.offsetWidth;
+        l.height = l.el.offsetHeight;
+      }
+      l.el.style.transform = `translate3d(${Math.round(points[i].x - l.width / 2)}px, ${Math.round(points[i].y - l.height / 2)}px, 0)`;
+    });
+
+    const now = performance.now();
+    if (!force && now - this.lastDeclutter < DECLUTTER_INTERVAL_MS) return;
+    this.lastDeclutter = now;
+    const canvas = this.map.getCanvas();
+    const next = zoomOk
+      ? declutterLabels(
+          this.labels.map((l, i) => ({
+            id: l.id,
+            x: points[i].x,
+            y: points[i].y,
+            width: l.width,
+            height: l.height,
+            priority: (this.important.get(l.id) ?? 0) + l.area,
+          })),
+          this.theme.labels.paddingPx,
+          { width: canvas.clientWidth, height: canvas.clientHeight },
+        )
+      : new Set<string>();
+    for (const l of this.labels) {
+      const visible = next.has(l.id);
+      if (visible !== this.shown.has(l.id)) l.el.classList.toggle('room-label--hidden', !visible);
+    }
+    this.shown = next;
+  }
+
+  destroy(): void {
+    this.map.off('render', this.onRender);
+    this.map.off('moveend', this.onSettled);
+    this.map.off('resize', this.onSettled);
+    this.root.remove();
+  }
+}

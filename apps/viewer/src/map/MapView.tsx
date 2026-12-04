@@ -1,0 +1,419 @@
+// MapView.tsx — the MapLibre map (loaded lazily, so it isn't in the first download).
+// Sources and layers are created once per floor/theme; every animation frame only moves the
+// marker, eases the camera, steps the route dashes and blends room fading.
+
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  angleDiffDeg,
+  bearingDeg,
+  distanceToPath,
+  lerpAngleDeg,
+  pointAtDistance,
+  polygonCenter,
+  stepAtDistance,
+  stepStart,
+  trackSlice,
+  type Floor,
+  type Point,
+  type RouteTrack,
+  type Theme,
+} from '@campus-nav/core';
+import { boundsOf, fromLngLat, toLngLat, zoomForPxPerMeter } from './adapter';
+import { buildStyle, flowDashFrames, layerVisibility, lineFeature, LAYERS, SOURCES, emptyCollection } from './style';
+import { LabelLayer } from './LabelLayer';
+import type { NavEngine } from '../nav/useNavEngine';
+
+// MapLibre's worker is served as a plain file next to the app (see vite.config.ts).
+setWorkerUrl(new URL(`${import.meta.env.BASE_URL}maplibre-gl-worker.mjs`, location.href).href);
+
+export type CameraMode = 'north' | 'heading' | 'free';
+
+export interface MapViewHandle {
+  overview(): void;
+  recenter(): void;
+  resetNorth(): void;
+}
+
+interface Props {
+  floor: Floor;
+  theme: Theme;
+  track: RouteTrack | null;
+  engine: NavEngine;
+  destRoomId: string | null;
+  keepRoomsForStep: (stepIndex: number) => Set<string>;
+  reducedMotion: boolean;
+  padTop: number;
+  padBottom: number;
+  cameraMode: CameraMode;
+  threeD: boolean;
+  onFollowChange: (following: boolean) => void;
+  onBearingChange: (bearingDeg: number) => void;
+}
+
+const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
+const CAMERA_EPSILON_M = 0.0005;
+
+interface Cam {
+  x: number;
+  y: number;
+  bearing: number;
+  pitch: number;
+}
+
+const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const readyRef = useRef(false);
+  const labelsRef = useRef<LabelLayer | null>(null);
+  const markerRef = useRef<Marker | null>(null);
+
+  const following = useRef(true);
+  const cam = useRef<Cam | null>(null);
+  const heading = useRef(0);
+  const lastMarker = useRef({ x: NaN, y: NaN, heading: NaN });
+  const lastStep = useRef(-1);
+  const dashFrame = useRef(-1);
+  const fadeCheckAt = useRef(0);
+  const fade = useRef(new Map<string, { value: number; target: number }>());
+  const arrivedRoom = useRef<string | null>(null);
+
+  const setFollowing = (value: boolean) => {
+    if (following.current === value) return;
+    following.current = value;
+    propsRef.current.onFollowChange(value);
+  };
+
+  /** Runs now if the style is loaded, otherwise once it is. */
+  const whenReady = (fn: (map: MapLibreMap) => void) => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (readyRef.current) fn(map);
+    else map.once('load', () => fn(map));
+  };
+
+  /** Padding that puts the map centre at the marker's screen height (lower-middle of the visible map). */
+  const cameraPadding = () => {
+    const map = mapRef.current!;
+    const { padTop, padBottom, theme } = propsRef.current;
+    const h = map.getContainer().clientHeight;
+    const visible = Math.max(50, h - padTop - padBottom);
+    const desiredY = padTop + visible * theme.camera.markerScreenY;
+    return { top: Math.max(0, 2 * desiredY - h + padBottom), bottom: padBottom, left: 0, right: 0 };
+  };
+
+  /** Where the camera wants to be for distance d in the current mode. */
+  const targetCam = (d: number): Cam => {
+    const { track, theme, cameraMode, threeD } = propsRef.current;
+    const map = mapRef.current!;
+    const pos = pointAtDistance(track!, d);
+    const ahead = pointAtDistance(track!, d + theme.camera.lookAheadM);
+    const share = theme.camera.lookAheadShare;
+    const routeBearing = Math.hypot(ahead.x - pos.x, ahead.y - pos.y) > 0.05 ? bearingDeg(pos, ahead) : pos.headingDeg;
+    const bearing = cameraMode === 'north' ? 0 : cameraMode === 'heading' ? routeBearing : map.getBearing();
+    // Free mode keeps the user's angle, but a flat view in 3D starts tilted.
+    const freePitch = threeD && map.getPitch() < 5 ? theme.camera.threeDPitchDeg : map.getPitch();
+    const pitch =
+      cameraMode === 'free'
+        ? freePitch
+        : cameraMode === 'heading'
+          ? Math.max(theme.camera.headingUpPitchDeg, threeD ? theme.camera.threeDPitchDeg : 0)
+          : threeD
+            ? theme.camera.threeDPitchDeg
+            : theme.camera.northUpPitchDeg;
+    return { x: pos.x + (ahead.x - pos.x) * share, y: pos.y + (ahead.y - pos.y) * share, bearing, pitch };
+  };
+
+  const applyCam = (c: Cam) => {
+    mapRef.current!.jumpTo({ center: toLngLat(c), bearing: c.bearing, pitch: c.pitch, padding: cameraPadding() });
+  };
+
+  /** Smoothly moves the camera to the follow position (Recenter / first view / mode change). */
+  const easeToFollow = (animate: boolean) => {
+    const map = mapRef.current;
+    const { track, theme, reducedMotion, engine } = propsRef.current;
+    if (!map || !track) return;
+    const target = targetCam(engine.state.distance);
+    const done = () => {
+      cam.current = target;
+      setFollowing(true);
+    };
+    const options = {
+      center: toLngLat(target),
+      bearing: target.bearing,
+      pitch: target.pitch,
+      zoom: zoomForPxPerMeter(theme.camera.followPxPerMeter),
+      padding: cameraPadding(),
+    };
+    if (!animate || reducedMotion) {
+      map.jumpTo(options);
+      done();
+    } else {
+      map.once('moveend', done);
+      map.easeTo({ ...options, duration: theme.camera.transitionMs });
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    overview() {
+      const map = mapRef.current;
+      const { track, floor, destRoomId, theme, threeD, padTop, padBottom, reducedMotion } = propsRef.current;
+      if (!map || !track) return;
+      setFollowing(false);
+      const dest = floor.rooms.find((r) => r.id === destRoomId);
+      const p = theme.camera.overviewPaddingPx;
+      // Fit the route + destination (north up) into the area between the panels.
+      const pts = [...track.points, ...(dest?.polygon ?? [])];
+      const xs = pts.map((q) => q.x);
+      const ys = pts.map((q) => q.y);
+      const widthM = Math.max(1, Math.max(...xs) - Math.min(...xs));
+      const heightM = Math.max(1, Math.max(...ys) - Math.min(...ys));
+      const canvas = map.getContainer();
+      const availW = Math.max(50, canvas.clientWidth - 2 * p);
+      const availH = Math.max(50, canvas.clientHeight - padTop - padBottom - 2 * p);
+      const pxPerMeter = Math.min(availW / widthM, availH / heightM, theme.camera.maxPxPerMeter);
+      const center = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 };
+      map.easeTo({
+        center: toLngLat(center),
+        zoom: zoomForPxPerMeter(Math.max(theme.camera.minPxPerMeter, pxPerMeter)),
+        bearing: 0,
+        pitch: threeD ? theme.camera.threeDPitchDeg : 0,
+        padding: { top: padTop + p, bottom: padBottom + p, left: p, right: p },
+        duration: reducedMotion ? 0 : theme.camera.transitionMs,
+      });
+    },
+    recenter() {
+      if (!following.current) easeToFollow(true);
+    },
+    resetNorth() {
+      const map = mapRef.current;
+      const { theme, threeD, reducedMotion } = propsRef.current;
+      map?.easeTo({ bearing: 0, pitch: threeD ? theme.camera.threeDPitchDeg : 0, duration: reducedMotion ? 0 : theme.camera.transitionMs });
+    },
+  }));
+
+  // 1. Create the map once per floor/theme.
+  useEffect(() => {
+    const { floor, theme, threeD } = propsRef.current;
+    const allPoints: Point[] = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes];
+    const map = new MapLibreMap({
+      container: containerRef.current!,
+      style: buildStyle(floor, theme, threeD),
+      bounds: boundsOf(allPoints),
+      fitBoundsOptions: { padding: 24 },
+      minZoom: zoomForPxPerMeter(theme.camera.minPxPerMeter),
+      maxZoom: zoomForPxPerMeter(theme.camera.maxPxPerMeter),
+      maxPitch: 85,
+      attributionControl: false,
+      renderWorldCopies: false,
+      fadeDuration: 0,
+      pitchWithRotate: true,
+    });
+    mapRef.current = map;
+    if (import.meta.env.DEV) (window as unknown as { __map: MapLibreMap }).__map = map;
+
+    // The "you are here" marker: lies flat on the map and rotates with it.
+    const el = document.createElement('div');
+    el.className = 'nav-marker';
+    el.innerHTML = '<div class="nav-marker__cone"></div><div class="nav-marker__dot"></div>';
+    const marker = new Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' });
+    markerRef.current = marker;
+
+    map.on('load', () => {
+      readyRef.current = true;
+      labelsRef.current = new LabelLayer(map, floor, theme);
+      labelsRef.current.setThreeD(propsRef.current.threeD);
+      marker.setLngLat(toLngLat(allPoints[0])).addTo(map);
+    });
+
+    // A finger or mouse panning the map stops following (a Recenter button appears).
+    map.on('dragstart', (e: { originalEvent?: Event }) => {
+      if (e.originalEvent) setFollowing(false);
+    });
+    map.on('rotate', () => propsRef.current.onBearingChange(map.getBearing()));
+    map.on('contextmenu', (e: MapMouseEvent) => e.preventDefault());
+
+    return () => {
+      labelsRef.current?.destroy();
+      labelsRef.current = null;
+      marker.remove();
+      map.remove();
+      mapRef.current = null;
+      readyRef.current = false;
+      cam.current = null;
+    };
+  }, [props.floor, props.theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 2. Gestures allowed in each camera mode.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const free = props.cameraMode === 'free';
+    if (free) {
+      map.dragRotate.enable();
+      map.touchZoomRotate.enableRotation();
+      map.touchPitch.enable();
+      map.keyboard.enableRotation();
+    } else {
+      map.dragRotate.disable();
+      map.touchZoomRotate.disableRotation();
+      map.touchPitch.disable();
+      map.keyboard.disableRotation();
+    }
+    if (!following.current && !free) {
+      // Not following: still apply the new mode's angle once.
+      const { theme, threeD } = propsRef.current;
+      map.easeTo({ bearing: props.cameraMode === 'north' ? 0 : map.getBearing(), pitch: threeD ? theme.camera.threeDPitchDeg : 0, duration: theme.camera.transitionMs });
+    }
+  }, [props.cameraMode]);
+
+  // 3. 2D / 3D: switch layer sets (the camera eases its pitch in the frame loop).
+  useEffect(() => {
+    whenReady((map) => {
+      for (const [id, visibility] of Object.entries(layerVisibility(props.threeD))) map.setLayoutProperty(id, 'visibility', visibility);
+      labelsRef.current?.setThreeD(props.threeD);
+      if (!following.current || propsRef.current.cameraMode === 'free') {
+        const { theme } = propsRef.current;
+        map.easeTo({ pitch: props.threeD ? theme.camera.threeDPitchDeg : 0, duration: theme.camera.transitionMs });
+      }
+    });
+  }, [props.threeD]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 4. A new route: draw it once and put the camera on its start.
+  useEffect(() => {
+    const track = props.track;
+    lastStep.current = -1;
+    lastMarker.current = { x: NaN, y: NaN, heading: NaN };
+    fadeCheckAt.current = 0;
+    whenReady((map) => {
+      const route = map.getSource(SOURCES.route) as GeoJSONSource;
+      const dest = map.getSource(SOURCES.destination) as GeoJSONSource;
+      const step = map.getSource(SOURCES.routeStep) as GeoJSONSource;
+      if (!track) {
+        route.setData(emptyCollection());
+        dest.setData(emptyCollection());
+        step.setData(emptyCollection());
+        markerRef.current?.remove();
+        return;
+      }
+      route.setData(lineFeature(track.points));
+      const end = track.points[track.points.length - 1];
+      dest.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: toLngLat(end) } }] });
+      const start = pointAtDistance(track, 0);
+      heading.current = start.headingDeg;
+      markerRef.current?.setLngLat(toLngLat(start)).setRotation(start.headingDeg).addTo(map);
+      following.current = false;
+      easeToFollow(false); // first view of a route: no flight from somewhere random
+    });
+  }, [props.track]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 5. Every frame.
+  useEffect(() => {
+    const frames = flowDashFrames(props.theme.route.flowDash);
+    return props.engine.subscribe(({ distance, dt, now }) => {
+      const map = mapRef.current;
+      const { track, theme, reducedMotion, keepRoomsForStep, destRoomId, floor } = propsRef.current;
+      if (!map || !readyRef.current || !track) return;
+
+      // Marker: on the route, cone turning the short way round.
+      const pos = pointAtDistance(track, distance);
+      const hk = reducedMotion ? 1 : 1 - Math.exp(-dt * theme.marker.headingRate);
+      heading.current = lerpAngleDeg(heading.current, pos.headingDeg, hk);
+      if (Math.abs(angleDiffDeg(heading.current, pos.headingDeg)) < 0.05) heading.current = pos.headingDeg;
+      const lm = lastMarker.current;
+      if (pos.x !== lm.x || pos.y !== lm.y) markerRef.current?.setLngLat(toLngLat(pos));
+      if (heading.current !== lm.heading) markerRef.current?.setRotation(heading.current);
+      lastMarker.current = { x: pos.x, y: pos.y, heading: heading.current };
+
+      // Current step highlight + label priorities (a few times per route).
+      const stepIndex = stepAtDistance(track, distance);
+      if (stepIndex !== lastStep.current) {
+        lastStep.current = stepIndex;
+        (map.getSource(SOURCES.routeStep) as GeoJSONSource).setData(lineFeature(trackSlice(track, stepStart(track, stepIndex), track.stepEnds[stepIndex])));
+        const priorities = new Map<string, number>();
+        for (const id of keepRoomsForStep(stepIndex)) priorities.set(id, 1e6);
+        if (destRoomId) priorities.set(destRoomId, 2e6);
+        labelsRef.current?.setImportant(priorities);
+        fadeCheckAt.current = 0;
+      }
+
+      // Camera follow: ease centre, bearing and pitch every frame; never a per-step flight.
+      if (following.current && !map.isMoving()) {
+        const current = cam.current ?? { ...fromLngLat(map.getCenter()), bearing: map.getBearing(), pitch: map.getPitch() };
+        if (propsRef.current.cameraMode === 'free') {
+          current.bearing = map.getBearing(); // the user owns the angle in Free mode
+          current.pitch = map.getPitch();
+        }
+        const target = targetCam(distance);
+        const pk = reducedMotion ? 1 : 1 - Math.exp(-dt * theme.camera.positionRate);
+        const bk = reducedMotion ? 1 : 1 - Math.exp(-dt * theme.camera.bearingRate);
+        const next: Cam = {
+          x: current.x + (target.x - current.x) * pk,
+          y: current.y + (target.y - current.y) * pk,
+          bearing: lerpAngleDeg(current.bearing, target.bearing, bk),
+          pitch: current.pitch + (target.pitch - current.pitch) * pk,
+        };
+        const moved =
+          Math.abs(next.x - current.x) > CAMERA_EPSILON_M ||
+          Math.abs(next.y - current.y) > CAMERA_EPSILON_M ||
+          Math.abs(angleDiffDeg(current.bearing, next.bearing)) > 0.01 ||
+          Math.abs(next.pitch - current.pitch) > 0.01;
+        cam.current = next;
+        if (moved) applyCam(next);
+      } else {
+        cam.current = null; // something else moved the camera: re-read it from the map next frame
+      }
+
+      // Flowing dashes (a handful of pattern swaps per second; off for reduced motion).
+      if (!reducedMotion && theme.route.flowSpeed > 0) {
+        const i = Math.floor((now / 1000) * theme.route.flowSpeed * frames.length) % frames.length;
+        if (i !== dashFrame.current) {
+          dashFrame.current = i;
+          map.setPaintProperty(LAYERS.routeFlow, 'line-dasharray', frames[i]);
+        }
+      }
+
+      // Far-room fading: targets a few times a second, smooth blend every frame.
+      if (now - fadeCheckAt.current > FADE_CHECK_MS) {
+        fadeCheckAt.current = now;
+        const keep = keepRoomsForStep(stepIndex);
+        if (destRoomId) keep.add(destRoomId);
+        for (const room of floor.rooms) {
+          const spots = [polygonCenter(room.polygon), ...room.polygon];
+          const far = !keep.has(room.id) && Math.min(...spots.map((p) => distanceToPath(p, [pos]))) > theme.fading.distanceM;
+          const f = fade.current.get(room.id) ?? { value: 0, target: 0 };
+          if (f.target !== (far ? 1 : 0)) labelsRef.current?.setFaded(room.id, far);
+          f.target = far ? 1 : 0;
+          fade.current.set(room.id, f);
+        }
+      }
+      const rate = reducedMotion || theme.fading.transitionMs === 0 ? Infinity : (dt * 1000) / theme.fading.transitionMs;
+      for (const [id, f] of fade.current) {
+        if (f.value === f.target) continue;
+        f.value = f.target > f.value ? Math.min(f.target, f.value + rate) : Math.max(f.target, f.value - rate);
+        map.setFeatureState({ source: SOURCES.rooms, id }, { fade: f.value });
+      }
+
+      // Arrival: highlight the destination room.
+      const arrived = distance >= track.length - 0.01 ? destRoomId : null;
+      if (arrived !== arrivedRoom.current) {
+        if (arrivedRoom.current) map.setFeatureState({ source: SOURCES.rooms, id: arrivedRoom.current }, { arrived: false });
+        if (arrived) map.setFeatureState({ source: SOURCES.rooms, id: arrived }, { arrived: true });
+        arrivedRoom.current = arrived;
+      }
+    });
+  }, [props.engine, props.theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // MapLibre makes its container position:relative, so the full-screen box is a wrapper around it.
+  return (
+    <div className="absolute inset-0">
+      <div ref={containerRef} className="h-full w-full" aria-label="Floor map" />
+    </div>
+  );
+});
+
+export default MapView;

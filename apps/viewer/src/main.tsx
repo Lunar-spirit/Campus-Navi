@@ -1,9 +1,12 @@
-// Starting point of the app: finds <div id="root"> in index.html and draws <App /> inside it.
+// Starting point of the app: applies the campus theme, then draws <App /> into <div id="root">.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import 'leaflet/dist/leaflet.css'; // Leaflet's own styles (map panes, tooltips)
 import './index.css';
 import App from './App';
+import { theme } from './data/floor';
+import { applyThemeCssVars } from './theme/cssVars';
+
+applyThemeCssVars(theme);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

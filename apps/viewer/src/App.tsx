@@ -1,23 +1,20 @@
 // App.tsx — the viewer's main screen: picks the route, owns the navigation engine, and wires
-// the map, the dev panel and the bottom sheet together.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  buildTrack,
-  distanceToStepEnd,
-  findRoute,
-  makeSteps,
-  stepAtDistance,
-  type Room,
-} from '@campus-nav/core';
-import FloorMap, { type FloorMapHandle } from './map/FloorMap';
+// the (lazy-loaded) map, the controls and the bottom sheet together.
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { buildTrack, distanceToStepEnd, findRoute, makeSteps, stepAtDistance, type Room } from '@campus-nav/core';
+import type { CameraMode, MapViewHandle } from './map/MapView';
 import DevPanel from './components/DevPanel';
-import NavSheet, { type NavMode, type NavUi } from './components/NavSheet';
-import { floor, graph, pickableRooms, roomTitle } from './data/floor';
+import MapControls from './components/MapControls';
+import NavSheet, { type NavUi } from './components/NavSheet';
+import { floor, graph, pickableRooms, roomTitle, theme } from './data/floor';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { useNavEngine } from './nav/useNavEngine';
+import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
+
+const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
 
 const DEV_PANEL_SPACE = 64; // pixels at the top covered by the (closed) dev panel
-const MODE_KEY = 'campus-nav:nav-mode';
+const CAMERA_KEY = 'campus-nav:camera';
 
 /** Rooms whose name appears in a sentence, e.g. "Room 214" or "Restroom". */
 function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
@@ -27,25 +24,29 @@ function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
     .map((r) => r.id);
 }
 
-function loadMode(): NavMode {
+function loadCamera(): { mode: CameraMode; threeD: boolean } {
   try {
-    return localStorage.getItem(MODE_KEY) === 'steps' ? 'steps' : 'walk';
+    const v = JSON.parse(localStorage.getItem(CAMERA_KEY) ?? '{}');
+    return { mode: v.mode === 'heading' || v.mode === 'free' ? v.mode : 'north', threeD: v.threeD === true };
   } catch {
-    return 'walk'; // storage blocked (private mode etc.)
+    return { mode: 'north', threeD: false };
   }
 }
 
 export default function App() {
   const [startId, setStartId] = useState('B1-F2-R201');
   const [destId, setDestId] = useState('B1-F2-R214');
-  const [mode, setMode] = useState<NavMode>(loadMode);
+  const [mode, setMode] = useState<NavMode>(loadNavMode);
+  const [arSupported, setArSupported] = useState(false);
+  const [camera, setCamera] = useState(loadCamera);
+  const [bearing, setBearing] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [following, setFollowing] = useState(true);
   const [sheetHeight, setSheetHeight] = useState(300);
   const [ui, setUi] = useState<NavUi>({ stepIndex: 0, toStepEnd: 0, remaining: 0, arrived: false, atStart: true });
   const reducedMotion = usePrefersReducedMotion();
 
-  const mapRef = useRef<FloorMapHandle>(null);
+  const mapRef = useRef<MapViewHandle>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const scrubberRef = useRef<HTMLInputElement>(null);
   const scrubbing = useRef(false);
@@ -67,12 +68,30 @@ export default function App() {
   }, [engine, speed]);
 
   useEffect(() => {
+    let alive = true;
+    isArSupported().then((ok) => alive && setArSupported(ok));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // AR remembered from a phone that supports it, opened on one that doesn't → Walk.
+  const activeMode: NavMode = mode === 'ar' && !arSupported ? 'walk' : mode;
+
+  const changeMode = (m: NavMode) => {
+    engine.state.stopHold();
+    setMode(m);
+    saveNavMode(m);
+  };
+
+  const changeCamera = (next: { mode: CameraMode; threeD: boolean }) => {
+    setCamera(next);
     try {
-      localStorage.setItem(MODE_KEY, mode);
+      localStorage.setItem(CAMERA_KEY, JSON.stringify(next));
     } catch {
-      /* storage blocked: the choice just isn't remembered */
+      /* not remembered */
     }
-  }, [mode]);
+  };
 
   // Keep the map's "covered area" in sync with the sheet's real height.
   useLayoutEffect(() => {
@@ -123,6 +142,7 @@ export default function App() {
     if (!following) mapRef.current?.recenter();
   }, [following]);
 
+  const manual = activeMode === 'walk' || activeMode === 'steps';
   const holdStart = useCallback(
     (direction: -1 | 1) => {
       resumeFollow();
@@ -140,13 +160,14 @@ export default function App() {
     engine.state.back(performance.now());
   }, [engine, resumeFollow]);
 
-  // Keyboard: hold Up/Down to walk; Left/Right for steps.
+  // Keyboard: hold Up/Down to walk; Left/Right for steps (manual modes only).
   useEffect(() => {
+    if (!manual) return;
     const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement;
     const down = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault(); // don't scroll the page
+        e.preventDefault();
         if (!e.repeat) holdStart(e.key === 'ArrowUp' ? 1 : -1);
       } else if (e.key === 'ArrowRight' && !e.repeat) next();
       else if (e.key === 'ArrowLeft' && !e.repeat) back();
@@ -156,13 +177,13 @@ export default function App() {
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
-    window.addEventListener('blur', holdEnd); // switching apps never leaves the marker walking
+    window.addEventListener('blur', holdEnd);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', holdEnd);
     };
-  }, [holdStart, holdEnd, next, back]);
+  }, [manual, holdStart, holdEnd, next, back]);
 
   // Rooms that stay fully visible: destination + rooms named in the current or next instruction.
   const keepRoomsForStep = useCallback(
@@ -170,38 +191,48 @@ export default function App() {
     [destId, nav],
   );
 
-  const changeRooms = (newStart: string, newDest: string) => {
-    setStartId(newStart);
-    setDestId(newDest);
-  };
-
   const dest = floor.rooms.find((r) => r.id === destId);
-  const floatingBottom = sheetHeight + 12;
+  const pill = 'min-h-11 rounded-full px-4 text-sm font-semibold shadow-[var(--ui-shadow)]';
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-slate-50">
-      <FloorMap
-        ref={mapRef}
-        floor={floor}
-        track={track}
-        engine={engine}
-        destRoomId={destId}
-        keepRoomsForStep={keepRoomsForStep}
-        reducedMotion={reducedMotion}
-        padTop={DEV_PANEL_SPACE}
-        padBottom={sheetHeight}
-        onFollowChange={setFollowing}
+    <main className="relative h-dvh w-full overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
+      <Suspense fallback={<div className="absolute inset-0 grid place-items-center text-sm text-[var(--ui-muted)]">Loading map…</div>}>
+        <MapView
+          ref={mapRef}
+          floor={floor}
+          theme={theme}
+          track={track}
+          engine={engine}
+          destRoomId={destId}
+          keepRoomsForStep={keepRoomsForStep}
+          reducedMotion={reducedMotion}
+          padTop={DEV_PANEL_SPACE}
+          padBottom={sheetHeight}
+          cameraMode={camera.mode}
+          threeD={camera.threeD}
+          onFollowChange={setFollowing}
+          onBearingChange={setBearing}
+        />
+      </Suspense>
+      <DevPanel rooms={pickableRooms} startId={startId} destId={destId} onChange={(s, d) => (setStartId(s), setDestId(d))} />
+      <MapControls
+        top={DEV_PANEL_SPACE + 8}
+        cameraMode={camera.mode}
+        onCameraMode={(m) => changeCamera({ ...camera, mode: m })}
+        threeD={camera.threeD}
+        onThreeD={(on) => changeCamera({ ...camera, threeD: on })}
+        bearing={bearing}
+        onResetNorth={() => mapRef.current?.resetNorth()}
       />
-      <DevPanel rooms={pickableRooms} startId={startId} destId={destId} onChange={changeRooms} />
 
       {nav && (
-        <div className="absolute right-3 z-[1000] flex flex-col items-end gap-2" style={{ bottom: floatingBottom }}>
+        <div className="absolute right-3 z-[1000] flex flex-col items-end gap-2" style={{ bottom: sheetHeight + 12 }}>
           {!following && (
-            <button type="button" onClick={() => mapRef.current?.recenter()} className="min-h-11 rounded-full bg-indigo-600 px-4 text-sm font-semibold text-white shadow-lg active:bg-indigo-700">
+            <button type="button" onClick={() => mapRef.current?.recenter()} className={`${pill} bg-[var(--ui-primary)] text-[var(--ui-primary-text)]`}>
               ◎ Recenter
             </button>
           )}
-          <button type="button" onClick={() => mapRef.current?.overview()} className="min-h-11 rounded-full bg-white px-4 text-sm font-semibold text-indigo-700 shadow-lg active:bg-indigo-50">
+          <button type="button" onClick={() => mapRef.current?.overview()} className={`${pill} bg-[var(--ui-sheet)] text-[var(--ui-primary)]`}>
             Overview
           </button>
         </div>
@@ -212,8 +243,9 @@ export default function App() {
           ref={sheetRef}
           steps={nav.steps}
           ui={ui}
-          mode={mode}
-          onModeChange={setMode}
+          mode={activeMode}
+          arSupported={arSupported}
+          onModeChange={changeMode}
           speed={speed}
           onSpeedChange={setSpeed}
           onHoldStart={holdStart}
@@ -230,7 +262,7 @@ export default function App() {
           destinationName={dest ? roomTitle(dest) : ''}
         />
       ) : (
-        <section className="absolute inset-x-0 bottom-0 z-[1000] rounded-t-3xl bg-white p-6 text-center text-lg text-slate-700 shadow-lg">
+        <section className="absolute inset-x-0 bottom-0 z-[1000] rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] p-6 text-center text-lg text-[var(--ui-text)] shadow-[var(--ui-shadow)]">
           No route between these rooms.
         </section>
       )}

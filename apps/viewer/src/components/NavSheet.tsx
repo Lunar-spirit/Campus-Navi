@@ -1,10 +1,9 @@
-// NavSheet.tsx — the bottom sheet: Walk/Steps toggle, live instruction, countdown to the next
+// NavSheet.tsx — the bottom sheet: navigation mode switch, live instruction, countdown to the next
 // turn, distance left, progress scrubber, and the controls for the chosen mode.
 import { forwardRef, useRef, type RefObject } from 'react';
 import { upcomingText, type Step } from '@campus-nav/core';
 import HoldButton from './HoldButton';
-
-export type NavMode = 'walk' | 'steps';
+import { NAV_MODES, type NavMode } from '../nav/modes';
 
 export interface NavUi {
   stepIndex: number;
@@ -18,6 +17,7 @@ interface Props {
   steps: Step[];
   ui: NavUi;
   mode: NavMode;
+  arSupported: boolean;
   onModeChange: (mode: NavMode) => void;
   speed: number;
   onSpeedChange: (speed: number) => void;
@@ -34,31 +34,38 @@ interface Props {
 
 const SWIPE_MIN_PX = 50;
 
+const primaryBtn =
+  'h-16 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary)] text-lg font-semibold text-[var(--ui-primary-text)] active:brightness-90 disabled:opacity-40';
+const secondaryBtn =
+  'h-16 rounded-[var(--ui-button-radius)] border border-[var(--ui-border)] text-lg font-semibold text-[var(--ui-text)] active:bg-[var(--ui-surface)] disabled:opacity-40';
+
 const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const step = p.steps[p.ui.stepIndex];
+  const modes = NAV_MODES.filter((m) => m.id !== 'ar' || p.arSupported);
+  const comingSoon = NAV_MODES.find((m) => m.id === p.mode)?.comingSoon;
   const pill = (active: boolean) =>
-    `min-h-9 flex-1 rounded-full px-3 text-sm font-semibold transition-colors ${active ? 'bg-white text-slate-900 shadow' : 'text-slate-500'}`;
+    `min-h-9 flex-1 rounded-full px-2 text-sm font-semibold transition-colors ${active ? 'bg-[var(--ui-sheet)] text-[var(--ui-text)] shadow' : 'text-[var(--ui-muted)]'}`;
 
   return (
     <section
       ref={ref}
-      className="nav-sheet absolute inset-x-0 bottom-0 z-[1000] rounded-t-3xl bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-4px_24px_rgba(15,23,42,0.12)]"
+      className="nav-sheet absolute inset-x-0 bottom-0 z-[1000] rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)]"
       aria-label="Directions"
     >
-      <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-300" aria-hidden />
+      <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-[var(--ui-border)]" aria-hidden />
 
-      {/* Mode toggle + step counter */}
+      {/* Navigation mode + step counter */}
       <div className="flex items-center gap-3">
-        <div role="radiogroup" aria-label="Navigation mode" className="flex w-44 rounded-full bg-slate-100 p-1">
-          {(['walk', 'steps'] as const).map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={p.mode === m} className={pill(p.mode === m)} onClick={() => p.onModeChange(m)}>
-              {m === 'walk' ? 'Walk' : 'Steps'}
+        <div role="radiogroup" aria-label="Navigation mode" className="flex flex-1 rounded-full bg-[var(--ui-surface)] p-1">
+          {modes.map((m) => (
+            <button key={m.id} type="button" role="radio" aria-checked={p.mode === m.id} className={pill(p.mode === m.id)} onClick={() => p.onModeChange(m.id)}>
+              {m.label}
             </button>
           ))}
         </div>
-        <p className="ml-auto text-sm font-medium text-slate-500">
-          Step {p.ui.stepIndex + 1} of {p.steps.length}
+        <p className="shrink-0 text-sm font-medium text-[var(--ui-muted)]">
+          {p.ui.stepIndex + 1}/{p.steps.length}
         </p>
       </div>
 
@@ -79,21 +86,21 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
         aria-live="polite"
       >
         {p.ui.arrived ? (
-          <div className="flex items-center gap-3 rounded-2xl bg-emerald-50 p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-500 text-xl text-white" aria-hidden>
+          <div className="flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-success-soft)] p-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--ui-success)] text-xl text-white" aria-hidden>
               ✓
             </span>
             <div>
-              <p className="text-lg font-bold text-emerald-900">You have arrived</p>
-              <p className="text-sm text-emerald-800">{p.destinationName}</p>
+              <p className="text-lg font-bold text-[var(--ui-success-text)]">You have arrived</p>
+              <p className="text-sm text-[var(--ui-success-text)]">{p.destinationName}</p>
             </div>
           </div>
         ) : (
           <>
-            <p className="text-[1.2rem] font-semibold leading-snug text-slate-900">{step.text}</p>
+            <p className="text-[length:var(--ui-instruction-size)] font-semibold leading-snug">{step.text}</p>
             <p className="mt-1 flex items-baseline justify-between text-sm">
-              <span className="font-semibold text-indigo-700">{upcomingText(step, p.ui.toStepEnd)}</span>
-              <span className="text-slate-500">{p.ui.remaining} m left</span>
+              <span className="font-semibold text-[var(--ui-primary)]">{upcomingText(step, p.ui.toStepEnd)}</span>
+              <span className="text-[var(--ui-muted)]">{p.ui.remaining} m left</span>
             </p>
           </>
         )}
@@ -103,7 +110,7 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
       <input
         ref={p.scrubberRef}
         type="range"
-        className="nav-scrubber mt-3 w-full"
+        className="nav-scrubber mt-2 w-full"
         min={0}
         max={p.trackLength}
         step={0.1}
@@ -116,14 +123,19 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
         onBlur={() => p.onScrubbing(false)}
       />
 
-      {/* Controls */}
-      {p.mode === 'walk' ? (
+      {/* Controls for the chosen mode */}
+      {comingSoon ? (
+        <div className="mt-2 flex min-h-16 items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary-soft)] px-4 py-3 text-sm text-[var(--ui-text)]">
+          <span className="rounded-full bg-[var(--ui-primary)] px-2 py-0.5 text-xs font-bold text-[var(--ui-primary-text)]">Soon</span>
+          {comingSoon}
+        </div>
+      ) : p.mode === 'walk' ? (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <HoldButton label="Walk back (hold)" onStart={() => p.onHoldStart(-1)} onEnd={p.onHoldEnd} className="h-16 rounded-2xl border border-slate-300 text-lg font-semibold text-slate-700 active:bg-slate-100">
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            <HoldButton label="Walk back (hold)" onStart={() => p.onHoldStart(-1)} onEnd={p.onHoldEnd} className={secondaryBtn}>
               ← Back
             </HoldButton>
-            <HoldButton label="Walk forward (hold)" onStart={() => p.onHoldStart(1)} onEnd={p.onHoldEnd} className="h-16 rounded-2xl bg-indigo-600 text-lg font-semibold text-white active:bg-indigo-700">
+            <HoldButton label="Walk forward (hold)" onStart={() => p.onHoldStart(1)} onEnd={p.onHoldEnd} className={primaryBtn}>
               Forward →
             </HoldButton>
           </div>
@@ -135,20 +147,20 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
                 role="radio"
                 aria-checked={p.speed === s}
                 onClick={() => p.onSpeedChange(s)}
-                className={`min-h-9 min-w-12 rounded-full border px-3 text-sm font-semibold ${p.speed === s ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-500'}`}
+                className={`min-h-9 min-w-12 rounded-full border px-3 text-sm font-semibold ${p.speed === s ? 'border-[var(--ui-primary)] bg-[var(--ui-primary-soft)] text-[var(--ui-primary)]' : 'border-[var(--ui-border)] text-[var(--ui-muted)]'}`}
               >
                 {s}×
               </button>
             ))}
-            <span className="ml-1 text-xs text-slate-400">hold to walk</span>
+            <span className="ml-1 text-xs text-[var(--ui-muted)]">hold to walk</span>
           </div>
         </>
       ) : (
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <button type="button" onClick={p.onBack} disabled={p.ui.atStart} className="h-16 rounded-2xl border border-slate-300 text-lg font-semibold text-slate-700 active:bg-slate-100 disabled:opacity-40">
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <button type="button" onClick={p.onBack} disabled={p.ui.atStart} className={secondaryBtn}>
             Back
           </button>
-          <button type="button" onClick={p.onNext} disabled={p.ui.arrived} className="h-16 rounded-2xl bg-indigo-600 text-lg font-semibold text-white active:bg-indigo-700 disabled:opacity-40">
+          <button type="button" onClick={p.onNext} disabled={p.ui.arrived} className={primaryBtn}>
             Next
           </button>
         </div>

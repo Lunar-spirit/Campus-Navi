@@ -30,3 +30,4 @@ export * from './navigation';
 export * from './theme';
 export * from './labels';
 export * from './walls';
+export * from './colors';
