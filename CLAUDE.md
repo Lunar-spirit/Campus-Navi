@@ -46,16 +46,19 @@ apps/studio/     map-making + Design Studio desktop app (same stack) → npm run
 docs/PLAN.md     build order (goal prompts)       docs/MASTER-PLAN.md  background reference
 ```
 
-Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test`, `npm run build`.
+Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test` (all workspaces), `npm run build`,
+`npm run screenshots [filter]` (Playwright phone PNGs → `screenshots/`), `npm run check:nav` (walks the
+route in a real browser: marker on the line, no camera jumps). Both need the viewer on port 5180.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
 
 - Node.js LTS, npm workspaces, TypeScript (strict), Vite, React, Tailwind CSS v4
 - Vitest + Zod in core; Playwright for UI screenshots
-- Viewer map: **MapLibre GL** (rotation, tilt, 3D extrusions), lazy-loaded. Studio map:
-  **Leaflet 1.9** with `L.CRS.Simple` + leaflet-geoman. (The viewer still runs on Leaflet until
-  PLAN step 1 replaces it.)
+- Viewer map: **MapLibre GL 6** (rotation, tilt, 3D extrusions), lazy-loaded; style built from the
+  theme in `apps/viewer/src/map/style.ts`; its worker is served as a plain file (see
+  `apps/viewer/vite.config.ts`). Room labels are HTML (no font downloads). Studio map:
+  **Leaflet 1.9** with `L.CRS.Simple` + leaflet-geoman.
 - `@vitejs/plugin-basic-ssl` for HTTPS on local Wi-Fi (phone camera needs HTTPS)
 - Planned: html5-qrcode (QR), vite-plugin-pwa (offline), three.js + WebXR (AR), Supabase
   (step 9), qrcode (sticker PDF), Cloudflare Pages + Cloudflare Access (hosting, Studio login)

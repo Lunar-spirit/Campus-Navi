@@ -26,9 +26,6 @@
   ],
   "connections": [],
   "theme": {
-    "name": "Demo campus",
-    "route": {
-      "color": "#5b5bf0"
-    }
+    "name": "Demo campus"
   }
 }
