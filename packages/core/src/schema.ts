@@ -233,5 +233,8 @@ export const CampusManifestSchema = z.object({
       controlPoints: z.array(GpsControlPointSchema).length(3), // exactly 3 points
     })
     .optional(), // only needed for the GPS dot outdoors
+  // Optional look for this campus: any part of the theme (see theme.ts); missing values use the
+  // default. Checked in full by resolveTheme(), so a typo gives a clear error.
+  theme: z.record(z.string(), z.unknown()).optional(),
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;

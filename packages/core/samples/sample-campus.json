@@ -7,11 +7,28 @@
     {
       "id": "B1",
       "name": "Main Block",
-      "placement": { "offset": { "x": 0, "y": 0 }, "rotationDeg": 0 },
+      "placement": {
+        "offset": {
+          "x": 0,
+          "y": 0
+        },
+        "rotationDeg": 0
+      },
       "floors": [
-        { "id": "B1-F2", "label": "Floor 2", "file": "sample-floor.json", "elevationM": 3.5 }
+        {
+          "id": "B1-F2",
+          "label": "Floor 2",
+          "file": "sample-floor.json",
+          "elevationM": 3.5
+        }
       ]
     }
   ],
-  "connections": []
+  "connections": [],
+  "theme": {
+    "name": "Demo campus",
+    "route": {
+      "color": "#5b5bf0"
+    }
+  }
 }

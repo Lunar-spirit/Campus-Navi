@@ -25,3 +25,8 @@ export * from './track';
 
 // Movement rules for Walk and Steps modes (the screen supplies the clock).
 export * from './navigation';
+
+// The look of the viewer (every visual value), plus label decluttering and wall geometry for 3D.
+export * from './theme';
+export * from './labels';
+export * from './walls';
