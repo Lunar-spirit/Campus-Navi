@@ -1,68 +1,98 @@
 # CLAUDE.md — Campus Indoor Navigation
 
-Claude Code reads this file at the start of every session. Full plan: `docs/PLAN.md`.
+Read at the start of every session. Build order: `docs/PLAN.md` (numbered goal prompts 0–12).
+Background, data model and security details: `docs/MASTER-PLAN.md`. Where they differ, this file
+and `docs/PLAN.md` win.
 
-## Project summary
+## Project
 
 A mobile-first web app (PWA, no app store) that guides students and visitors through a
-multi-building, multi-floor college campus, plus a desktop **Studio** where staff (not just
-coders) draw those maps. Everything is data-driven: a new campus is new JSON, not new code.
+multi-building, multi-floor college campus, plus a desktop **Studio** where non-coders draw the
+maps and restyle the viewer. Everything is data-driven: a new campus is new JSON (and an optional
+theme), not new code.
 
-- Students scan a QR sticker on a wall → the app knows where they are and which way they face.
-- They pick a room → the app shows a step-by-step route (Next / Back), across floors and buildings.
-- It works offline and needs no login for maps.
+- A visitor scans a QR sticker → the app knows where they are and which way they face.
+- They pick or search a room → a route they follow in one of four navigation modes.
+- Works offline after one visit; no login for maps.
+
+## How to work (applies to every task)
+
+- **Work autonomously in parts.** After each part: add or update tests, run `npm test` and
+  `npm run build`, fix every failure, then `git commit` with a clear message.
+- **Don't explain code. Don't ask questions unless truly blocked**; pick sensible defaults and
+  list them at the end.
+- **`packages/core/src/schema.ts` and `packages/core/src/theme.ts` change only when needed**, and
+  always together with the Zod schema, the samples in `packages/core/samples/` and their tests.
+- **Coordinate conversion only in adapter files**: Leaflet in the Studio
+  (`apps/studio/src/map/adapter.ts`), MapLibre in the viewer (`apps/viewer/src/map/adapter.ts`).
+  `repo-rules.test.ts` enforces this.
+- **All visual values come from the theme** (colours, sizes, opacities, heights, camera, timings).
+  No hard-coded styling values in map or UI code.
+- **Lazy-load heavy code** (map engine, three.js, AR) with dynamic `import()`; keep the viewer's
+  first load small (QR scans open it in a plain mobile browser tab, often on weak signal).
+- **For any UI you change, take Playwright phone-size screenshots** (e.g. 375×812), look at them,
+  and fix what looks wrong before committing. Use `npm run dev:http -w @campus-nav/viewer`
+  (plain HTTP on port 5180) for screenshots; the HTTPS server is for real phones.
+- **Finish every task with:** what you built, defaults chosen, what I must do by hand, and a
+  short phone test checklist.
 
 ## Repo layout (npm workspaces)
 
 ```
-packages/core/   shared logic: src/schema.ts (map data format), A* routing, turn instructions, tests (Vitest)
-apps/viewer/     student & visitor PWA (Vite + React + TS + Tailwind)  → npm run dev:viewer
-apps/studio/     map-making desktop app (same stack)                    → npm run dev:studio
-docs/PLAN.md     the Master Plan (source of truth for decisions)
+packages/core/   shared logic + tests (Vitest): schema.ts, theme.ts, graph/route (A*), steps,
+                 track (position along a route), navigation (mode-independent movement), samples/
+apps/viewer/     visitor PWA (Vite + React + TS + Tailwind)        → npm run dev:viewer (HTTPS, --host)
+apps/studio/     map-making + Design Studio desktop app (same stack) → npm run dev:studio
+docs/PLAN.md     build order (goal prompts)       docs/MASTER-PLAN.md  background reference
 ```
 
 Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test`, `npm run build`.
-Apps import shared code with `import { ... } from '@campus-nav/core'`.
+Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
 
-- Node.js LTS, npm workspaces, TypeScript (strict)
-- Vite + React + Tailwind CSS (v4, via `@tailwindcss/vite`) for both apps
-- Vitest for tests in `packages/core`; Zod for validating map JSON (phase 1)
-- Leaflet 1.9.x with `L.CRS.Simple` for maps (phase 2); leaflet-geoman in the Studio (phase 4)
-- `@vitejs/plugin-basic-ssl` so the viewer dev server runs on HTTPS on local Wi-Fi (phone camera needs HTTPS)
-- Later: html5-qrcode (phase 3), vite-plugin-pwa (phase 5), Supabase (phase 6), qrcode (phase 7)
-- No custom backend. Until phase 6, published maps are static JSON files in `apps/viewer/public/maps/`.
-
-## About me — how to explain things
-
-- **I'm a beginner and I'm learning.** Explain every change in simple words, no jargon without a short definition.
-- After creating or changing files, say what each file does in one or two sentences.
-- I write A* and the turn-instruction logic myself, with you as a tutor: explain and guide, comment code line by line when asked.
-- If I can't explain a piece of code in one sentence, it shouldn't be committed yet — help me understand it.
+- Node.js LTS, npm workspaces, TypeScript (strict), Vite, React, Tailwind CSS v4
+- Vitest + Zod in core; Playwright for UI screenshots
+- Viewer map: **MapLibre GL** (rotation, tilt, 3D extrusions), lazy-loaded. Studio map:
+  **Leaflet 1.9** with `L.CRS.Simple` + leaflet-geoman. (The viewer still runs on Leaflet until
+  PLAN step 1 replaces it.)
+- `@vitejs/plugin-basic-ssl` for HTTPS on local Wi-Fi (phone camera needs HTTPS)
+- Planned: html5-qrcode (QR), vite-plugin-pwa (offline), three.js + WebXR (AR), Supabase
+  (step 9), qrcode (sticker PDF), Cloudflare Pages + Cloudflare Access (hosting, Studio login)
+- No custom backend. Until Supabase, published maps are static JSON + manifest.
 
 ## Data rules (never break these)
 
-- **Coordinates are in meters, stored as `{ x, y }`.** Never pixels, never arrays.
-- **Leaflet's `[y, x]` order exists ONLY in one adapter file** (`apps/viewer/src/map/adapter.ts`, and the Studio's equivalent). Nowhere else converts coordinates.
-- **Stable IDs, never array indexes.** E.g. rooms `B1-F2-R014`, separate from the display label "214". Deleting something must never change another thing's ID.
-- **Every record carries `campusId`** (or belongs to a parent that does), so multi-campus works later.
+- Coordinates are **meters as `{ x, y }`** (x right, y up). Never pixels, never arrays.
+  Map-library coordinate orders exist only inside the adapter files.
+- **Stable IDs, never array indexes** (rooms like `B1-F2-R014`, separate from the label "214").
+- **Every record carries `campusId`** (or belongs to a parent that does).
 - Bearing = degrees clockwise from the top of the drawing.
-- Edge lengths are computed from coordinates, never typed by hand. Edges work both ways unless `oneWay`.
-- Turn rules: under 30° = straight, 30°–150° = turn, over 150° = U-turn.
+- Edge lengths are computed from coordinates; edges work both ways unless `oneWay`.
+- Turn rules: under 30° straight, 30°–150° left/right, over 150° U-turn.
+- QR `shortId`s are random, permanent and unique across campuses; redrawing a map never
+  requires reprinting stickers.
 
-## Hard rules for Claude
+## Architecture rules
 
-- **Never change `packages/core/src/schema.ts` without asking me first** and waiting for a yes.
-- **One small step at a time.** Do only what the current step asks; don't add extra features. For anything bigger than a small fix, plan first and wait for "go".
-- **Always add tests for core logic** (anything in `packages/core`). `npm test` and `npm run build` must pass before a step is done.
-- Don't stack unfinished work: each step should end runnable so I can test it and `git commit`.
-- Security (phase 6+): never trust checks in the browser; protection comes only from Supabase Row Level Security. All database code lives in one `storage.ts` per app.
-- Don't store personal data the feature doesn't need.
+- **Navigation modes (Steps / Walk / Auto / AR) only drive one number: distance along the
+  route** (`RouteTrack` in core). Marker, camera, instruction card and fading all derive from it.
+  The marker is always on the route line.
+- Routing, instructions, track, navigation and AR transform math are pure functions in core,
+  with tests.
+- Map layers are created once per floor/route; per-frame work only moves the marker/camera.
+  Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
+- Respect `prefers-reduced-motion`.
+- Security (from Supabase on): browser checks are never protection; only Row Level Security,
+  default deny on every table. All database code in one `storage.ts` per app. Secrets only in
+  `.env.local` (never committed).
+- Store only data a feature needs. Student data (timetables are public; exam seating is private)
+  only with written college approval, server-side and rate-limited.
 
-## Locked decisions (summary — details in docs/PLAN.md)
+## Decisions (change only on purpose, and update docs/PLAN.md)
 
-QR stickers for indoor position (no indoor GPS) · GPS outdoors only · step-through navigation
-(no live tracking) · Leaflet + CRS.Simple · rooms as shapes, paths as a hand-placed node/edge
-graph · static JSON + manifest for published maps · Supabase from phase 6 · AR optional and last.
-Change a locked decision only on purpose, and update `docs/PLAN.md` when we do.
+QR stickers for indoor position (no indoor GPS) · GPS dot outdoors only · rooms as shapes, paths as
+a hand-placed node/edge graph · MapLibre in the viewer, Leaflet in the Studio · theme-driven look ·
+Steps / Walk / Auto (motion sensors) / AR navigation modes, AR only where `immersive-ar` is
+supported · static versioned map files + manifest, offline after one visit · Cloudflare Pages
+hosting · Supabase for accounts, drafts and publishing.
