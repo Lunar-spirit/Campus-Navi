@@ -90,12 +90,19 @@ export const RoomTypeSchema = z.enum([
 ]);
 export type RoomType = z.infer<typeof RoomTypeSchema>;
 
+/**
+ * The type a room uses: one of the built-in types above, or a campus's own type defined in its theme
+ * (e.g. "gym", "prayer-room"). Lowercase letters, digits and dashes. Unknown types look like "other".
+ */
+export const RoomTypeIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'Use lowercase letters, digits and dashes, e.g. "prayer-room"');
+export type RoomTypeId = z.infer<typeof RoomTypeIdSchema>;
+
 /** A room drawn as a shape. */
 export const RoomSchema = z.object({
   id: IdSchema, // stable ID, e.g. "B1-F2-R014" (never changes)
   label: z.string().min(1), // what's printed on the door, e.g. "214"
   name: z.string().optional(), // optional longer name, e.g. "Physics Lab"
-  type: RoomTypeSchema, // what the room is used for
+  type: RoomTypeIdSchema, // what the room is used for (built-in, or a campus type from the theme)
   polygon: z.array(PointSchema).min(3), // the room's outline, corner by corner (at least 3)
   doorNodes: z.array(IdSchema).min(1), // node IDs of its doors; at least one, can be several
   aliases: z.array(z.string()).default([]), // other names people search for
@@ -225,7 +232,7 @@ export const PresetSchema = z
   .object({
     id: IdSchema, // stable ID, e.g. "restrooms"
     label: z.string().min(1), // button text
-    roomType: RoomTypeSchema.optional(), // every room of this type...
+    roomType: RoomTypeIdSchema.optional(), // every room of this type...
     match: z.string().min(1).optional(), // ...or rooms whose name or alias contains this word
   })
   .refine((p) => p.roomType !== undefined || p.match !== undefined, { message: 'A preset needs roomType or match' });

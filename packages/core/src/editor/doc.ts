@@ -2,6 +2,7 @@
 // meters and the counters that hand out stable IDs (numbers are never reused after a delete).
 import { z } from 'zod';
 import { FloorSchema, IdSchema, type Floor } from '../schema';
+import { ThemeSchema } from '../theme';
 
 export const CalibrationSchema = z.object({
   metersPerPixel: z.number().positive(), // plan image scale
@@ -31,6 +32,7 @@ export const StudioDocSchema = z.object({
   counters: CountersSchema,
   calibration: CalibrationSchema.nullable(), // null until the plan is calibrated
   plan: z.object({ opacity: z.number().min(0).max(1), visible: z.boolean() }),
+  theme: ThemeSchema.optional(), // the campus look from the Design tab (missing = default look)
 });
 export type StudioDoc = z.infer<typeof StudioDocSchema>;
 

@@ -3,7 +3,7 @@
 // come from the default. Changing defaultTheme restyles the viewer with no other code edits.
 
 import { z } from 'zod';
-import { RoomTypeSchema, type RoomType } from './schema';
+import { RoomTypeSchema, type RoomType, type RoomTypeId } from './schema';
 
 const Colour = z.string().min(1); // any CSS colour: "#rrggbb", "rgba(...)", "hsl(...)"
 const Px = z.number().min(0);
@@ -14,6 +14,8 @@ export const RoomStyleSchema = z.object({
   fill: Colour, // 2D fill and 3D block colour
   outline: Colour, // edge colour
   heightM: Meters, // block height in 3D
+  icon: z.string().max(16).default(''), // shown before the room label, e.g. "🚻" (an emoji: no downloads)
+  name: z.string().max(40).optional(), // what the Studio calls a campus's own type, e.g. "Prayer room"
 });
 export type RoomStyle = z.infer<typeof RoomStyleSchema>;
 
@@ -37,7 +39,8 @@ export const ThemeSchema = z.object({
     }),
   }),
   rooms: z.object({
-    types: z.object(roomTypeShape),
+    // Built-in types are always there; a campus can add its own (e.g. "gym") with any id.
+    types: z.object(roomTypeShape).catchall(RoomStyleSchema),
     outlineWidthPx: Px,
     fillOpacity: Fraction,
     extrusionOpacity: Fraction,
@@ -52,6 +55,7 @@ export const ThemeSchema = z.object({
     fontWeight: z.number().int().min(100).max(900),
     minPxPerMeter: Px, // hide labels when the map is zoomed out further than this
     paddingPx: Px, // gap kept between labels when decluttering
+    showIcons: z.boolean(), // room type icons before the labels
   }),
   walls: z.object({
     color: Colour,
@@ -146,17 +150,17 @@ export const defaultTheme: Theme = {
   },
   rooms: {
     types: {
-      classroom: { fill: '#bfd7ff', outline: '#7ea6e8', heightM: 1.6 },
-      lab: { fill: '#d9c8ff', outline: '#a88be8', heightM: 1.9 },
-      office: { fill: '#ffe2a8', outline: '#e3b459', heightM: 1.6 },
-      restroom: { fill: '#b8eadf', outline: '#5fc0aa', heightM: 1.3 },
-      canteen: { fill: '#ffcfa6', outline: '#eb9a5a', heightM: 1.8 },
-      library: { fill: '#c6ecc0', outline: '#79c46c', heightM: 2 },
-      hall: { fill: '#ffc9df', outline: '#e584ad', heightM: 2.4 },
-      stairs: { fill: '#d5d8de', outline: '#9aa1ad', heightM: 0.8 },
-      elevator: { fill: '#d5d8de', outline: '#9aa1ad', heightM: 0.8 },
-      entrance: { fill: '#c3f0d6', outline: '#62c58d', heightM: 0.6 },
-      other: { fill: '#e2e5ea', outline: '#b4bac4', heightM: 1.2 },
+      classroom: { fill: '#bfd7ff', outline: '#7ea6e8', heightM: 1.6, icon: '' },
+      lab: { fill: '#d9c8ff', outline: '#a88be8', heightM: 1.9, icon: '🧪' },
+      office: { fill: '#ffe2a8', outline: '#e3b459', heightM: 1.6, icon: '' },
+      restroom: { fill: '#b8eadf', outline: '#5fc0aa', heightM: 1.3, icon: '🚻' },
+      canteen: { fill: '#ffcfa6', outline: '#eb9a5a', heightM: 1.8, icon: '🍴' },
+      library: { fill: '#c6ecc0', outline: '#79c46c', heightM: 2, icon: '📚' },
+      hall: { fill: '#ffc9df', outline: '#e584ad', heightM: 2.4, icon: '' },
+      stairs: { fill: '#d5d8de', outline: '#9aa1ad', heightM: 0.8, icon: '↕' },
+      elevator: { fill: '#d5d8de', outline: '#9aa1ad', heightM: 0.8, icon: '⇅' },
+      entrance: { fill: '#c3f0d6', outline: '#62c58d', heightM: 0.6, icon: '🚪' },
+      other: { fill: '#e2e5ea', outline: '#b4bac4', heightM: 1.2, icon: '' },
     },
     outlineWidthPx: 1.5,
     fillOpacity: 1,
@@ -172,6 +176,7 @@ export const defaultTheme: Theme = {
     fontWeight: 700,
     minPxPerMeter: 5,
     paddingPx: 4,
+    showIcons: true,
   },
   walls: {
     color: '#a59c8f',
@@ -268,4 +273,40 @@ export function mergeTheme(base: unknown, override: unknown): unknown {
 /** The theme a campus uses: default + its override, validated. Throws a clear Zod error if invalid. */
 export function resolveTheme(override?: unknown, base: Theme = defaultTheme): Theme {
   return ThemeSchema.parse(override === undefined ? base : mergeTheme(base, override));
+}
+
+/** The style for a room type; types the theme doesn't know look like "other". */
+export function roomStyle(theme: Theme, type: RoomTypeId): RoomStyle {
+  return theme.rooms.types[type] ?? theme.rooms.types.other;
+}
+
+/** True for the built-in room types (they can't be removed from a theme). */
+export function isBuiltInRoomType(type: string): type is RoomType {
+  return (RoomTypeSchema.options as readonly string[]).includes(type);
+}
+
+/** A room's label as shown on the map: icon + label when icons are on. */
+export function roomMapLabel(theme: Theme, room: { label: string; type: RoomTypeId }): string {
+  const icon = theme.labels.showIcons ? roomStyle(theme, room.type).icon : '';
+  return icon ? `${icon} ${room.label}` : room.label;
+}
+
+/**
+ * The smallest override that turns `base` into `theme` (what campus.json stores). Arrays and values
+ * that differ are written whole; equal parts are left out. resolveTheme(themeOverride(t)) equals t.
+ */
+export function themeOverride(theme: Theme, base: Theme = defaultTheme): Record<string, unknown> {
+  const diff = (a: unknown, b: unknown): unknown => {
+    if (isPlainObject(a) && isPlainObject(b)) {
+      const out: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(a)) {
+        if (value === undefined) continue;
+        const d = diff(value, b[key]);
+        if (d !== undefined) out[key] = d;
+      }
+      return Object.keys(out).length ? out : undefined;
+    }
+    return JSON.stringify(a) === JSON.stringify(b) ? undefined : a;
+  };
+  return (diff(theme, base) as Record<string, unknown> | undefined) ?? {};
 }

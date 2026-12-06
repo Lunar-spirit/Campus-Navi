@@ -1,6 +1,6 @@
 // ops.ts — every Studio edit as a pure function: StudioDoc in, new StudioDoc out (nothing is mutated).
 // Coordinates are always meters; the Studio converts clicks with its adapter before calling these.
-import type { Edge, Landmark, Node, Point, Room, RoomType, Wall } from '../schema';
+import type { Edge, Landmark, Node, Point, Room, RoomTypeId, Wall } from '../schema';
 import { distance } from '../graph';
 import { closestPointOnSegment } from '../geometry';
 import { nextId, type StudioDoc } from './doc';
@@ -14,7 +14,7 @@ export const LANDMARK_SNAP_M = 3;
 export interface RoomDetails {
   label: string;
   name?: string;
-  type: RoomType;
+  type: RoomTypeId;
   aliases: string[];
   hidden: boolean;
 }

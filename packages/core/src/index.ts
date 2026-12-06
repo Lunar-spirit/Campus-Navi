@@ -41,3 +41,6 @@ export * from './presets';
 
 // Studio editing: document, edits, walls, linter, undo/redo, export/import.
 export * from './editor';
+
+// Design Studio: theme presets, readability checks, controls and the demo route.
+export * from './design';

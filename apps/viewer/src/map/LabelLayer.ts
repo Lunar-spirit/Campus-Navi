@@ -1,7 +1,7 @@
 // LabelLayer.ts — room labels as plain HTML on top of the map: always upright (they never rotate or
 // tilt with the map), need no font downloads (works offline), and are decluttered by priority.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { declutterLabels, polygonCenter, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { declutterLabels, polygonCenter, roomMapLabel, roomStyle, type Floor, type Point, type Theme } from '@campus-nav/core';
 import { pxPerMeterAtZoom, toLngLat } from './adapter';
 
 const DECLUTTER_INTERVAL_MS = 120;
@@ -47,9 +47,9 @@ export class LabelLayer {
     this.labels = floor.rooms.map((room) => {
       const el = document.createElement('span');
       el.className = 'room-label';
-      el.textContent = room.label;
+      el.textContent = roomMapLabel(theme, room);
       this.root.appendChild(el);
-      return { id: room.id, el, center: polygonCenter(room.polygon), area: polygonArea(room.polygon), heightM: theme.rooms.types[room.type].heightM, width: 0, height: 0 };
+      return { id: room.id, el, center: polygonCenter(room.polygon), area: polygonArea(room.polygon), heightM: roomStyle(theme, room.type).heightM, width: 0, height: 0 };
     });
     this.shown = new Set(this.labels.map((l) => l.id)); // all labels start visible
     map.on('render', this.onRender);

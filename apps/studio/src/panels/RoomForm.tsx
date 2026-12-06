@@ -1,20 +1,6 @@
 // RoomForm.tsx — the details every room needs: label, name, type, other names, hidden.
 import { useEffect, useRef, useState } from 'react';
-import { RoomTypeSchema, type RoomDetails, type RoomType } from '@campus-nav/core';
-
-const TYPE_LABELS: Record<RoomType, string> = {
-  classroom: 'Classroom',
-  lab: 'Lab',
-  office: 'Office',
-  restroom: 'Restroom',
-  canteen: 'Canteen',
-  library: 'Library',
-  hall: 'Hall',
-  stairs: 'Stairs',
-  elevator: 'Lift / elevator',
-  entrance: 'Entrance',
-  other: 'Other',
-};
+import { defaultTheme, roomTypeChoices, type RoomDetails, type Theme } from '@campus-nav/core';
 
 interface Props {
   initial: RoomDetails;
@@ -23,12 +9,13 @@ interface Props {
   onSubmit: (d: RoomDetails) => void;
   onCancel?: () => void;
   autoFocus?: boolean;
+  theme?: Theme; // lists the campus's own room kinds too
 }
 
-export default function RoomForm({ initial, takenLabels, submitLabel, onSubmit, onCancel, autoFocus }: Props) {
+export default function RoomForm({ initial, takenLabels, submitLabel, onSubmit, onCancel, autoFocus, theme = defaultTheme }: Props) {
   const [label, setLabel] = useState(initial.label);
   const [name, setName] = useState(initial.name ?? '');
-  const [type, setType] = useState<RoomType>(initial.type);
+  const [type, setType] = useState<string>(initial.type);
   const [aliases, setAliases] = useState(initial.aliases.join(', '));
   const [hidden, setHidden] = useState(initial.hidden);
   const labelRef = useRef<HTMLInputElement>(null);
@@ -60,12 +47,14 @@ export default function RoomForm({ initial, takenLabels, submitLabel, onSubmit, 
       </label>
       <label className="text-sm font-medium">
         Type
-        <select className={field} value={type} onChange={(e) => setType(e.target.value as RoomType)}>
-          {RoomTypeSchema.options.map((t) => (
-            <option key={t} value={t}>
-              {TYPE_LABELS[t]}
+        <select className={field} value={type} onChange={(e) => setType(e.target.value)}>
+          {roomTypeChoices(theme).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.icon ? `${t.icon}  ` : ''}
+              {t.name}
             </option>
           ))}
+          {!roomTypeChoices(theme).some((t) => t.id === type) && <option value={type}>{type} (not in the Design tab)</option>}
         </select>
       </label>
       <label className="text-sm font-medium">

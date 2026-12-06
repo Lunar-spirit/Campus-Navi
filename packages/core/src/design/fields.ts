@@ -1,0 +1,273 @@
+// fields.ts — every theme value as a Design Studio control, grouped the way a non-coder thinks about
+// the map. A test checks that every value in the theme has exactly one control here.
+import { isBuiltInRoomType, roomStyle, type Theme } from '../theme';
+import { RoomTypeIdSchema, RoomTypeSchema, type RoomType } from '../schema';
+
+export type FieldControl =
+  | { kind: 'color' }
+  | { kind: 'number'; min: number; max: number; step: number; unit?: string }
+  | { kind: 'boolean' }
+  | { kind: 'text' }
+  | { kind: 'font' }
+  | { kind: 'shadow' }
+  | { kind: 'dash' };
+
+export interface ThemeField {
+  path: string; // e.g. "route.color"
+  label: string;
+  help?: string;
+  control: FieldControl;
+}
+
+export interface ThemeGroup {
+  id: string;
+  title: string;
+  description: string;
+  fields: ThemeField[];
+  roomTypes?: boolean; // the group also shows the room type editor
+  advanced?: boolean; // collapsed by default
+}
+
+const color = (path: string, label: string, help?: string): ThemeField => ({ path, label, help, control: { kind: 'color' } });
+const num = (path: string, label: string, min: number, max: number, step: number, unit?: string, help?: string): ThemeField => ({
+  path,
+  label,
+  help,
+  control: { kind: 'number', min, max, step, unit },
+});
+const bool = (path: string, label: string, help?: string): ThemeField => ({ path, label, help, control: { kind: 'boolean' } });
+const px = (path: string, label: string, max: number, step = 0.5, help?: string) => num(path, label, 0, max, step, 'px', help);
+const share = (path: string, label: string, help?: string) => num(path, label, 0, 1, 0.01, '', help);
+
+export const themeGroups: ThemeGroup[] = [
+  {
+    id: 'general',
+    title: 'Name',
+    description: 'What this look is called.',
+    fields: [{ path: 'name', label: 'Theme name', control: { kind: 'text' } }],
+  },
+  {
+    id: 'map',
+    title: 'Floor & background',
+    description: 'The building slab and everything around it.',
+    fields: [
+      color('map.background', 'Outside the building'),
+      color('map.floor', 'Floor and corridors'),
+      color('map.floorOutline', 'Floor edge'),
+      num('map.floorMarginM', 'Floor margin around the rooms', 0, 15, 0.5, 'm'),
+    ],
+  },
+  {
+    id: 'rooms',
+    title: 'Rooms',
+    description: 'Colour, height and icon for each kind of room. Add your own kinds (e.g. Gym).',
+    roomTypes: true,
+    fields: [
+      px('rooms.outlineWidthPx', 'Outline width', 6, 0.5),
+      share('rooms.fillOpacity', 'Fill strength (2D)'),
+      share('rooms.extrusionOpacity', 'Block strength (3D)'),
+      bool('rooms.verticalGradient', 'Soft shading on 3D blocks'),
+    ],
+  },
+  {
+    id: 'labels',
+    title: 'Room labels',
+    description: 'The room numbers on the map.',
+    fields: [
+      color('labels.color', 'Text colour'),
+      color('labels.haloColor', 'Halo colour', 'The outline around the text that keeps it readable on any room colour.'),
+      px('labels.haloWidthPx', 'Halo width', 6),
+      { path: 'labels.fontFamily', label: 'Font', control: { kind: 'font' } },
+      px('labels.fontSizePx', 'Text size', 24, 0.5),
+      num('labels.fontWeight', 'Boldness', 100, 900, 100),
+      bool('labels.showIcons', 'Show room icons'),
+      px('labels.minPxPerMeter', 'Hide labels when zoomed out past', 20, 0.5, 'Pixels per meter: higher hides labels earlier.'),
+      px('labels.paddingPx', 'Space between labels', 20, 1),
+    ],
+  },
+  {
+    id: 'walls',
+    title: 'Walls',
+    description: 'Lines in 2D, thin blocks in 3D.',
+    fields: [
+      color('walls.color', 'Wall colour'),
+      px('walls.width2dPx', 'Line width (2D)', 8, 0.5),
+      num('walls.heightM', 'Height (3D)', 0, 4, 0.1, 'm'),
+      num('walls.thicknessM', 'Thickness (3D)', 0, 0.6, 0.01, 'm'),
+    ],
+  },
+  {
+    id: 'route',
+    title: 'Route',
+    description: 'The line people follow and the destination pin.',
+    fields: [
+      color('route.color', 'Route colour'),
+      px('route.widthPx', 'Route width', 20),
+      color('route.casingColor', 'Edge colour', 'A wider line drawn under the route so it stands out.'),
+      px('route.casingWidthPx', 'Edge width', 30),
+      share('route.opacity', 'Route strength'),
+      color('route.stepColor', 'Current step colour'),
+      px('route.stepWidthPx', 'Current step width', 20),
+      color('route.flowColor', 'Moving dashes colour'),
+      px('route.flowWidthPx', 'Moving dashes width', 10),
+      { path: 'route.flowDash', label: 'Dash and gap length', control: { kind: 'dash' } },
+      num('route.flowSpeed', 'Dash speed', 0, 5, 0.1, '/s', '0 stops the dashes.'),
+      color('route.destinationColor', 'Destination pin'),
+      px('route.destinationRadiusPx', 'Destination pin size', 20),
+      color('route.destinationStroke', 'Destination pin edge'),
+    ],
+  },
+  {
+    id: 'marker',
+    title: 'You-are-here marker',
+    description: 'The dot and the cone showing which way you face.',
+    fields: [
+      color('marker.color', 'Dot colour'),
+      color('marker.ringColor', 'Ring colour'),
+      px('marker.ringWidthPx', 'Ring width', 8),
+      px('marker.dotSizePx', 'Dot size', 40, 1),
+      color('marker.coneColor', 'Cone colour'),
+      share('marker.coneOpacity', 'Cone strength'),
+      num('marker.coneAngleDeg', 'Cone width', 10, 180, 1, '°'),
+      px('marker.coneSizePx', 'Cone length', 160, 1),
+      { path: 'marker.shadow', label: 'Shadow', control: { kind: 'shadow' } },
+      num('marker.headingRate', 'Cone turning speed', 1, 30, 0.5),
+    ],
+  },
+  {
+    id: 'fading',
+    title: 'Fading far rooms',
+    description: 'Rooms away from you fade so the way ahead stands out.',
+    fields: [
+      num('fading.distanceM', 'Fade rooms further than', 0, 60, 1, 'm'),
+      share('fading.opacity', 'Faded strength'),
+      num('fading.transitionMs', 'Fade time', 0, 2000, 50, 'ms'),
+    ],
+  },
+  {
+    id: 'light',
+    title: '3D light',
+    description: 'Lighting on the 3D blocks.',
+    fields: [
+      color('map.light.color', 'Light colour'),
+      share('map.light.intensity', 'Brightness'),
+      num('map.light.azimuthDeg', 'Comes from (direction)', 0, 359, 1, '°'),
+      num('map.light.altitudeDeg', 'Height of the light', 0, 90, 1, '°'),
+    ],
+  },
+  {
+    id: 'ui',
+    title: 'Panels & buttons',
+    description: 'The sheet at the bottom, the buttons and the directions text.',
+    fields: [
+      { path: 'ui.fontFamily', label: 'Font', control: { kind: 'font' } },
+      color('ui.sheet', 'Panel background'),
+      color('ui.surface', 'Button background'),
+      color('ui.text', 'Text'),
+      color('ui.textMuted', 'Grey text'),
+      color('ui.primary', 'Main colour'),
+      color('ui.primaryText', 'Text on main colour'),
+      color('ui.primarySoft', 'Light main colour'),
+      color('ui.border', 'Borders'),
+      color('ui.success', 'Arrived colour'),
+      color('ui.successSoft', 'Arrived background'),
+      color('ui.successText', 'Arrived text'),
+      color('ui.warning', 'Warning background'),
+      color('ui.warningText', 'Warning text'),
+      px('ui.radiusPx', 'Panel corner roundness', 40, 1),
+      px('ui.buttonRadiusPx', 'Button corner roundness', 30, 1),
+      { path: 'ui.shadow', label: 'Panel shadow', control: { kind: 'shadow' } },
+      px('ui.instructionSizePx', 'Directions text size', 32, 1),
+    ],
+  },
+  {
+    id: 'camera',
+    title: 'Camera & motion',
+    description: 'How the map zooms, tilts and follows you. Small changes go a long way.',
+    advanced: true,
+    fields: [
+      px('camera.followPxPerMeter', 'Zoom while walking', 60, 1, 'Pixels per meter.'),
+      px('camera.minPxPerMeter', 'Furthest zoom out', 10, 0.5),
+      px('camera.maxPxPerMeter', 'Closest zoom in', 200, 1),
+      num('camera.lookAheadM', 'Look ahead', 0, 20, 0.5, 'm'),
+      share('camera.lookAheadShare', 'How much to look ahead'),
+      share('camera.markerScreenY', 'Marker height on screen', '0 = top, 1 = bottom.'),
+      num('camera.positionRate', 'Follow speed', 0.5, 20, 0.5),
+      num('camera.bearingRate', 'Turning speed (Route-up)', 0.5, 20, 0.5),
+      num('camera.facingRate', 'Turning speed (Facing, standing)', 0.5, 20, 0.5),
+      num('camera.facingWalkingRate', 'Turning speed (Facing, walking)', 0.2, 10, 0.1),
+      num('camera.facingDeadbandDeg', 'Ignore wobble under', 0, 15, 0.5, '°'),
+      num('camera.facingPitchDeg', 'Tilt in Facing', 0, 85, 1, '°'),
+      num('camera.northUpPitchDeg', 'Tilt in North-up', 0, 85, 1, '°'),
+      num('camera.headingUpPitchDeg', 'Tilt in Route-up', 0, 85, 1, '°'),
+      num('camera.threeDPitchDeg', 'Tilt in 3D', 0, 85, 1, '°'),
+      px('camera.overviewPaddingPx', 'Overview margin', 100, 1),
+      num('camera.transitionMs', 'Camera move time', 0, 3000, 50, 'ms'),
+    ],
+  },
+];
+
+/** Every control's path, in order. */
+export const themeFieldPaths = (): string[] => themeGroups.flatMap((g) => g.fields.map((f) => f.path));
+
+/** Reads a value by its dotted path, e.g. "map.light.color". */
+export function getThemeValue(theme: Theme, path: string): unknown {
+  return path.split('.').reduce<unknown>((v, key) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined), theme);
+}
+
+/** A copy of the theme with one value changed (only the objects along the path are copied). */
+export function setThemeValue(theme: Theme, path: string, value: unknown): Theme {
+  const keys = path.split('.');
+  const set = (obj: unknown, i: number): unknown => {
+    const o = (obj && typeof obj === 'object' ? obj : {}) as Record<string, unknown>;
+    return { ...o, [keys[i]]: i === keys.length - 1 ? value : set(o[keys[i]], i + 1) };
+  };
+  return set(theme, 0) as Theme;
+}
+
+/** Fonts that need no download (system fonts), for the font pickers. */
+export const fontChoices: { label: string; value: string }[] = [
+  { label: 'System (default)', value: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
+  { label: 'Rounded', value: 'ui-rounded, "SF Pro Rounded", "Nunito", "Trebuchet MS", system-ui, sans-serif' },
+  { label: 'Classic serif', value: 'Georgia, "Times New Roman", serif' },
+  { label: 'Clean sans', value: '"Helvetica Neue", Arial, sans-serif' },
+  { label: 'Condensed', value: '"Arial Narrow", "Roboto Condensed", sans-serif-condensed, sans-serif' },
+  { label: 'Monospace', value: 'ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace' },
+];
+
+/** Suggested icons for room types (emoji: they need no downloads). */
+export const iconChoices = ['', '🧪', '🚻', '🍴', '📚', '🚪', '↕', '⇅', '💻', '🏀', '🎭', '🎵', '🩺', '🙏', '☕', '🖨', '🅿', '🔬', '🎨', '🏛', '⭐', 'ℹ'];
+
+/** Plain names for the built-in room types. */
+export const builtInRoomTypeNames: Record<RoomType, string> = {
+  classroom: 'Classroom',
+  lab: 'Lab',
+  office: 'Office',
+  restroom: 'Restroom',
+  canteen: 'Canteen',
+  library: 'Library',
+  hall: 'Hall',
+  stairs: 'Stairs',
+  elevator: 'Lift / elevator',
+  entrance: 'Entrance',
+  other: 'Other',
+};
+
+/** What a room type is called: the built-in name, the campus's own name, or the id. */
+export function roomTypeName(theme: Theme, id: string): string {
+  return (builtInRoomTypeNames as Record<string, string>)[id] ?? theme.rooms.types[id]?.name ?? id;
+}
+
+/** Every room type to choose from: built-ins first, then the campus's own kinds. */
+export function roomTypeChoices(theme: Theme): { id: string; name: string; icon: string; custom: boolean }[] {
+  const ids = [...RoomTypeSchema.options, ...Object.keys(theme.rooms.types).filter((id) => !isBuiltInRoomType(id))];
+  return ids.map((id) => ({ id, name: roomTypeName(theme, id), icon: roomStyle(theme, id).icon, custom: !isBuiltInRoomType(id) }));
+}
+
+/** A free id for a new campus room kind, from its name ("Prayer room" → "prayer-room"). */
+export function newRoomTypeId(theme: Theme, name: string): string {
+  const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 28) || 'kind';
+  let id = base;
+  for (let n = 2; theme.rooms.types[id] || RoomTypeIdSchema.safeParse(id).success === false; n++) id = `${base}-${n}`;
+  return id;
+}

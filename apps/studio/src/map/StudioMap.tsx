@@ -10,6 +10,7 @@ import {
   distance,
   doorAt,
   moveDoor,
+  roomStyle,
   moveNode,
   setRoomPolygon,
   snapCorner,
@@ -158,7 +159,7 @@ export default function StudioMap(props: Props) {
     const selectable = tool === 'select';
 
     for (const room of doc.floor.rooms) {
-      const colours = theme.rooms.types[room.type];
+      const colours = roomStyle(doc.theme ?? theme, room.type);
       const poly = L.polygon(toLatLngs(room.polygon), {
         color: sel('room', room.id) ? UI.accent : colours.outline,
         weight: sel('room', room.id) ? 3 : 1.5,

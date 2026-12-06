@@ -177,7 +177,7 @@
       "id": "B1-F2-REL1",
       "label": "EL",
       "name": "Electrical",
-      "type": "other",
+      "type": "utility",
       "polygon": [
         {
           "x": 26,

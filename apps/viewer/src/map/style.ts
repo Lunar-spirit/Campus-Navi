@@ -3,7 +3,7 @@
 
 import type { FeatureCollection, Feature, Polygon, LineString } from 'geojson';
 import type { StyleSpecification, LayerSpecification } from 'maplibre-gl';
-import { mixColors, segmentFootprint, wallSegments, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { mixColors, roomStyle, segmentFootprint, wallSegments, type Floor, type Point, type Theme } from '@campus-nav/core';
 import { toLngLats, toRing } from './adapter';
 
 export const SOURCES = {
@@ -63,7 +63,7 @@ export function floorSources(floor: Floor, theme: Theme) {
   const rooms: FeatureCollection<Polygon> = {
     type: 'FeatureCollection',
     features: floor.rooms.map((room) => {
-      const style = theme.rooms.types[room.type];
+      const style = roomStyle(theme, room.type);
       return {
         type: 'Feature',
         properties: {

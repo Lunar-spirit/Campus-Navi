@@ -41,6 +41,7 @@ export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc
           key={room.id}
           initial={{ label: room.label, name: room.name, type: room.type, aliases: room.aliases, hidden: room.hidden }}
           takenLabels={doc.floor.rooms.filter((r) => r.id !== room.id).map((r) => r.label)}
+          theme={doc.theme}
           submitLabel="Save room"
           onSubmit={(d) => onEdit(updateRoomDetails(doc, room.id, d))}
         />
@@ -170,7 +171,7 @@ function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc)
 // ── Check ───────────────────────────────────────────────
 
 export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; onShow: (issue: LintIssue) => void }) {
-  const issues = useMemo(() => lintFloor(doc.floor), [doc.floor]);
+  const issues = useMemo(() => lintFloor(doc.floor, doc.theme), [doc.floor, doc.theme]);
   const errors = issues.filter((i) => i.severity === 'error').length;
   return (
     <div className="grid gap-3">

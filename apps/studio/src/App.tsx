@@ -140,7 +140,7 @@ export default function App() {
   };
 
   const suggestions = useMemo(() => (tool === 'door' ? suggestDoors(doc) : []), [doc, tool]);
-  const issues = useMemo(() => lintFloor(doc.floor), [doc.floor]);
+  const issues = useMemo(() => lintFloor(doc.floor, doc.theme), [doc.floor, doc.theme]);
   const errorCount = issues.filter((i) => i.severity === 'error').length;
 
   const showIssue = (i: LintIssue) => {
@@ -295,6 +295,7 @@ export default function App() {
             autoFocus
             initial={{ label: nextLabelGuess(), type: 'classroom', aliases: [], hidden: false }}
             takenLabels={doc.floor.rooms.map((r) => r.label)}
+            theme={doc.theme}
             submitLabel="Add room"
             onCancel={() => setRoomDraft(null)}
             onSubmit={(details) => {

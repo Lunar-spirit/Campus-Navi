@@ -2,6 +2,7 @@
 import { CampusManifestSchema, FloorSchema, type CampusManifest, type Floor } from '../schema';
 import { lintFloor, type LintIssue } from './lint';
 import { createStudioDoc, StudioDocSchema, type StudioDoc } from './doc';
+import { resolveTheme, themeOverride } from '../theme';
 
 export interface ExportedMap {
   campus: CampusManifest; // campus.json
@@ -13,12 +14,13 @@ export type ExportResult = { ok: true; files: ExportedMap; warnings: LintIssue[]
 
 /** Builds campus.json + the floor file. Refused while the linter finds errors or the schema rejects it. */
 export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
-  const issues = lintFloor(doc.floor);
+  const issues = lintFloor(doc.floor, doc.theme);
   const blocking = issues.filter((i) => i.severity === 'error').map((i) => i.message);
   if (doc.calibration && !doc.calibration.calibrated) blocking.unshift('The plan isn’t calibrated yet, so distances would be wrong. Use Calibrate on a wall you have measured.');
   if (blocking.length) return { ok: false, errors: blocking, issues };
 
   const floorFile = `${doc.floor.id}.json`;
+  const theme = doc.theme ? themeOverride(doc.theme) : {};
   const floor = FloorSchema.safeParse(doc.floor);
   const campus = CampusManifestSchema.safeParse({
     schemaVersion: 1,
@@ -33,6 +35,7 @@ export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
         floors: [{ id: doc.floor.id, label: doc.floorLabel, file: floorFile, elevationM: doc.elevationM }],
       },
     ],
+    ...(Object.keys(theme).length ? { theme } : {}),
   });
   const schemaErrors = [
     ...(floor.success ? [] : floor.error.issues.map((i) => `Floor: ${i.path.join('.')} — ${i.message}`)),
@@ -68,5 +71,11 @@ export function importMap(json: unknown, campusJson?: unknown): ImportResult {
     floorLabel: entry?.label,
     elevationM: entry?.elevationM,
   });
-  return { ok: true, doc: { ...doc, floor: floor.data } };
+  let theme;
+  try {
+    theme = campus?.data?.theme ? resolveTheme(campus.data.theme) : undefined;
+  } catch {
+    theme = undefined; // a broken theme in an old campus.json: start from the default look
+  }
+  return { ok: true, doc: { ...doc, floor: floor.data, ...(theme ? { theme } : {}) } };
 }

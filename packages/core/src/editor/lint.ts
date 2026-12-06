@@ -1,6 +1,7 @@
 // lint.ts — checks a floor and explains every problem in plain English, with where to look.
 // Errors block export; warnings don't.
 import type { Floor, Point } from '../schema';
+import { defaultTheme, type Theme } from '../theme';
 import { distance } from '../graph';
 import { closestPointOnSegment, polygonArea, polygonCenter, polygonSelfIntersects } from '../geometry';
 
@@ -14,7 +15,7 @@ export interface LintIssue {
 
 const roomName = (r: { label: string; name?: string }) => (/^\d/.test(r.label) ? `Room ${r.label}` : r.name ? `${r.name} (${r.label})` : `“${r.label}”`);
 
-export function lintFloor(floor: Floor): LintIssue[] {
+export function lintFloor(floor: Floor, theme: Theme = defaultTheme): LintIssue[] {
   const issues: LintIssue[] = [];
   const nodes = new Map(floor.nodes.map((n) => [n.id, n]));
   const add = (i: LintIssue) => issues.push(i);
@@ -26,6 +27,7 @@ export function lintFloor(floor: Floor): LintIssue[] {
   for (const room of floor.rooms) {
     const center = room.polygon.length ? polygonCenter(room.polygon) : { x: 0, y: 0 };
     const where = { kind: 'room' as const, id: room.id };
+    if (!theme.rooms.types[room.type]) add({ id: `type-${room.id}`, severity: 'warning', message: `${roomName(room)} is a “${room.type}” room, but the Design tab has no such room kind, so it looks like “other”. Add the kind in Design → Rooms, or pick another type.`, target: where, at: center });
     if (room.polygon.length >= 4 && polygonSelfIntersects(room.polygon)) add({ id: `twisted-${room.id}`, severity: 'error', message: `${roomName(room)}'s outline crosses itself. Move its corners so the edges don't cross.`, target: where, at: center });
     else if (room.polygon.length < 3 || polygonArea(room.polygon) < 0.25) add({ id: `tiny-${room.id}`, severity: 'error', message: `${roomName(room)} is too small to be a room. Redraw it with at least three corners.`, target: where, at: center });
     if (room.doorNodes.length === 0) add({ id: `nodoor-${room.id}`, severity: 'error', message: `${roomName(room)} has no door, so nobody can be guided to it. Add one with the Door tool.`, target: where, at: center });

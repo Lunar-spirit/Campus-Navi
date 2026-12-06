@@ -4,7 +4,7 @@ These files use **made-up example values**, not a real building. Replace them wi
 graph-paper drawing later. Keep the same IDs where you can, so tests stay meaningful.
 
 - `sample-floor.json`: one floor (Main Block, Floor 2): rooms, walls, routing nodes and edges, a landmark and a QR sticker.
-- `sample-campus.json`: the campus manifest (the "table of contents") that lists this floor.
+- `sample-campus.json`: the campus manifest (the "table of contents") that lists this floor. Its theme adds a campus room kind, `utility` (⚡), used by the Electrical room.
 
 ## The drawing (1 square = 1 m, (0,0) = bottom-left, y goes UP)
 

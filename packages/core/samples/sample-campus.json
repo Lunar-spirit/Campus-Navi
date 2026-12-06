@@ -26,7 +26,12 @@
   ],
   "connections": [],
   "theme": {
-    "name": "Demo campus"
+    "name": "Demo campus",
+    "rooms": {
+      "types": {
+        "utility": { "name": "Utility room", "fill": "#e4e1d8", "outline": "#b3ab98", "heightM": 1.2, "icon": "⚡" }
+      }
+    }
   },
   "presets": [
     {
