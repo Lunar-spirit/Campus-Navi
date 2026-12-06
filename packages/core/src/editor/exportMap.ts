@@ -4,8 +4,9 @@ import { CampusManifestSchema, FloorSchema, type CampusManifest, type Floor } fr
 import { lintFloor, type LintIssue } from './lint';
 import { createStudioDoc, StudioDocSchema, type ParkedFloor, type Project, type StudioDoc } from './doc';
 import { resolveTheme, themeOverride } from '../theme';
-import { OUTDOOR_ID } from '../campus';
-import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, projectOf } from './project';
+import { OUTDOOR_ID, buildCampus, type Campus } from '../campus';
+import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, projectOf, type ProjectFloor } from './project';
+import { lintShafts } from './shafts';
 
 export interface ExportedMap {
   campus: CampusManifest; // campus.json
@@ -48,6 +49,24 @@ export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
   }
   if (blocking.length) return { ok: false, errors: blocking, issues };
 
+  const { manifest, broken } = manifestOf(doc, included, mapVersion);
+  const campus = CampusManifestSchema.safeParse(manifest);
+  const fileOf = (id: string) => `${id}.json`;
+  const floors = included.map((f) => ({ file: fileOf(f.floor.id), parsed: FloorSchema.safeParse(f.floor), name: projectFloorName(doc, f.floor.id) }));
+  const schemaErrors = [
+    ...floors.flatMap((f) => (f.parsed.success ? [] : f.parsed.error.issues.map((i) => `${f.name}: ${i.path.join('.')} — ${i.message}`))),
+    ...(campus.success ? [] : campus.error.issues.map((i) => `Campus: ${i.path.join('.')} — ${i.message}`)),
+  ];
+  if (schemaErrors.length) return { ok: false, errors: schemaErrors, issues };
+  const out = floors.map((f) => ({ file: f.file, floor: f.parsed.data! }));
+  const active = out.find((f) => f.floor.id === doc.floor.id)!;
+  const warnings = [...issues, ...otherIssues.filter((i) => i.severity !== 'error'), ...lintShafts(doc)];
+  if (broken) warnings.push({ id: 'broken-links', severity: 'warning', message: `${broken} stairs/elevator/entrance link(s) point at a deleted point and were left out. Link them again.`, target: { kind: 'node', id: '' }, at: { x: 0, y: 0 } });
+  return { ok: true, files: { campus: campus.data!, floor: active.floor, floorFile: active.file, floors: out }, warnings };
+}
+
+/** campus.json for the given floors (links to floors left out, or to deleted points, are dropped). */
+function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number): { manifest: CampusManifest; broken: number } {
   const p = projectOf(doc);
   const fileOf = (id: string) => `${id}.json`;
   const ids = new Set(included.map((f) => f.floor.id));
@@ -65,7 +84,7 @@ export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
   const connections = p.connections.filter((c) => !broken.has(c.id) && ids.has(c.from.floorId) && ids.has(c.to.floorId));
   const gps = gpsControlPoints(doc);
   const theme = doc.theme ? themeOverride(doc.theme) : {};
-  const campus = CampusManifestSchema.safeParse({
+  const manifest: CampusManifest = {
     schemaVersion: 1,
     mapVersion,
     campusId: doc.floor.campusId,
@@ -75,18 +94,18 @@ export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
     connections,
     ...(gps ? { gps: { controlPoints: gps } } : {}),
     ...(Object.keys(theme).length ? { theme } : {}),
-  });
-  const floors = included.map((f) => ({ file: fileOf(f.floor.id), parsed: FloorSchema.safeParse(f.floor), name: projectFloorName(doc, f.floor.id) }));
-  const schemaErrors = [
-    ...floors.flatMap((f) => (f.parsed.success ? [] : f.parsed.error.issues.map((i) => `${f.name}: ${i.path.join('.')} — ${i.message}`))),
-    ...(campus.success ? [] : campus.error.issues.map((i) => `Campus: ${i.path.join('.')} — ${i.message}`)),
-  ];
-  if (schemaErrors.length) return { ok: false, errors: schemaErrors, issues };
-  const out = floors.map((f) => ({ file: f.file, floor: f.parsed.data! }));
-  const active = out.find((f) => f.floor.id === doc.floor.id)!;
-  const warnings = [...issues, ...otherIssues.filter((i) => i.severity !== 'error')];
-  if (broken.size) warnings.push({ id: 'broken-links', severity: 'warning', message: `${broken.size} stairs/elevator/entrance link(s) point at a deleted point and were left out. Link them again.`, target: { kind: 'node', id: '' }, at: { x: 0, y: 0 } });
-  return { ok: true, files: { campus: campus.data!, floor: active.floor, floorFile: active.file, floors: out }, warnings };
+  };
+  return { manifest, broken: broken.size };
+}
+
+/**
+ * The whole campus as the phone app would load it, straight from the Studio document (no checks, so
+ * the route tester works while some floors are unfinished). Rooms without doors just can't be reached.
+ */
+export function studioCampus(doc: StudioDoc): Campus {
+  const included = projectFloors(doc).filter((f) => hasContent(f.floor));
+  const { manifest } = manifestOf(doc, included, Math.max(1, projectOf(doc).mapVersion));
+  return buildCampus(manifest, new Map(included.map((f) => [f.floor.id, f.floor])));
 }
 
 /** File names with the map version in them (published files never change; campus.json points at them). */

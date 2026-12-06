@@ -196,15 +196,19 @@ export function buildCampusGraph(campus: Campus, options: CampusGraphOptions = {
       if (!e.oneWay) adjacency.get(b.id)!.push({ to: a.id, length, edgeId: e.id });
     }
   }
+  const height = (floorId: string) => campus.info.get(floorId)?.elevationM ?? 0;
   for (const c of campus.manifest.connections) {
-    if (options.stepFreeOnly && !c.stepFree) continue;
+    if (c.closed || (options.stepFreeOnly && !c.stepFree)) continue;
     const a = nodes.get(nodeKey(c.from.floorId, c.from.nodeId));
     const b = nodes.get(nodeKey(c.to.floorId, c.to.nodeId));
     if (!a || !b) continue; // a floor that isn't loaded (or a stale link): skip it
     // Cost in "equivalent meters"; never shorter than the straight line, so A* stays exact.
     const length = Math.max(connectionTimeS(c, campus) * WALK_SPEED_FOR_COST_MPS, distance(a, b));
-    adjacency.get(a.id)!.push({ to: b.id, length, edgeId: c.id, connectionId: c.id });
-    adjacency.get(b.id)!.push({ to: a.id, length, edgeId: c.id, connectionId: c.id });
+    // One-way stairs: only the direction that goes up (or down) is walkable.
+    const allowed = (fromFloor: string, toFloor: string) =>
+      !c.oneWay || (c.oneWay === 'up' ? height(toFloor) > height(fromFloor) : height(toFloor) < height(fromFloor));
+    if (allowed(c.from.floorId, c.to.floorId)) adjacency.get(a.id)!.push({ to: b.id, length, edgeId: c.id, connectionId: c.id });
+    if (allowed(c.to.floorId, c.from.floorId)) adjacency.get(b.id)!.push({ to: a.id, length, edgeId: c.id, connectionId: c.id });
   }
   return { nodes, adjacency, floorOf };
 }

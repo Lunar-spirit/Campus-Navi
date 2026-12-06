@@ -3,6 +3,7 @@
 // links, GPS points and stickers). All changes go through the core project functions.
 import { useMemo, useState } from 'react';
 import GpsPoints from './gpsPoints';
+import { ShaftsPart } from './ShaftsPanel';
 import {
   addBuilding,
   addConnection,
@@ -24,6 +25,7 @@ import {
   updateConnection,
   updateSticker,
   OUTDOOR_ID,
+  SHAFT_LINK_PREFIX,
   type StudioDoc,
 } from '@campus-nav/core';
 
@@ -108,6 +110,7 @@ interface CampusProps {
   onPickGps: (index: number) => void;
   onStickerTool: () => void;
   onShowSticker: (shortId: string) => void;
+  onShowRoom: (floorId: string, roomId: string) => void;
 }
 
 export function CampusPanel(p: CampusProps) {
@@ -115,6 +118,7 @@ export function CampusPanel(p: CampusProps) {
   const outdoor = doc.floor.id === OUTDOOR_ID;
   return (
     <div className="grid gap-5">
+      <ShaftsPart doc={doc} onEdit={onEdit} onShowRoom={p.onShowRoom} />
       {!outdoor && <FloorPart doc={doc} onEdit={onEdit} />}
       <LinksPart {...p} />
       {outdoor ? <SitePart {...p} /> : null}
@@ -165,7 +169,7 @@ function FloorPart({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc) => 
 function LinksPart({ doc, onEdit, selectedNodeId }: CampusProps) {
   const [message, setMessage] = useState('');
   const here = doc.floor.id;
-  const links = projectOf(doc).connections.filter((c) => c.from.floorId === here || c.to.floorId === here);
+  const links = projectOf(doc).connections.filter((c) => !c.id.startsWith(SHAFT_LINK_PREFIX) && (c.from.floorId === here || c.to.floorId === here)); // named stairs / lifts are listed above
   const broken = new Set(brokenConnections(doc).map((c) => c.id));
   const node = selectedNodeId ? doc.floor.nodes.find((n) => n.id === selectedNodeId) : undefined;
   const candidates = useMemo(() => (node ? linkCandidates(doc, node.id).slice(0, 6) : []), [doc, node]);
@@ -174,8 +178,8 @@ function LinksPart({ doc, onEdit, selectedNodeId }: CampusProps) {
   const kindName = { stairs: 'Stairs', elevator: 'Lift', entrance: 'Entrance' } as const;
   return (
     <section className="grid gap-2" aria-label="Links">
-      <h2 className="font-semibold">Stairs, lifts and entrances</h2>
-      <p className="text-xs text-slate-500">Links join floors and buildings. Mark path points as Stairs, Lift or Entrance (select one in Edit), then link them.</p>
+      <h2 className="font-semibold">Entrances and other links</h2>
+      <p className="text-xs text-slate-500">Entrances join a building to the outside. Mark a path point as Entrance (select it in Edit), then link it. Stairs and lifts link by name (above); links made by hand show here too.</p>
       <button
         className={btn}
         onClick={() => {
@@ -184,7 +188,7 @@ function LinksPart({ doc, onEdit, selectedNodeId }: CampusProps) {
           setMessage(r.added ? `Linked ${r.added} stairs / lifts / entrances.` : 'Nothing new to link. Stairs and lifts must be within 3 m of each other on neighbouring floors; entrances within 6 m of an outdoor entrance point.');
         }}
       >
-        Link stairs, lifts & entrances automatically
+        Link entrances and marked points automatically
       </button>
       {message && (
         <p className="text-xs text-slate-600" role="status">

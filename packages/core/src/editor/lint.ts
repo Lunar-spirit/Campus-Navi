@@ -11,6 +11,7 @@ export interface LintIssue {
   message: string;
   target: { kind: 'room' | 'node' | 'edge' | 'wall' | 'landmark'; id: string };
   at: Point; // where "Show me" zooms to
+  floorId?: string; // set when the problem is on a floor other than the one being checked (campus checks)
 }
 
 const roomName = (r: { label: string; name?: string }) => (/^\d/.test(r.label) ? `Room ${r.label}` : r.name ? `${r.name} (${r.label})` : `“${r.label}”`);

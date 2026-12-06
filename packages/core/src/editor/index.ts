@@ -5,3 +5,4 @@ export * from './lint';
 export * from './history';
 export * from './exportMap';
 export * from './project';
+export * from './shafts';

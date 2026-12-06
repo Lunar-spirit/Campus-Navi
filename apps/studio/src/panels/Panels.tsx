@@ -1,17 +1,20 @@
 // Panels.tsx — the right-hand side panel: edit the selection / floor, check, route test, files.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildGraph,
   deleteEdge,
   deleteLandmark,
   deleteNode,
   deleteRoom,
   exportMap,
-  findRoute,
   generateWalls,
   importMap,
   lintFloor,
-  makeSteps,
+  lintShafts,
+  planJourney,
+  projectFloorName,
+  projectFloors,
+  studioCampus,
+  nodeKey,
   renameBuilding,
   setEdgeFlags,
   setFloorDetails,
@@ -24,6 +27,7 @@ import {
   type StudioDoc,
 } from '@campus-nav/core';
 import RoomForm from './RoomForm';
+import { ShaftRoomBox } from './ShaftsPanel';
 import type { Selection } from '../map/StudioMap';
 import { download } from '../state/storage';
 
@@ -48,6 +52,7 @@ export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc
           submitLabel="Save room"
           onSubmit={(d) => onEdit(updateRoomDetails(doc, room.id, d))}
         />
+        <ShaftRoomBox key={room.id} doc={doc} roomId={room.id} onEdit={onEdit} />
         <button
           className={`${btn} text-red-700`}
           onClick={() => {
@@ -80,7 +85,10 @@ export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc
             </select>
           </label>
         )}
-        {['stairs', 'elevator', 'entrance'].includes(node.kind) && <p className="text-xs text-slate-500">Link it to the other floor (or outside) in the Campus tab.</p>}
+        {node.kind === 'entrance' && <p className="text-xs text-slate-500">Link it to the outdoor entrance in the Campus tab.</p>}
+        {(node.kind === 'stairs' || node.kind === 'elevator') && (
+          <p className="text-xs text-slate-500">Stairs and lifts link by name: draw them as a room of type Stairs or Lift called e.g. “Stairs A” (Campus tab → Stairs &amp; lifts).</p>
+        )}
         <button
           className={`${btn} text-red-700`}
           onClick={() => {
@@ -179,7 +187,7 @@ function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc)
 // ── Check ───────────────────────────────────────────────
 
 export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; onShow: (issue: LintIssue) => void }) {
-  const issues = useMemo(() => lintFloor(doc.floor, doc.theme), [doc.floor, doc.theme]);
+  const issues = useMemo(() => [...lintFloor(doc.floor, doc.theme), ...lintShafts(doc)], [doc]);
   const errors = issues.filter((i) => i.severity === 'error').length;
   return (
     <div className="grid gap-3">
@@ -217,64 +225,93 @@ export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d
 
 // ── Route test ──────────────────────────────────────────
 
+interface RouteResult {
+  steps: Array<{ text: string; change: boolean }>;
+  walkM: number;
+  timeS: number;
+  legs: Array<{ floorId: string; nodeIds: string[] }>;
+}
+
+/** Route test across the whole campus: same routing, links and instructions as the phone app. */
 export function RoutePanel({ doc, onRoute }: { doc: StudioDoc; onRoute: (line: Point[] | null) => void }) {
-  const rooms = [...doc.floor.rooms].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const floors = projectFloors(doc).filter((f) => f.floor.rooms.length > 0);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [result, setResult] = useState<{ steps: string[]; length: number } | { error: string } | null>(null);
+  const [stepFree, setStepFree] = useState(false);
+  const [result, setResult] = useState<RouteResult | { error: string } | null>(null);
   const field = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
+  // The part of the route on the floor being edited is drawn on the map (switch floors to see the rest).
+  const legs = result && 'legs' in result ? result.legs : null;
+  useEffect(() => {
+    if (!legs) return;
+    const leg = legs.find((l) => l.floorId === doc.floor.id);
+    const nodes = new Map(doc.floor.nodes.map((n) => [n.id, n]));
+    const line = leg ? leg.nodeIds.map((id) => nodes.get(id)).filter((n): n is Node => !!n) : [];
+    onRoute(line.length > 1 ? line.map((n) => ({ x: n.x, y: n.y })) : null);
+  }, [legs, doc.floor.id, doc.floor.nodes, onRoute]);
+  const room = (value: string) => {
+    const [floorId, roomId] = value.split('|');
+    const f = floors.find((x) => x.floor.id === floorId);
+    return f ? { floorId, room: f.floor.rooms.find((r) => r.id === roomId) } : null;
+  };
   const run = () => {
-    const a = doc.floor.rooms.find((r) => r.id === from);
-    const b = doc.floor.rooms.find((r) => r.id === to);
-    if (!a || !b) return;
-    if (!a.doorNodes.length || !b.doorNodes.length) {
-      setResult({ error: 'Both rooms need a door first (Door tool).' });
-      onRoute(null);
-      return;
-    }
+    const a = room(from);
+    const b = room(to);
+    if (!a?.room || !b?.room) return;
+    const fail = (error: string) => (setResult({ error }), onRoute(null));
+    if (!a.room.doorNodes.length || !b.room.doorNodes.length) return fail('Both rooms need a door first (Door tool).');
     try {
-      const graph = buildGraph(doc.floor);
-      const route = findRoute(graph, a.doorNodes[0], b.doorNodes[0]);
-      if (!route) {
-        setResult({ error: 'No route: the paths between these rooms are not connected. See “Check”.' });
-        onRoute(null);
-        return;
-      }
-      const nodes = new Map(doc.floor.nodes.map((n) => [n.id, n]));
-      onRoute(route.nodeIds.map((id) => ({ x: nodes.get(id)!.x, y: nodes.get(id)!.y })));
-      setResult({ steps: makeSteps(route, doc.floor).map((s) => s.text), length: route.length });
+      const campus = studioCampus(doc);
+      const j = planJourney(campus, nodeKey(a.floorId, a.room.doorNodes[0]), nodeKey(b.floorId, b.room.doorNodes[0]), { stepFreeOnly: stepFree });
+      if (!j)
+        return fail(
+          a.floorId === b.floorId
+            ? 'No route: the paths between these rooms are not connected. See “Check”.'
+            : `No route between these floors${stepFree ? ' without steps' : ''}. Link them with stairs or a lift of the same name on both floors (Campus tab → Stairs & lifts).`,
+        );
+      setResult({
+        steps: j.steps.map((s) => ({ text: s.text, change: !!s.change })),
+        walkM: j.route.walkM,
+        timeS: j.route.timeS,
+        legs: j.route.legs.map((l) => ({ floorId: l.floorId, nodeIds: l.nodeIds })),
+      });
     } catch (e) {
-      setResult({ error: (e as Error).message });
-      onRoute(null);
+      fail((e as Error).message);
     }
   };
+  const roomSelect = (value: string, set: (v: string) => void, label: string) => (
+    <select className={field} value={value} onChange={(e) => set(e.target.value)} aria-label={label}>
+      <option value="">Choose a room…</option>
+      {floors.map((f) => (
+        <optgroup key={f.floor.id} label={projectFloorName(doc, f.floor.id)}>
+          {[...f.floor.rooms]
+            .sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true }))
+            .map((r) => (
+              <option key={r.id} value={`${f.floor.id}|${r.id}`}>
+                {r.label}
+                {r.name ? ` · ${r.name}` : ''}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+  const floorsOnRoute = legs ? [...new Set(legs.map((l) => l.floorId))] : [];
   return (
     <div className="grid gap-3">
       <h2 className="font-semibold">Route test</h2>
-      <p className="text-xs text-slate-500">Uses exactly the same routing and instructions as the phone app.</p>
+      <p className="text-xs text-slate-500">Uses exactly the same routing, stairs, lifts and instructions as the phone app, across every floor and building.</p>
       <label className="text-sm font-medium">
         From
-        <select className={field} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Route from">
-          <option value="">Choose a room…</option>
-          {rooms.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-              {r.name ? ` · ${r.name}` : ''}
-            </option>
-          ))}
-        </select>
+        {roomSelect(from, setFrom, 'Route from')}
       </label>
       <label className="text-sm font-medium">
         To
-        <select className={field} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Route to">
-          <option value="">Choose a room…</option>
-          {rooms.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.label}
-              {r.name ? ` · ${r.name}` : ''}
-            </option>
-          ))}
-        </select>
+        {roomSelect(to, setTo, 'Route to')}
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={stepFree} onChange={(e) => setStepFree(e.target.checked)} />
+        Step-free only (lifts, no stairs)
       </label>
       <div className="flex gap-2">
         <button className={primary} disabled={!from || !to} onClick={run}>
@@ -293,12 +330,21 @@ export function RoutePanel({ doc, onRoute }: { doc: StudioDoc; onRoute: (line: P
       {result && 'error' in result && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{result.error}</p>}
       {result && 'steps' in result && (
         <div className="rounded bg-slate-50 p-3">
-          <p className="text-xs text-slate-500">{Math.round(result.length)} m</p>
+          <p className="text-xs text-slate-500">
+            {Math.round(result.walkM)} m walking · about {Math.max(1, Math.round(result.timeS / 60))} min
+          </p>
           <ol className="mt-1 list-decimal pl-5 text-sm" aria-label="Route steps">
             {result.steps.map((s, i) => (
-              <li key={i}>{s}</li>
+              <li key={i} className={s.change ? 'font-semibold text-indigo-800' : ''}>
+                {s.text}
+              </li>
             ))}
           </ol>
+          {floorsOnRoute.length > 1 && (
+            <p className="mt-2 text-xs text-slate-500">
+              The map shows the part on {projectFloorName(doc, doc.floor.id)}. Open {floorsOnRoute.filter((id) => id !== doc.floor.id).map((id) => projectFloorName(doc, id)).join(' or ')} above the map to see the rest.
+            </p>
+          )}
         </div>
       )}
     </div>

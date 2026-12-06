@@ -23,6 +23,9 @@ import {
   setPlanImage,
   suggestDoors,
   acceptDoor,
+  polygonCenter,
+  switchFloor,
+  syncShafts,
   addStickerAt,
   deleteSticker,
   ghostFloor,
@@ -50,13 +53,13 @@ type Action = { type: 'edit'; doc: StudioDoc; merge?: { key: string; now: number
 function reducer(h: History<StudioDoc>, a: Action): History<StudioDoc> {
   switch (a.type) {
     case 'edit':
-      return historyPush(h, a.doc, a.merge);
+      return historyPush(h, syncShafts(a.doc), a.merge); // stairs / lifts stay linked by name
     case 'undo':
       return historyUndo(h);
     case 'redo':
       return historyRedo(h);
     case 'load':
-      return historyInit(a.doc);
+      return historyInit(syncShafts(a.doc));
   }
 }
 
@@ -245,6 +248,7 @@ export default function App() {
   const errorCount = issues.filter((i) => i.severity === 'error').length;
 
   const showIssue = (i: LintIssue) => {
+    if (i.floorId && i.floorId !== doc.floor.id) (edit(switchFloor(doc, i.floorId)), setRouteLine(null));
     setFocus({ at: i.at, key: Date.now() });
     setTool('select');
     if (i.target.kind !== 'wall' && i.target.id) setSelection({ kind: i.target.kind, id: i.target.id });
@@ -429,6 +433,13 @@ export default function App() {
                   setTool('gps');
                 }}
                 onStickerTool={() => setTool('sticker')}
+                onShowRoom={(floorId, roomId) => {
+                  const d = floorId === doc.floor.id ? doc : switchFloor(doc, floorId);
+                  if (d !== doc) (edit(d), setRouteLine(null));
+                  const r = d.floor.rooms.find((x) => x.id === roomId);
+                  if (r) setFocus({ at: polygonCenter(r.polygon), key: Date.now() });
+                  setSelection({ kind: 'room', id: roomId });
+                }}
                 onShowSticker={(id) => {
                   const q = doc.floor.qrRecords.find((x) => x.shortId === id);
                   if (q) setFocus({ at: q, key: Date.now() });

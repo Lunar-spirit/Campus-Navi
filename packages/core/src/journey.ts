@@ -56,16 +56,20 @@ export function planJourney(campus: Campus, from: string, to: string, options: J
   return { route, steps, track };
 }
 
-/** "the stairs", "the elevator", "the entrance". */
-function connectorName(kind: FloorChange['kind']): string {
+const GENERIC_NAMES = new Set(['stairs', 'stair', 'staircase', 'stairway', 'lift', 'lifts', 'elevator', 'elevators']);
+
+/** "Stairs A" for a named staircase or lift; "the stairs", "the elevator", "the entrance" otherwise. */
+export function connectorName(kind: FloorChange['kind'], name?: string): string {
+  const own = name?.trim();
+  if (own && kind !== 'entrance' && !GENERIC_NAMES.has(own.toLowerCase())) return own;
   return `the ${kind}`;
 }
 
-/** The sentence for a floor change. */
+/** The sentence for a floor change: "Take Stairs A down to Floor 2". */
 export function changeText(change: FloorChange): string {
   if (change.kind === 'entrance') return change.toName === 'Outside' ? 'Go outside through the entrance' : `Go in through the entrance to ${change.toName}`;
   const dir = change.up ? 'up' : 'down';
-  return `Take the ${change.kind} ${dir} to ${change.toName}`;
+  return `Take ${connectorName(change.kind, change.name)} ${dir} to ${change.toName}`;
 }
 
 /** Walking steps for each leg plus a floor-change step between legs. Node ids are campus keys. */
@@ -79,7 +83,7 @@ export function journeySteps(campus: Campus, route: CampusRoute, startFacingDeg?
     if (leg.nodeIds.length > 1 || legs.length === 1) {
       const legSteps = makeSteps({ nodeIds: leg.nodeIds, length: leg.lengthM }, floor, {
         ...(i === 0 && startFacingDeg !== undefined ? { startFacingDeg } : {}),
-        ...(isLast ? {} : { towards: connectorName(leg.exit!.connection.kind) }),
+        ...(isLast ? {} : { towards: connectorName(leg.exit!.connection.kind, leg.exit!.connection.name) }),
         fromConnection: i > 0,
       });
       for (const s of legSteps) out.push({ ...s, endNodeId: key(s.endNodeId), nodeIds: s.nodeIds.map(key) });
@@ -98,7 +102,7 @@ export function journeySteps(campus: Campus, route: CampusRoute, startFacingDeg?
           : toInfo && fromInfo && toInfo.buildingId === fromInfo.buildingId
             ? toInfo.label
             : floorName(campus, exit.toFloorId);
-      const change: FloorChange = { kind: exit.connection.kind, toFloorId: exit.toFloorId, toName, up: exit.up };
+      const change: FloorChange = { kind: exit.connection.kind, toFloorId: exit.toFloorId, toName, up: exit.up, ...(exit.connection.name ? { name: exit.connection.name } : {}) };
       const fromKey = key(leg.nodeIds[leg.nodeIds.length - 1]);
       const toKey = nodeKey(next.floorId, next.nodeIds[0]);
       out.push({ text: changeText(change), distanceM: 0, endNodeId: toKey, nodeIds: [fromKey, toKey], endAction: 'straight', change });

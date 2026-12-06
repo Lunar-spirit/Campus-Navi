@@ -29,6 +29,7 @@ export interface FloorChange {
   toFloorId: string;
   toName: string; // "Floor 2", "Science Block, Floor 2", "Outside"
   up: boolean | null; // null = same level (an entrance)
+  name?: string; // the staircase / lift's own name, e.g. "Stairs A"
 }
 
 /** What a walker does at a node. */

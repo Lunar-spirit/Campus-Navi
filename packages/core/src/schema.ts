@@ -216,6 +216,9 @@ export const ConnectionSchema = z.object({
   to: FloorNodeRefSchema, // other end
   stepFree: z.boolean(), // true for elevators and level entrances
   timeS: z.number().positive().optional(), // time cost in seconds; routing picks a default if missing
+  name: z.string().min(1).optional(), // the staircase / lift it belongs to, e.g. "Stairs A" (used in instructions)
+  oneWay: z.enum(['up', 'down']).optional(), // only usable going up (or down); missing = both ways
+  closed: z.boolean().optional(), // true = temporarily out of use, routing skips it
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
 

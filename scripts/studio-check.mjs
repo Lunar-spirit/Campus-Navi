@@ -1,7 +1,8 @@
 // Studio end-to-end check (needs the Studio on http://localhost:5174 and the viewer on :5180):
 // trace a floor from a plan image with clicks only, check, route test, send it to the phone app and
 // route on it there; then break it (missing door, floating point, duplicate label) and see it caught;
-// then add Floor 2 (onion skin, stairs linked automatically, a sticker) and route up to it on the phone.
+// then add Floor 2 (onion skin, stairs linked automatically, a sticker) and route up to it on the phone;
+// then Floor 3 with "Stairs A" drawn once and copied to all floors, routed Floor 3 → Floor 2.
 import { chromium } from 'playwright';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 
@@ -283,7 +284,7 @@ check('"+ Floor" opens an empty Floor 2 above Floor 1', doc.floor.id === 'B1-F2'
 check('onion skin shows Floor 1 (rooms and its stairs)', (await page.locator('.studio-ghost-node').count()) === 1 && (await page.locator('path.leaflet-interactive').count()) === 0 && (await page.locator('.leaflet-overlay-pane path').count()) >= 4);
 await page.keyboard.press('p');
 await clickM(stairs1.x, stairs1.y);
-await clickM(20, stairs1.y);
+await clickM(28, stairs1.y);
 await page.keyboard.press('Enter');
 await page.keyboard.press('r');
 for (const [x, y] of [[6, 17.5], [14, 17.5], [14, 24], [6, 24], [6, 17.5]]) await clickM(x, y);
@@ -295,7 +296,7 @@ await page.keyboard.press('d');
 await page.getByRole('button', { name: /Accept all/ }).click();
 await makeStairs(stairs1.x, stairs1.y);
 await page.getByRole('tab', { name: 'Campus' }).click();
-await page.getByRole('button', { name: /Link stairs, lifts & entrances automatically/ }).click();
+await page.getByRole('button', { name: /Link entrances and marked points automatically/ }).click();
 const linked = await page.getByRole('status').first().innerText();
 check('stairs on both floors linked automatically', /Linked 1 /.test(linked), linked);
 await page.keyboard.press('s');
@@ -321,8 +322,9 @@ check('both floors written as versioned files', existsSync(`${MAPS}/campus.json`
     if (await done.count()) await done.click();
     else {
       const next = viewer.getByRole('button', { name: 'Next', exact: true });
+      if (!(await next.count())) continue; // the floor-change button is just appearing
       if (await next.isDisabled()) break;
-      await next.click();
+      await next.click({ timeout: 5000 }).catch(() => {});
     }
     await viewer.waitForTimeout(900);
   }
@@ -333,6 +335,97 @@ check('both floors written as versioned files', existsSync(`${MAPS}/campus.json`
   await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
   const first = (await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0];
   check('scanning the new sticker: first instruction turns away from its wall', /^Turn (left|right)/.test(first), first);
+  await viewer.close();
+}
+// 9. Stairs linked by name: draw "Stairs A" once on a new Floor 3, "Copy to all floors", then a route
+//    Floor 3 → Floor 2 goes down Stairs A in the route tester and on the phone.
+await page.getByRole('button', { name: /^Add floor to/ }).click();
+await page.getByRole('button', { name: 'Draw without a plan' }).click();
+await saved();
+await page.keyboard.press('p');
+await clickM(stairs1.x, stairs1.y);
+await clickM(28, stairs1.y);
+await page.keyboard.press('Enter');
+await page.keyboard.press('r');
+for (const [x, y] of [[6, 17.5], [14, 17.5], [14, 24], [6, 24], [6, 17.5]]) await clickM(x, y);
+await page.getByRole('dialog', { name: 'New room' }).waitFor();
+await page.getByLabel('Label (number on the door)').fill('301');
+await page.getByLabel(/^Name/).fill('Drawing Studio');
+await page.getByRole('button', { name: 'Add room' }).click();
+await page.keyboard.press('d');
+await page.getByRole('button', { name: /Accept all/ }).click();
+await page.keyboard.press('r');
+for (const [x, y] of [[26, 16.4], [29, 16.4], [29, 19.4], [26, 19.4], [26, 16.4]]) await clickM(x, y);
+await page.getByRole('dialog', { name: 'New room' }).waitFor();
+await page.getByLabel('Label (number on the door)').fill('S-A');
+await page.getByLabel(/^Name/).fill('Stairs A');
+await page.getByRole('dialog', { name: 'New room' }).getByLabel('Type').selectOption('stairs');
+await page.getByRole('button', { name: 'Add room' }).click();
+await saved();
+doc = await page.evaluate(() => window.__studioDoc);
+const stairsRoom = doc.floor.rooms.find((r) => r.name === 'Stairs A');
+const stairsDoor = doc.floor.nodes.find((n) => n.id === stairsRoom?.doorNodes[0]);
+check('a stairs room gets its connection point at its door on the corridor by itself', stairsDoor?.kind === 'stairs' && doc.floor.edges.some((e) => e.from === stairsDoor.id || e.to === stairsDoor.id), JSON.stringify(stairsDoor));
+await page.keyboard.press('v');
+const sc = await screenOfM(27.5, 18.5);
+await page.mouse.click(sc.x, sc.y);
+await page.getByRole('tab', { name: 'Edit' }).click();
+await page.getByRole('button', { name: 'Copy to all floors' }).click();
+const copied = await page.getByRole('status').filter({ hasText: 'Copied to' }).innerText();
+check('"Copy to all floors" puts Stairs A on Floors 1 and 2', /Copied to Floor 1, Floor 2/.test(copied), copied);
+await saved();
+await page.getByRole('tab', { name: 'Campus' }).click();
+const shaftCard = await page.locator('[data-shaft="Stairs A"]').innerText();
+check('Stairs & lifts panel: "Stairs A: 1, 2, 3", no problems', /Stairs A: 1, 2, 3/.test(shaftCard) && !(await page.getByRole('list', { name: 'Problems with Stairs A' }).count()), shaftCard);
+doc = await page.evaluate(() => window.__studioDoc);
+const links = doc.project.connections.filter((c) => c.name === 'Stairs A');
+check('Stairs A links Floor 1–2 and Floor 2–3', links.map((c) => `${c.from.floorId}>${c.to.floorId}`).join() === 'B1-F1>B1-F2,B1-F2>B1-F3', JSON.stringify(links));
+await page.screenshot({ path: 'screenshots/studio-9-stairs-and-lifts.png' });
+await page.getByRole('button', { name: 'Show Stairs A on Floor 2' }).click();
+await saved();
+check('"Show" opens Floor 2 with its Stairs A selected', (await page.evaluate(() => window.__studioDoc.floor.id)) === 'B1-F2');
+await page.getByRole('tab', { name: 'Route test' }).click();
+await page.getByLabel('Route from').selectOption({ label: '301 · Drawing Studio' });
+await page.getByLabel('Route to').selectOption({ label: '201 · Robotics Lab' });
+await page.getByRole('button', { name: 'Show route' }).click();
+const tested = await page.getByRole('list', { name: 'Route steps' }).innerText();
+check('route tester: Floor 3 → Floor 2 takes Stairs A down', tested.includes('Take Stairs A down to Floor 2') && /Room 201 is on your/.test(tested), tested);
+await page.screenshot({ path: 'screenshots/studio-10-route-floor-3-to-2.png' });
+// One-way "up only" stairs can't be taken down: the route tester says there is no way.
+await page.getByRole('tab', { name: 'Campus' }).click();
+await page.getByLabel('Stairs A direction').selectOption('up');
+await page.getByRole('tab', { name: 'Route test' }).click();
+await page.getByLabel('Route from').selectOption({ label: '301 · Drawing Studio' });
+await page.getByLabel('Route to').selectOption({ label: '201 · Robotics Lab' });
+await page.getByRole('button', { name: 'Show route' }).click();
+check('"Up only" stairs are not used going down', (await page.locator('aside').innerText()).includes('No route between these floors'));
+await page.keyboard.press('Control+z');
+await saved();
+await page.getByRole('tab', { name: 'Files' }).click();
+await page.getByRole('button', { name: /Send to the phone app/ }).click();
+await page.getByRole('status').filter({ hasText: 'Sent to the phone app' }).waitFor();
+{
+  const viewer = await context.newPage();
+  await viewer.addInitScript(() => localStorage.setItem('campus-nav:nav-mode', 'steps'));
+  await viewer.setViewportSize({ width: 375, height: 812 }); // phone size
+  await viewer.goto(VIEWER + 'nav?from=B1-F3-R001&to=B1-F2-R001');
+  await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
+  const walked = [];
+  for (let i = 0; i < 12; i++) {
+    walked.push((await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0]);
+    const done = viewer.getByTestId('floor-change-done');
+    if (await done.count()) await done.click();
+    else {
+      const next = viewer.getByRole('button', { name: 'Next', exact: true });
+      if (!(await next.count())) continue; // the floor-change button is just appearing
+      if (await next.isDisabled()) break;
+      await next.click({ timeout: 5000 }).catch(() => {});
+    }
+    await viewer.waitForTimeout(900);
+  }
+  const final = await viewer.locator('[aria-live="polite"]').first().innerText();
+  check('phone app: Floor 3 → Floor 2 says "Take Stairs A down to Floor 2" and arrives', walked.some((w) => w.includes('Take Stairs A down to Floor 2')) && /You have arrived/.test(final), walked.join(' | '));
+  await viewer.screenshot({ path: 'screenshots/studio-11-stairs-a-in-viewer.png' });
   await viewer.close();
 }
 rmSync(MAPS, { recursive: true, force: true }); // don't leave the test campus in the app
