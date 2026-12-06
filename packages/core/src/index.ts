@@ -38,3 +38,6 @@ export * from './heading';
 // Visitor search and shortcut buttons.
 export * from './search';
 export * from './presets';
+
+// Studio editing: document, edits, walls, linter, undo/redo, export/import.
+export * from './editor';

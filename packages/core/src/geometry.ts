@@ -41,3 +41,39 @@ export function distanceToPath(p: Point, path: Point[]): number {
   }
   return best;
 }
+
+/** The point on segment a–b closest to p, and how far along the segment it is (0 = a, 1 = b). */
+export function closestPointOnSegment(p: Point, a: Point, b: Point): { point: Point; t: number; distance: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  const point = { x: a.x + t * dx, y: a.y + t * dy };
+  return { point, t, distance: distance(p, point) };
+}
+
+/** Area of a polygon in m² (always positive). */
+export function polygonArea(points: Point[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** True if any two non-neighbouring edges of the polygon cross. */
+export function polygonSelfIntersects(points: Point[]): boolean {
+  const n = points.length;
+  const cross = (o: Point, a: Point, b: Point) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const hit = (p1: Point, p2: Point, p3: Point, p4: Point) =>
+    cross(p3, p4, p1) * cross(p3, p4, p2) < 0 && cross(p1, p2, p3) * cross(p1, p2, p4) < 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue; // neighbours share a corner
+      if (hit(points[i], points[(i + 1) % n], points[j], points[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}

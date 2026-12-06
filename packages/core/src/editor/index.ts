@@ -1,0 +1,6 @@
+// The Studio's editing logic (pure functions, tested in core).
+export * from './doc';
+export * from './ops';
+export * from './lint';
+export * from './history';
+export * from './exportMap';
