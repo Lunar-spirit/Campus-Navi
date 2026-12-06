@@ -18,7 +18,8 @@
     "check:visitor": "node scripts/visitor-check.mjs",
     "check:studio": "node scripts/studio-check.mjs",
     "check:design": "node scripts/design-check.mjs",
-    "check:offline": "node scripts/offline-check.mjs"
+    "check:offline": "node scripts/offline-check.mjs",
+    "check:auto": "node scripts/auto-check.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.2"

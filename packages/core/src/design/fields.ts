@@ -130,6 +130,7 @@ export const themeGroups: ThemeGroup[] = [
       share('marker.coneOpacity', 'Cone strength'),
       num('marker.coneAngleDeg', 'Cone width', 10, 180, 1, '°'),
       px('marker.coneSizePx', 'Cone length', 160, 1),
+      share('marker.haloOpacity', 'Auto mode halo strength'),
       { path: 'marker.shadow', label: 'Shadow', control: { kind: 'shadow' } },
       num('marker.headingRate', 'Cone turning speed', 1, 30, 0.5),
     ],

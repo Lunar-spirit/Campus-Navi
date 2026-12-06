@@ -7,6 +7,8 @@ import { StarIcon } from './RoomList';
 import { iconButton } from './Sheet';
 import { ShareIcon } from '../screens/icons';
 import { NAV_MODES, type NavMode } from '../nav/modes';
+import type { AutoStatus } from '../nav/useAutoTracking';
+import type { AutoWarning } from '@campus-nav/core';
 
 export interface NavUi {
   stepIndex: number;
@@ -39,6 +41,14 @@ interface Props {
   onSomewhereElse: () => void; // after arriving: pick a new destination from here
   stepFree: boolean; // route avoids stairs and steps
   onStepFree?: (on: boolean) => void; // missing on a campus with no steps to avoid
+  auto?: {
+    status: AutoStatus;
+    warning: AutoWarning;
+    steps: number;
+    uncertaintyM: number;
+    onAllow: () => void; // iPhone: ask for motion access from a tap
+    onScan: () => void; // "Scan a sticker" to find your place again
+  };
 }
 
 /** The button text for confirming a floor change: "I'm on Floor 2", "I'm outside", "I'm in Science Block". */
@@ -190,6 +200,8 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
           <span className="rounded-full bg-[var(--ui-primary)] px-2 py-0.5 text-xs font-bold text-[var(--ui-primary-text)]">Soon</span>
           {comingSoon}
         </div>
+      ) : p.mode === 'auto' && p.auto ? (
+        <AutoControls auto={p.auto} ui={p.ui} onNext={p.onNext} onBack={p.onBack} />
       ) : p.mode === 'walk' ? (
         <>
           <div className="mt-2 grid grid-cols-2 gap-3">
@@ -229,5 +241,46 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
     </section>
   );
 });
+
+/** Auto mode: what the sensors are doing, a possible off-route warning, and Back/Next to correct by hand. */
+function AutoControls({ auto, ui, onNext, onBack }: { auto: NonNullable<Props['auto']>; ui: NavUi; onNext: () => void; onBack: () => void }) {
+  const note =
+    auto.status === 'needs-permission'
+      ? null
+      : auto.status === 'active'
+        ? auto.steps === 0
+          ? 'Start walking — the map follows your steps.'
+          : `Following your steps · ${auto.steps} steps · about ±${Math.max(1, Math.round(auto.uncertaintyM))} m`
+        : 'Starting the motion sensors…';
+  return (
+    <div className="mt-2 grid gap-2" data-testid="auto-controls">
+      {auto.status === 'needs-permission' ? (
+        <button type="button" onClick={auto.onAllow} className={primaryBtn}>
+          Allow motion sensors
+        </button>
+      ) : (
+        <p className="text-center text-sm text-[var(--ui-muted)]" role="status">
+          {note}
+        </p>
+      )}
+      {auto.warning && (
+        <div role="alert" className="flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary-soft)] px-3 py-2 text-sm">
+          <span className="flex-1">{auto.warning === 'missed-turn' ? 'You may have missed the turn.' : 'That turn isn’t on the route.'} Scan a sticker to find your place.</span>
+          <button type="button" onClick={auto.onScan} className="min-h-11 shrink-0 rounded-full bg-[var(--ui-primary)] px-4 font-semibold text-[var(--ui-primary-text)]">
+            Scan
+          </button>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={onBack} disabled={ui.atStart} className={secondaryBtn} aria-label="Back (correct the position)">
+          Back
+        </button>
+        <button type="button" onClick={onNext} disabled={ui.arrived} className={secondaryBtn} aria-label="Next (correct the position)">
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default NavSheet;

@@ -55,7 +55,8 @@ plan image with clicks, check, route test, publish and route on it in the viewer
 Floor 2 with onion skin, auto-linked stairs and a sticker, and route up to it on the phone; also needs the Studio on 5174), `npm run check:design` (every Design control reaches the live preview, presets
 photographed at phone size as `screenshots/design-preset-*.png`, warnings + "Fix for me", room kinds,
 undo, autosave, theme files, look on the phone after sending; also needs the Studio). All need the viewer
-on port 5180. `npm run check:offline` builds the viewer, serves it on 5181 with the sample campus published as versioned
+on port 5180. `npm run check:auto` (simulated motion sensors walk a 2-corner route: snaps at corners, arrives, halo,
+wrong-turn warning + scan, Next correction, floor tap, iPhone refusal / no sensors → Steps). `npm run check:offline` builds the viewer, serves it on 5181 with the sample campus published as versioned
 files, visits once, then in airplane mode routes Main Block Floor 1 → Science Block Floor 2 (also: Offline-ready
 badge, sticker links fast on a slow connection, "New map available" and old files removed).
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
@@ -95,7 +96,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Map layers are created once per floor/route; per-frame work only moves the marker/camera.
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
-  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers).
+  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/record` (record a real walk for Auto mode).
   `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: Cloudflare Pages from GitHub (`docs/DEPLOY.md`); no
   `404.html`, so Pages serves index.html for deep links; caching in `public/_headers` (hashed assets and versioned maps
   immutable, campus.json/sw.js/manifest always re-checked). Build-time env: `VITE_MAPS_URL` (map files folder, default
@@ -126,6 +127,11 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   running. With no finished floor, "Send to the phone app" writes `maps/theme.json` (sample floor in that look).
 - Rooms may use a campus's own kind (`type` = any lowercase id defined in the theme's `rooms.types`, with an
   icon); unknown kinds look like "other" and the linter warns.
+- Auto mode: step counting, gyro turn detection and the `AutoTracker` (snaps to route corners, never passes an
+  un-turned corner or an unconfirmed floor change, learns step length between corners/scans, halo = uncertainty, missed /
+  unexpected turn warnings) are pure in `packages/core/src/motion.ts`; the viewer hook `nav/useAutoTracking.ts` only feeds
+  sensor events in and eases the distance. Walk recordings in `packages/core/samples/walks/` are replayed by the tests
+  (steps within 5%, every marked turn found); record real ones with `/dev/record`.
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run

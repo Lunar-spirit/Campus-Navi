@@ -13,6 +13,7 @@ describe('router', () => {
     expect(parseLocation('/nav', '?from=qr:a3f9&to=B1-F2-R214')).toEqual({ name: 'nav', from: 'qr:a3f9', to: 'B1-F2-R214' });
     expect(parseLocation('/dev/qr', '')).toEqual({ name: 'dev-qr' });
     expect(parseLocation('/test-qr', '')).toEqual({ name: 'dev-qr' });
+    expect(parseLocation('/dev/record', '')).toEqual({ name: 'dev-record' });
   });
 
   it('map files come from VITE_MAPS_URL, or /maps/ on the site', () => {

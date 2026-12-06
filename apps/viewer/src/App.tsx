@@ -33,12 +33,14 @@ import { addRecent, loadFavourites, loadRecents, toggleFavourite } from './data/
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { useNavEngine } from './nav/useNavEngine';
 import { useDeviceHeading } from './nav/useDeviceHeading';
+import { motionNeedsPermission, requestMotionPermission, useAutoTracking } from './nav/useAutoTracking';
 import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
 import { navigate, pathFor, useScreen } from './router';
 
 const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
 const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is only downloaded when scanning
 const DevStickers = lazy(() => import('./screens/DevStickers'));
+const DevRecord = lazy(() => import('./screens/DevRecord'));
 
 const CAMERA_KEY = 'campus-nav:camera';
 const STEP_FREE_KEY = 'campus-nav:step-free';
@@ -114,6 +116,13 @@ export default function App() {
     return (
       <Suspense fallback={null}>
         <DevStickers />
+      </Suspense>
+    );
+  }
+  if (screen.name === 'dev-record') {
+    return (
+      <Suspense fallback={null}>
+        <DevRecord />
       </Suspense>
     );
   }
@@ -280,11 +289,31 @@ function Viewer() {
   // AR remembered from a phone that supports it, opened on one that doesn't → Walk.
   const activeMode: NavMode = mode === 'ar' && !arSupported ? 'walk' : mode;
 
+  // Auto: the motion sensors move the marker (only while Auto is chosen; AR would track itself).
+  const auto = useAutoTracking(activeMode === 'auto' && !PREVIEW, engine, track);
+
   const changeMode = (m: NavMode) => {
     engine.state.stopHold();
-    setMode(m);
-    saveNavMode(m);
+    const use = (mm: NavMode) => (setMode(mm), saveNavMode(mm));
+    if (m === 'auto' && motionNeedsPermission()) {
+      // iPhone: ask from this tap; no → Steps.
+      void requestMotionPermission().then((ok) => {
+        if (ok) return use('auto');
+        use('steps');
+        setToast('Motion sensors are off for this site, so Steps is on instead');
+      });
+      return;
+    }
+    use(m);
   };
+
+  // No motion data (no sensors, or access refused) → back to Steps, saying why.
+  useEffect(() => {
+    if (activeMode !== 'auto' || (auto.status !== 'denied' && auto.status !== 'no-data')) return;
+    setMode('steps');
+    saveNavMode('steps');
+    setToast(auto.status === 'denied' ? 'Motion sensors are off for this site, so Steps is on instead' : 'This phone has no motion sensors for Auto, so Steps is on instead');
+  }, [activeMode, auto.status]);
 
   const changeCamera = (next: { mode: CameraMode; threeD: boolean }) => {
     setCamera(next);
@@ -435,6 +464,10 @@ function Viewer() {
     setScanFor(null);
     anchorToSticker(shortId);
     const known = !!findSticker(campus, shortId);
+    // Auto: a sticker on this route says exactly how far you've walked — learn the step length.
+    const qr = findSticker(campus, shortId);
+    const at = qr && track ? track.nodeIds.indexOf(`${qr.floorId}|${qr.nodeId}`) : -1;
+    if (activeMode === 'auto' && track && at >= 0) auto.scannedAt(track.cumulative[at]);
     if (known && toId && dest) {
       // "I'm lost" mid-route, or scanning from a shared link: keep the destination.
       navigate({ name: 'nav', from: `qr:${shortId}`, to: toId }, purpose === 'lost');
@@ -493,6 +526,14 @@ function Viewer() {
         onToggleFavourite={() => flipFavourite(dest)}
         onShare={() => void share(dest)}
         onSomewhereElse={() => navigate({ name: 'home', from: dest.id })}
+        auto={{
+          status: auto.status,
+          warning: auto.warning,
+          steps: auto.info.steps,
+          uncertaintyM: auto.info.uncertaintyM,
+          onAllow: () => void requestMotionPermission().then((ok) => (ok ? auto.retry() : (changeMode('steps'), setToast('Motion sensors are off for this site, so Steps is on instead')))),
+          onScan: () => setScanFor('lost'),
+        }}
         stepFree={stepFree}
         onStepFree={hasSteps ? changeStepFree : undefined}
       />
@@ -572,6 +613,7 @@ function Viewer() {
           onBearingChange={setBearing}
           facingHeading={() => sensors.filter.heading}
           isWalking={sensors.isWalking}
+          halo={auto.haloM}
           gps={gps.status === 'on' && outdoorShown ? { point: gps.point, accuracyM: gps.accuracyM } : null}
         />
       </Suspense>

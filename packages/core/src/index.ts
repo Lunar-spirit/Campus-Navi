@@ -35,6 +35,9 @@ export * from './colors';
 // Phone facing direction for the Facing camera mode (sticker + gyro + corridor + light compass).
 export * from './heading';
 
+// Auto mode: steps and turns from the motion sensors move the marker along the route.
+export * from './motion';
+
 // Visitor search and shortcut buttons.
 export * from './search';
 export * from './presets';

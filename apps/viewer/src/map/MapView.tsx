@@ -22,7 +22,7 @@ import {
   type Theme,
 } from '@campus-nav/core';
 import { boundsOf, fromLngLat, toLngLat, zoomForPxPerMeter } from './adapter';
-import { buildStyle, gpsFeature, flowDashFrames, layerVisibility, linesFeature, restyle, LAYERS, SOURCES, emptyCollection } from './style';
+import { buildStyle, circleFeature, gpsFeature, flowDashFrames, layerVisibility, linesFeature, restyle, LAYERS, SOURCES, emptyCollection } from './style';
 import type { Scene } from './scene';
 import { LabelLayer } from './LabelLayer';
 import type { NavEngine } from '../nav/useNavEngine';
@@ -57,6 +57,7 @@ interface Props {
   here: { point: Point; headingDeg: number; floorId: string } | null; // where you are when there is no route yet (e.g. a scanned sticker)
   isWalking: () => boolean;
   gps: { point: Point; accuracyM: number } | null; // the GPS dot (outdoors only)
+  halo?: () => number | null; // Auto mode: uncertainty radius in meters, read every frame
 }
 
 const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
@@ -93,6 +94,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const styledTheme = useRef(props.theme);
   const shownScene = useRef(props.scene); // the scene the map shows now
   const markerOnFloor = useRef(true);
+  const lastHalo = useRef<{ x: number; y: number; r: number } | null>(null);
 
   const setFollowing = (value: boolean) => {
     if (following.current === value) return;
@@ -474,6 +476,14 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       if (pos.x !== lm.x || pos.y !== lm.y) markerRef.current?.setLngLat(toLngLat(pos));
       if (heading.current !== lm.heading) markerRef.current?.setRotation(heading.current);
       lastMarker.current = { x: pos.x, y: pos.y, heading: heading.current };
+
+      // Auto mode: the halo around the marker (only redrawn when it moves or grows noticeably).
+      const haloM = onFloor ? (propsRef.current.halo?.() ?? null) : null;
+      const lh = lastHalo.current;
+      if (haloM === null ? lh !== null : !lh || Math.abs(lh.r - haloM) > 0.1 || Math.hypot(lh.x - pos.x, lh.y - pos.y) > 0.15) {
+        lastHalo.current = haloM === null ? null : { x: pos.x, y: pos.y, r: haloM };
+        (map.getSource(SOURCES.halo) as GeoJSONSource | undefined)?.setData(haloM === null ? emptyCollection() : circleFeature(pos, haloM));
+      }
 
       // Current step highlight + label priorities (a few times per route).
       const stepIndex = track ? stepAtDistance(track, distance) : -1;

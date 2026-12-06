@@ -90,6 +90,7 @@ export const ThemeSchema = z.object({
     coneSizePx: Px,
     shadow: z.string(),
     headingRate: z.number().positive(), // cone turning smoothness (higher = snappier)
+    haloOpacity: Fraction, // Auto mode: the circle showing how far off the marker may be (marker colour)
   }),
   outdoor: z.object({
     ground: Colour, // the campus grounds on the outdoor map
@@ -223,6 +224,7 @@ export const defaultTheme: Theme = {
     coneSizePx: 76,
     shadow: '0 1px 6px rgba(15,23,42,0.35)',
     headingRate: 10,
+    haloOpacity: 0.14,
   },
   outdoor: {
     ground: '#dfe9d2',

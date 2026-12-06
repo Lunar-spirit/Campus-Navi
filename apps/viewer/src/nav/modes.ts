@@ -12,7 +12,7 @@ export interface NavModeInfo {
 export const NAV_MODES: NavModeInfo[] = [
   { id: 'steps', label: 'Steps' },
   { id: 'walk', label: 'Walk' },
-  { id: 'auto', label: 'Auto', comingSoon: 'Auto mode will follow your walk using the phone’s motion sensors. Coming soon.' },
+  { id: 'auto', label: 'Auto' }, // motion sensors move the marker (useAutoTracking)
   { id: 'ar', label: 'AR', comingSoon: 'AR view will draw the route on the floor through your camera. Coming soon.' },
 ];
 

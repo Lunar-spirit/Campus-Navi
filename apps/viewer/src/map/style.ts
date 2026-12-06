@@ -18,6 +18,7 @@ export const SOURCES = {
   routeStep: 'route-step',
   destination: 'destination',
   gps: 'gps',
+  halo: 'halo',
 } as const;
 
 export const LAYERS = {
@@ -255,6 +256,12 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       },
     },
     {
+      id: 'auto-halo', // Auto mode: how far off the marker may be
+      type: 'fill',
+      source: SOURCES.halo,
+      paint: { 'fill-color': theme.marker.color, 'fill-opacity': theme.marker.haloOpacity },
+    },
+    {
       id: 'gps-accuracy',
       type: 'fill',
       source: SOURCES.gps,
@@ -291,6 +298,7 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       [SOURCES.routeStep]: { type: 'geojson', data: emptyCollection() },
       [SOURCES.destination]: { type: 'geojson', data: emptyCollection() },
       [SOURCES.gps]: { type: 'geojson', data: emptyCollection() },
+      [SOURCES.halo]: { type: 'geojson', data: emptyCollection() },
     },
     layers,
   };
@@ -304,7 +312,7 @@ export interface RestylableMap {
   getSource(id: string): unknown;
 }
 
-const LIVE_SOURCES = new Set<string>([SOURCES.route, SOURCES.routeStep, SOURCES.destination, SOURCES.gps]); // set by navigation, not the theme
+const LIVE_SOURCES = new Set<string>([SOURCES.route, SOURCES.routeStep, SOURCES.destination, SOURCES.gps, SOURCES.halo]); // set by navigation, not the theme
 const ANIMATED_PAINT = new Set(['line-dasharray']); // the flowing dashes are stepped every frame
 
 /**
@@ -344,6 +352,16 @@ export function restyle(map: RestylableMap, prev: StyleSpecification, next: Styl
 }
 
 /** The GPS dot and its accuracy circle (a 48-sided ring, in meters around the dot). */
+/** A circle of this radius around a point (meters), as a polygon. */
+export function circleFeature(point: Point, radiusM: number): FeatureCollection {
+  const ring: Point[] = [];
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * 2 * Math.PI;
+    ring.push({ x: point.x + radiusM * Math.cos(a), y: point.y + radiusM * Math.sin(a) });
+  }
+  return { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } }] };
+}
+
 export function gpsFeature(point: Point, accuracyM: number): FeatureCollection {
   const ring: Point[] = [];
   for (let i = 0; i < 48; i++) {

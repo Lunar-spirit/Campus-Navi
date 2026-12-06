@@ -68,3 +68,6 @@ Extras:
 - QR sticker "a3f9": on the north corridor wall at (4,6), 1.4 m high, 60 mm,
   facing down into the corridor (bearing 180); routes start from node (4,5)
 ```
+
+`walks/`: motion-sensor walk recordings for Auto mode (from `/dev/record`, or synthetic from `simulateWalk`).
+The core tests replay every file here: steps within 5% of the counted truth and every marked turn found.
