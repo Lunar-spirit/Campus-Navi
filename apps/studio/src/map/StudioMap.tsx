@@ -92,6 +92,7 @@ export default function StudioMap(props: Props) {
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
+      map.stop(); // no animation may run on a removed map (switching to the Design tab mid-zoom)
       map.remove();
       mapRef.current = null;
     };
@@ -125,7 +126,7 @@ export default function StudioMap(props: Props) {
     planRef.current = L.imageOverlay(props.planUrl, bounds, { opacity: props.doc.plan.visible ? props.doc.plan.opacity : 0, interactive: false, className: 'plan-image' }).addTo(map);
     planRef.current.bringToBack();
     if (!fitted.current) {
-      map.fitBounds(bounds, { padding: [20, 20] });
+      map.fitBounds(bounds, { padding: [20, 20], animate: false });
       fitted.current = true;
     }
   }, [props.planUrl, props.doc.calibration]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -139,7 +140,7 @@ export default function StudioMap(props: Props) {
     if (fitted.current || props.planUrl) return;
     const pts = [...props.doc.floor.rooms.flatMap((r) => r.polygon), ...props.doc.floor.nodes];
     if (pts.length) {
-      mapRef.current!.fitBounds(boundsOf(pts), { padding: [40, 40] });
+      mapRef.current!.fitBounds(boundsOf(pts), { padding: [40, 40], animate: false });
       fitted.current = true;
     }
   }, [props.doc, props.planUrl]);

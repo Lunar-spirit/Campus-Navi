@@ -324,7 +324,9 @@ export function FilesPanel({ doc, onLoad, onPlan }: { doc: StudioDoc; onLoad: (d
   const onImport = async (files: FileList | null) => {
     if (!files?.length) return;
     const texts = await Promise.all([...files].map(async (f) => ({ name: f.name, json: JSON.parse(await f.text()) as unknown })));
-    const campus = texts.find((t) => t.name.toLowerCase() === 'campus.json');
+    // campus.json is recognised by its content, so a renamed copy (e.g. "my-campus.json") works too.
+    const isCampus = (j: unknown) => !!j && typeof j === 'object' && 'schemaVersion' in j && 'buildings' in j;
+    const campus = texts.find((t) => t.name.toLowerCase() === 'campus.json') ?? texts.find((t) => isCampus(t.json));
     const other = texts.find((t) => t !== campus) ?? campus!;
     const r = importMap(other.json, campus && campus !== other ? campus.json : undefined);
     if (r.ok) {

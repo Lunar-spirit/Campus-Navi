@@ -52,7 +52,10 @@ route in a real browser: marker on the line, no camera jumps), `npm run check:fa
 simulated phone sensors, permission and fallbacks), `npm run check:visitor` (links, fake-camera QR scan +
 camera release, I'm lost, search, presets, favourites, share), `npm run check:studio` (trace a floor from a
 plan image with clicks, check, route test, publish and route on it in the viewer, broken data caught; also
-needs the Studio on 5174). All need the viewer on port 5180.
+needs the Studio on 5174), `npm run check:design` (every Design control reaches the live preview, presets
+photographed at phone size as `screenshots/design-preset-*.png`, warnings + "Fix for me", room kinds,
+undo, autosave, theme files, look on the phone after sending; also needs the Studio). All need the viewer
+on port 5180.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
@@ -97,6 +100,15 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   localStorage, plan image in IndexedDB. "Send to the phone app" (dev only) writes the export into
   `apps/viewer/public/maps/`; the viewer loads `/maps/campus.json` at startup and falls back to the sample
   (tests set `campus-nav:use-sample`).
+- Design tab (Studio): theme logic is pure and tested in `packages/core/src/design/` (presets, readability
+  checks with fixes, one control per theme value, theme files, demo route). The theme lives in the Studio
+  document (undo/autosave with the map) and is exported into campus.json as an override of the default.
+  The phone preview is the real viewer in an iframe (`?preview=1`, served from 127.0.0.1:5180 so it runs in
+  its own browser process); the Studio sends map + theme with postMessage and the viewer restyles in place
+  (`restyle()` in style.ts, no map reload). The Studio dev server starts the viewer on 5180 if it isn't
+  running. With no finished floor, "Send to the phone app" writes `maps/theme.json` (sample floor in that look).
+- Rooms may use a campus's own kind (`type` = any lowercase id defined in the theme's `rooms.types`, with an
+  icon); unknown kinds look like "other" and the linter warns.
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run

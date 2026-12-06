@@ -1,11 +1,16 @@
 // App.tsx — the Studio: trace a floor plan into a map the phone app can route on.
 // Steps: upload plan → calibrate → rooms → paths → doors → landmarks → check → route test → export.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import DesignPanel from './design/DesignPanel';
+import PhonePreview from './design/PhonePreview';
+import { sendThemeToPreview } from './design/previewChannel';
 import {
   addLandmark,
   addRoom,
   calibrate,
   createStudioDoc,
+  defaultTheme,
+  exportMap,
   deleteEdge,
   deleteLandmark,
   deleteNode,
@@ -22,18 +27,19 @@ import {
   type LintIssue,
   type Point,
   type StudioDoc,
+  type Theme,
 } from '@campus-nav/core';
 import StudioMap, { type Selection, type Tool } from './map/StudioMap';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
 import { loadDoc, loadPlan, saveDoc, savePlan } from './state/storage';
 
-type Action = { type: 'edit'; doc: StudioDoc } | { type: 'undo' } | { type: 'redo' } | { type: 'load'; doc: StudioDoc };
+type Action = { type: 'edit'; doc: StudioDoc; merge?: { key: string; now: number } } | { type: 'undo' } | { type: 'redo' } | { type: 'load'; doc: StudioDoc };
 
 function reducer(h: History<StudioDoc>, a: Action): History<StudioDoc> {
   switch (a.type) {
     case 'edit':
-      return historyPush(h, a.doc);
+      return historyPush(h, a.doc, a.merge);
     case 'undo':
       return historyUndo(h);
     case 'redo':
@@ -53,6 +59,16 @@ const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
 ];
 
 type Tab = 'edit' | 'check' | 'route' | 'files';
+type Mode = 'map' | 'design';
+const MODE_KEY = 'campus-studio:mode';
+
+function loadMode(): Mode {
+  try {
+    return sessionStorage.getItem(MODE_KEY) === 'design' ? 'design' : 'map';
+  } catch {
+    return 'map';
+  }
+}
 
 function imageSize(url: string): Promise<{ widthPx: number; heightPx: number }> {
   return new Promise((resolve, reject) => {
@@ -79,9 +95,38 @@ export default function App() {
   const [landmarkAt, setLandmarkAt] = useState<Point | null>(null);
   const [saved, setSaved] = useState(true);
   const [noPlan, setNoPlan] = useState(false); // chose to draw without a plan image
+  const [mode, setModeState] = useState<Mode>(loadMode);
+  const [sendStatus, setSendStatus] = useState('');
   const planBlob = useRef<Blob | null>(null);
 
   const edit = useCallback((next: StudioDoc) => dispatch({ type: 'edit', doc: next }), []);
+  const theme = doc.theme ?? defaultTheme;
+  const editTheme = useCallback(
+    (next: Theme, mergeKey?: string) => (sendThemeToPreview(next), dispatch({ type: 'edit', doc: { ...history.present, theme: next }, merge: mergeKey ? { key: `theme:${mergeKey}`, now: Date.now() } : undefined })),
+    [history.present],
+  );
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    try {
+      sessionStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* not remembered */
+    }
+  };
+  const usedTypes = useMemo(() => new Set(doc.floor.rooms.map((r) => r.type)), [doc.floor.rooms]);
+
+  /** Dev only: the map and look go to the phone app; with no finished map yet, just the look. */
+  const sendToPhone = async () => {
+    const out = exportMap(doc);
+    const body = out.ok ? out.files : { theme };
+    try {
+      const res = await fetch('/__publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(await res.text());
+      setSendStatus(out.ok ? 'Sent your floor and this look. Reload the phone app to see it.' : 'Sent this look (your floor isn’t finished yet, so the phone shows the sample floor in it). Reload the phone app.');
+    } catch (e) {
+      setSendStatus(`Could not send to the phone app: ${(e as Error).message}`);
+    }
+  };
 
   // Restore the plan image saved last time.
   useEffect(() => {
@@ -102,7 +147,9 @@ export default function App() {
   // Keyboard: undo / redo / delete / tool letters.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      const t = e.target;
+      const nonText = t instanceof HTMLInputElement && ['range', 'color', 'checkbox', 'file'].includes(t.type); // undo still works on sliders
+      if ((t instanceof HTMLInputElement && !nonText) || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -110,6 +157,8 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         dispatch({ type: 'redo' });
+      } else if (mode === 'design' || nonText) {
+        return; // the shortcuts below are for the map
       } else if ((e.key === 'Delete' || (e.key === 'Backspace' && tool === 'select')) && selection) {
         e.preventDefault();
         const d = history.present;
@@ -122,7 +171,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [history.present, selection, tool, edit]);
+  }, [history.present, selection, tool, edit, mode]);
 
   const onPlan = async (file: File) => {
     const url = URL.createObjectURL(file);
@@ -161,8 +210,20 @@ export default function App() {
       {/* Top bar */}
       <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
         <h1 className="mr-2 font-bold">Campus Nav Studio</h1>
+        <div className="flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Studio mode">
+          {(
+            [
+              ['map', 'Map'],
+              ['design', 'Design'],
+            ] as Array<[Mode, string]>
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)} className={`rounded-md px-4 py-1 text-sm ${mode === id ? 'bg-white font-semibold shadow-sm' : 'text-slate-600'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
         <span className="text-sm text-slate-500">
-          {doc.buildingName} · {doc.floorLabel}
+          {doc.campusName} · {doc.buildingName} · {doc.floorLabel}
         </span>
         <div className="ml-auto flex items-center gap-2">
           <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })} title="Undo (Ctrl+Z)">
@@ -171,7 +232,7 @@ export default function App() {
           <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.future.length} onClick={() => dispatch({ type: 'redo' })} title="Redo (Ctrl+Y)">
             ↷ Redo
           </button>
-          {doc.calibration && (
+          {doc.calibration && mode === 'map' && (
             <label className="flex items-center gap-2 text-sm">
               Plan
               <input type="checkbox" checked={doc.plan.visible} onChange={(e) => edit({ ...doc, plan: { ...doc.plan, visible: e.target.checked } })} aria-label="Show plan" />
@@ -184,6 +245,16 @@ export default function App() {
         </div>
       </header>
 
+      {mode === 'design' ? (
+        <div className="grid min-h-0 grid-cols-[1fr_420px]">
+          <main className="min-h-0">
+            <PhonePreview doc={doc} theme={theme} />
+          </main>
+          <aside className="min-h-0 overflow-y-auto border-l border-slate-200 bg-white p-4" aria-label="Design">
+            <DesignPanel theme={theme} usedTypes={usedTypes} onChange={editTheme} onSendToPhone={import.meta.env.DEV ? () => void sendToPhone() : undefined} sendStatus={sendStatus} />
+          </aside>
+        </div>
+      ) : (
       <div className="grid min-h-0 grid-cols-[auto_1fr_340px]">
         {/* Tools */}
         <nav className="flex flex-col gap-1 border-r border-slate-200 bg-white p-2" aria-label="Tools">
@@ -283,9 +354,10 @@ export default function App() {
           </div>
         </aside>
       </div>
+      )}
 
       <footer className="border-t border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600" aria-live="polite">
-        {status}
+        {mode === 'design' ? 'Every change shows on the phone straight away and is saved with this campus. Ctrl+Z undoes, Ctrl+Y redoes.' : status}
       </footer>
 
       {/* Dialogs */}
