@@ -1,0 +1,421 @@
+{
+  "campusId": "demo-campus",
+  "buildingId": "B1",
+  "id": "B1-F1",
+  "rooms": [
+    {
+      "id": "B1-F1-RST1",
+      "label": "Stairs",
+      "type": "stairs",
+      "polygon": [
+        {
+          "x": 0,
+          "y": 3
+        },
+        {
+          "x": 4,
+          "y": 3
+        },
+        {
+          "x": 4,
+          "y": 7
+        },
+        {
+          "x": 0,
+          "y": 7
+        }
+      ],
+      "doorNodes": [
+        "B1-F1-N001"
+      ],
+      "aliases": [],
+      "hidden": false
+    },
+    {
+      "id": "B1-F1-R101",
+      "label": "101",
+      "type": "classroom",
+      "polygon": [
+        {
+          "x": 4,
+          "y": 0
+        },
+        {
+          "x": 12,
+          "y": 0
+        },
+        {
+          "x": 12,
+          "y": 4
+        },
+        {
+          "x": 4,
+          "y": 4
+        }
+      ],
+      "doorNodes": [
+        "B1-F1-N004"
+      ],
+      "aliases": [],
+      "hidden": false
+    },
+    {
+      "id": "B1-F1-R102",
+      "label": "102",
+      "name": "Reception",
+      "type": "office",
+      "polygon": [
+        {
+          "x": 4,
+          "y": 6
+        },
+        {
+          "x": 14,
+          "y": 6
+        },
+        {
+          "x": 14,
+          "y": 12
+        },
+        {
+          "x": 4,
+          "y": 12
+        }
+      ],
+      "doorNodes": [
+        "B1-F1-N006"
+      ],
+      "aliases": [
+        "front desk",
+        "enquiry",
+        "information"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B1-F1-R103",
+      "label": "103",
+      "name": "Central Library",
+      "type": "library",
+      "polygon": [
+        {
+          "x": 12,
+          "y": 0
+        },
+        {
+          "x": 26,
+          "y": 0
+        },
+        {
+          "x": 26,
+          "y": 4
+        },
+        {
+          "x": 12,
+          "y": 4
+        }
+      ],
+      "doorNodes": [
+        "B1-F1-N008"
+      ],
+      "aliases": [
+        "books",
+        "reading room"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B1-F1-R104",
+      "label": "104",
+      "name": "Main Canteen",
+      "type": "canteen",
+      "polygon": [
+        {
+          "x": 14,
+          "y": 6
+        },
+        {
+          "x": 26,
+          "y": 6
+        },
+        {
+          "x": 26,
+          "y": 12
+        },
+        {
+          "x": 14,
+          "y": 12
+        }
+      ],
+      "doorNodes": [
+        "B1-F1-N010"
+      ],
+      "aliases": [
+        "cafeteria",
+        "food",
+        "mess"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B1-F1-RWC1",
+      "label": "WC",
+      "name": "Restroom",
+      "type": "restroom",
+      "polygon": [
+        {
+          "x": 28,
+          "y": 10
+        },
+        {
+          "x": 33,
+          "y": 10
+        },
+        {
+          "x": 33,
+          "y": 14
+        },
+        {
+          "x": 28,
+          "y": 14
+        }
+      ],
+      "doorNodes": [
+        "B1-F1-N015"
+      ],
+      "aliases": [
+        "toilet",
+        "washroom"
+      ],
+      "hidden": false
+    }
+  ],
+  "walls": [],
+  "nodes": [
+    {
+      "id": "B1-F1-N001",
+      "x": 2,
+      "y": 5,
+      "kind": "stairs"
+    },
+    {
+      "id": "B1-F1-N002",
+      "x": 4,
+      "y": 5,
+      "kind": "qr"
+    },
+    {
+      "id": "B1-F1-N003",
+      "x": 8,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F1-N004",
+      "x": 8,
+      "y": 4,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F1-N005",
+      "x": 9,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F1-N006",
+      "x": 9,
+      "y": 6,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F1-N007",
+      "x": 18,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F1-N008",
+      "x": 18,
+      "y": 4,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F1-N009",
+      "x": 20,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F1-N010",
+      "x": 20,
+      "y": 6,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F1-N011",
+      "x": 30,
+      "y": 5,
+      "kind": "junction"
+    },
+    {
+      "id": "B1-F1-N012",
+      "x": 30,
+      "y": 1,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F1-N013",
+      "x": 30,
+      "y": 0,
+      "kind": "entrance"
+    },
+    {
+      "id": "B1-F1-N014",
+      "x": 30,
+      "y": 9,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F1-N015",
+      "x": 30,
+      "y": 10,
+      "kind": "door"
+    }
+  ],
+  "edges": [
+    {
+      "id": "B1-F1-E001",
+      "from": "B1-F1-N001",
+      "to": "B1-F1-N002",
+      "stepFree": false,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E002",
+      "from": "B1-F1-N002",
+      "to": "B1-F1-N003",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E003",
+      "from": "B1-F1-N003",
+      "to": "B1-F1-N004",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E004",
+      "from": "B1-F1-N003",
+      "to": "B1-F1-N005",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E005",
+      "from": "B1-F1-N005",
+      "to": "B1-F1-N006",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E006",
+      "from": "B1-F1-N005",
+      "to": "B1-F1-N007",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E007",
+      "from": "B1-F1-N007",
+      "to": "B1-F1-N008",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E008",
+      "from": "B1-F1-N007",
+      "to": "B1-F1-N009",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E009",
+      "from": "B1-F1-N009",
+      "to": "B1-F1-N010",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E010",
+      "from": "B1-F1-N009",
+      "to": "B1-F1-N011",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E011",
+      "from": "B1-F1-N011",
+      "to": "B1-F1-N012",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E012",
+      "from": "B1-F1-N012",
+      "to": "B1-F1-N013",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E013",
+      "from": "B1-F1-N011",
+      "to": "B1-F1-N014",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B1-F1-E014",
+      "from": "B1-F1-N014",
+      "to": "B1-F1-N015",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "B1-F1-L001",
+      "nodeId": "B1-F1-N011",
+      "name": "notice board"
+    }
+  ],
+  "qrRecords": [
+    {
+      "shortId": "m1en",
+      "campusId": "demo-campus",
+      "nodeId": "B1-F1-N012",
+      "floorId": "B1-F1",
+      "x": 31,
+      "y": 1,
+      "heightM": 1.4,
+      "bearing": 270,
+      "sizeMm": 80,
+      "label": "Main Block, Floor 1, inside the main entrance"
+    }
+  ]
+}

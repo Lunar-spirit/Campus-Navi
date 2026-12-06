@@ -16,20 +16,154 @@
       },
       "floors": [
         {
+          "id": "B1-F1",
+          "label": "Floor 1",
+          "file": "sample-b1-f1.json",
+          "elevationM": 0
+        },
+        {
           "id": "B1-F2",
           "label": "Floor 2",
           "file": "sample-floor.json",
           "elevationM": 3.5
         }
       ]
+    },
+    {
+      "id": "B2",
+      "name": "Science Block",
+      "placement": {
+        "offset": {
+          "x": 60,
+          "y": -10
+        },
+        "rotationDeg": 30
+      },
+      "floors": [
+        {
+          "id": "B2-F1",
+          "label": "Floor 1",
+          "file": "sample-b2-f1.json",
+          "elevationM": 0
+        },
+        {
+          "id": "B2-F2",
+          "label": "Floor 2",
+          "file": "sample-b2-f2.json",
+          "elevationM": 4
+        }
+      ]
     }
   ],
-  "connections": [],
+  "connections": [
+    {
+      "id": "C-B1-STAIRS",
+      "kind": "stairs",
+      "from": {
+        "floorId": "B1-F1",
+        "nodeId": "B1-F1-N001"
+      },
+      "to": {
+        "floorId": "B1-F2",
+        "nodeId": "B1-F2-N001"
+      },
+      "stepFree": false
+    },
+    {
+      "id": "C-B2-STAIRS",
+      "kind": "stairs",
+      "from": {
+        "floorId": "B2-F1",
+        "nodeId": "B2-F1-N008"
+      },
+      "to": {
+        "floorId": "B2-F2",
+        "nodeId": "B2-F2-N008"
+      },
+      "stepFree": false
+    },
+    {
+      "id": "C-B2-LIFT",
+      "kind": "elevator",
+      "from": {
+        "floorId": "B2-F1",
+        "nodeId": "B2-F1-N012"
+      },
+      "to": {
+        "floorId": "B2-F2",
+        "nodeId": "B2-F2-N012"
+      },
+      "stepFree": true
+    },
+    {
+      "id": "C-B1-ENTRANCE",
+      "kind": "entrance",
+      "from": {
+        "floorId": "outdoor",
+        "nodeId": "OUT-N001"
+      },
+      "to": {
+        "floorId": "B1-F1",
+        "nodeId": "B1-F1-N013"
+      },
+      "stepFree": true
+    },
+    {
+      "id": "C-B2-ENTRANCE",
+      "kind": "entrance",
+      "from": {
+        "floorId": "outdoor",
+        "nodeId": "OUT-N005"
+      },
+      "to": {
+        "floorId": "B2-F1",
+        "nodeId": "B2-F1-N001"
+      },
+      "stepFree": true
+    }
+  ],
+  "outdoor": {
+    "file": "sample-outdoor.json"
+  },
+  "gps": {
+    "controlPoints": [
+      {
+        "map": {
+          "x": 0,
+          "y": 0
+        },
+        "lat": 12.9716,
+        "lng": 77.5946
+      },
+      {
+        "map": {
+          "x": 80,
+          "y": -10
+        },
+        "lat": 12.9715101,
+        "lng": 77.5953383
+      },
+      {
+        "map": {
+          "x": 10,
+          "y": -40
+        },
+        "lat": 12.9712403,
+        "lng": 77.5946923
+      }
+    ]
+  },
   "theme": {
     "name": "Demo campus",
     "rooms": {
       "types": {
-        "utility": { "name": "Utility room", "fill": "#e4e1d8", "outline": "#b3ab98", "heightM": 1.2, "icon": "⚡" }
+        "utility": {
+          "name": "Utility room",
+          "fill": "#e4e1d8",
+          "outline": "#b3ab98",
+          "heightM": 1.2,
+          "icon": "⚡"
+        }
       }
     }
   },

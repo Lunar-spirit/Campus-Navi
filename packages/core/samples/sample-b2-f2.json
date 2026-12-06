@@ -1,0 +1,383 @@
+{
+  "campusId": "demo-campus",
+  "buildingId": "B2",
+  "id": "B2-F2",
+  "rooms": [
+    {
+      "id": "B2-F2-RST1",
+      "label": "Stairs",
+      "type": "stairs",
+      "polygon": [
+        {
+          "x": 12,
+          "y": 5
+        },
+        {
+          "x": 16,
+          "y": 5
+        },
+        {
+          "x": 16,
+          "y": 9
+        },
+        {
+          "x": 12,
+          "y": 9
+        }
+      ],
+      "doorNodes": [
+        "B2-F2-N008"
+      ],
+      "aliases": [],
+      "hidden": false
+    },
+    {
+      "id": "B2-F2-REL1",
+      "label": "Lift",
+      "name": "Elevator",
+      "type": "elevator",
+      "polygon": [
+        {
+          "x": 16,
+          "y": 5
+        },
+        {
+          "x": 19,
+          "y": 5
+        },
+        {
+          "x": 19,
+          "y": 8
+        },
+        {
+          "x": 16,
+          "y": 8
+        }
+      ],
+      "doorNodes": [
+        "B2-F2-N012"
+      ],
+      "aliases": [
+        "lift"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B2-F2-R201",
+      "label": "S201",
+      "name": "Robotics Lab",
+      "type": "lab",
+      "polygon": [
+        {
+          "x": 2,
+          "y": 5
+        },
+        {
+          "x": 12,
+          "y": 5
+        },
+        {
+          "x": 12,
+          "y": 11
+        },
+        {
+          "x": 2,
+          "y": 11
+        }
+      ],
+      "doorNodes": [
+        "B2-F2-N004"
+      ],
+      "aliases": [
+        "robots"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B2-F2-R202",
+      "label": "S202",
+      "name": "Computer Lab",
+      "type": "lab",
+      "polygon": [
+        {
+          "x": 2,
+          "y": -4
+        },
+        {
+          "x": 14,
+          "y": -4
+        },
+        {
+          "x": 14,
+          "y": 3
+        },
+        {
+          "x": 2,
+          "y": 3
+        }
+      ],
+      "doorNodes": [
+        "B2-F2-N006"
+      ],
+      "aliases": [
+        "computers",
+        "pc lab"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B2-F2-R204",
+      "label": "S204",
+      "name": "Dean's Office",
+      "type": "office",
+      "polygon": [
+        {
+          "x": 14,
+          "y": 0
+        },
+        {
+          "x": 19,
+          "y": 0
+        },
+        {
+          "x": 19,
+          "y": 3
+        },
+        {
+          "x": 14,
+          "y": 3
+        }
+      ],
+      "doorNodes": [
+        "B2-F2-N010"
+      ],
+      "aliases": [
+        "dean"
+      ],
+      "hidden": false
+    },
+    {
+      "id": "B2-F2-R206",
+      "label": "S206",
+      "name": "Electronics Lab",
+      "type": "lab",
+      "polygon": [
+        {
+          "x": 19,
+          "y": 0
+        },
+        {
+          "x": 25,
+          "y": 0
+        },
+        {
+          "x": 25,
+          "y": 3
+        },
+        {
+          "x": 19,
+          "y": 3
+        }
+      ],
+      "doorNodes": [
+        "B2-F2-N014"
+      ],
+      "aliases": [],
+      "hidden": false
+    }
+  ],
+  "walls": [],
+  "nodes": [
+    {
+      "id": "B2-F2-N002",
+      "x": 3,
+      "y": 4,
+      "kind": "qr"
+    },
+    {
+      "id": "B2-F2-N003",
+      "x": 7,
+      "y": 4,
+      "kind": "corridor"
+    },
+    {
+      "id": "B2-F2-N004",
+      "x": 7,
+      "y": 5,
+      "kind": "door"
+    },
+    {
+      "id": "B2-F2-N005",
+      "x": 8,
+      "y": 4,
+      "kind": "corridor"
+    },
+    {
+      "id": "B2-F2-N006",
+      "x": 8,
+      "y": 3,
+      "kind": "door"
+    },
+    {
+      "id": "B2-F2-N007",
+      "x": 14,
+      "y": 4,
+      "kind": "junction"
+    },
+    {
+      "id": "B2-F2-N008",
+      "x": 14,
+      "y": 7,
+      "kind": "stairs"
+    },
+    {
+      "id": "B2-F2-N009",
+      "x": 16.5,
+      "y": 4,
+      "kind": "corridor"
+    },
+    {
+      "id": "B2-F2-N010",
+      "x": 16.5,
+      "y": 3,
+      "kind": "door"
+    },
+    {
+      "id": "B2-F2-N011",
+      "x": 17.5,
+      "y": 4,
+      "kind": "corridor"
+    },
+    {
+      "id": "B2-F2-N012",
+      "x": 17.5,
+      "y": 6.5,
+      "kind": "elevator"
+    },
+    {
+      "id": "B2-F2-N013",
+      "x": 22,
+      "y": 4,
+      "kind": "corridor"
+    },
+    {
+      "id": "B2-F2-N014",
+      "x": 22,
+      "y": 3,
+      "kind": "door"
+    }
+  ],
+  "edges": [
+    {
+      "id": "B2-F2-E002",
+      "from": "B2-F2-N002",
+      "to": "B2-F2-N003",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E003",
+      "from": "B2-F2-N003",
+      "to": "B2-F2-N004",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E004",
+      "from": "B2-F2-N003",
+      "to": "B2-F2-N005",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E005",
+      "from": "B2-F2-N005",
+      "to": "B2-F2-N006",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E006",
+      "from": "B2-F2-N005",
+      "to": "B2-F2-N007",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E007",
+      "from": "B2-F2-N007",
+      "to": "B2-F2-N008",
+      "stepFree": false,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E008",
+      "from": "B2-F2-N007",
+      "to": "B2-F2-N009",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E009",
+      "from": "B2-F2-N009",
+      "to": "B2-F2-N010",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E010",
+      "from": "B2-F2-N009",
+      "to": "B2-F2-N011",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E011",
+      "from": "B2-F2-N011",
+      "to": "B2-F2-N012",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E012",
+      "from": "B2-F2-N011",
+      "to": "B2-F2-N013",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "B2-F2-E013",
+      "from": "B2-F2-N013",
+      "to": "B2-F2-N014",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    }
+  ],
+  "landmarks": [],
+  "qrRecords": [
+    {
+      "shortId": "s2up",
+      "campusId": "demo-campus",
+      "nodeId": "B2-F2-N007",
+      "floorId": "B2-F2",
+      "x": 14,
+      "y": 3,
+      "heightM": 1.4,
+      "bearing": 0,
+      "sizeMm": 80,
+      "label": "Science Block, Floor 2, by the stairs"
+    }
+  ]
+}

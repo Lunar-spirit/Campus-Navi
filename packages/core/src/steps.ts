@@ -20,6 +20,15 @@ export interface Step {
   endNodeId: string; // the node where this step finishes
   nodeIds: string[]; // every node in this step, start to end (used to draw this part of the line)
   endAction: Turn | 'arrive'; // what happens at the end: a turn, going straight on, or arriving
+  change?: FloorChange; // set on a floor-change step ("Take the stairs up to Floor 2")
+}
+
+/** Going to another floor, into a building or outside. */
+export interface FloorChange {
+  kind: 'stairs' | 'elevator' | 'entrance';
+  toFloorId: string;
+  toName: string; // "Floor 2", "Science Block, Floor 2", "Outside"
+  up: boolean | null; // null = same level (an entrance)
 }
 
 /** What a walker does at a node. */
@@ -52,11 +61,15 @@ export function classifyTurn(angleDeg: number): Turn {
 export interface MakeStepsOptions {
   /** Which way the walker faces at the start (e.g. facing a scanned sticker), in map degrees. */
   startFacingDeg?: number;
+  /** The route ends at stairs / an elevator / an entrance rather than a room: "Walk straight 12 m to the stairs." */
+  towards?: string;
+  /** The route starts where you just came off stairs / an elevator / through an entrance (no "Leave …"). */
+  fromConnection?: boolean;
 }
 
 /** Splits a route into steps; with startFacingDeg the first instruction starts with the turn to make from there. */
 export function makeSteps(route: Route, floor: Floor, options: MakeStepsOptions = {}): Step[] {
-  const steps = makeRouteSteps(route, floor);
+  const steps = makeRouteSteps(route, floor, options);
   if (options.startFacingDeg === undefined || route.nodeIds.length < 2) return steps;
   const nodeById = new Map(floor.nodes.map((n) => [n.id, n]));
   const a = nodeById.get(route.nodeIds[0])!;
@@ -71,15 +84,15 @@ export function makeSteps(route: Route, floor: Floor, options: MakeStepsOptions 
   return [{ ...first, text: `${lead}, then ${rest}` }, ...steps.slice(1)];
 }
 
-function makeRouteSteps(route: Route, floor: Floor): Step[] {
+function makeRouteSteps(route: Route, floor: Floor, options: MakeStepsOptions = {}): Step[] {
   const ids = route.nodeIds; // the route's node IDs in walking order
   const nodeById = new Map(floor.nodes.map((n) => [n.id, n])); // quick "ID → node" lookup
   const node = (id: string): Node => nodeById.get(id)!; // small helper to fetch a node by ID
   const last = ids.length - 1; // index of the destination in the route
 
   // Which room (if any) has a door at the destination / start? Used for "Room 214 is on your right".
-  const destRoom = roomAtDoor(floor, ids[last]); // e.g. "Room 214", or undefined
-  const startRoom = roomAtDoor(floor, ids[0]); // e.g. "Room 201", or undefined
+  const destRoom = options.towards ? undefined : roomAtDoor(floor, ids[last]); // e.g. "Room 214", or undefined
+  const startRoom = options.fromConnection ? undefined : roomAtDoor(floor, ids[0]); // e.g. "Room 201", or undefined
 
   if (ids.length === 1) {
     // start and destination are the same node: nothing to walk
@@ -146,7 +159,9 @@ function makeRouteSteps(route: Route, floor: Floor): Step[] {
     }
 
     let text: string; // the full sentence for this step
-    if (to === last) {
+    if (to === last && options.towards) {
+      text = `${walk} to ${options.towards}.`; // "Walk straight 12 m to the stairs."
+    } else if (to === last) {
       // this step reaches the destination
       text = destRoom
         ? `${walk}. ${destRoom} is ${sideText(arrivalTurn)}.` // e.g. "Room 214 is on your right."
@@ -159,7 +174,7 @@ function makeRouteSteps(route: Route, floor: Floor): Step[] {
       text = `${walk}${joiner}${actionText(turnAt(to))}`; // "..., then turn left"
     }
 
-    const endAction = to === last ? 'arrive' : turnAt(to); // what the walker does at the end of this step
+    const endAction = to === last ? (options.towards ? 'straight' : 'arrive') : turnAt(to); // what the walker does at the end of this step
     steps.push({ text, distanceM: meters, endNodeId: ids[to], nodeIds: stepIds, endAction }); // save the step
   }
 

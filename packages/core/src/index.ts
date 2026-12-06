@@ -44,3 +44,10 @@ export * from './editor';
 
 // Design Studio: theme presets, readability checks, controls and the demo route.
 export * from './design';
+
+// Whole campus: buildings placed on one map, floors linked by stairs / elevators / entrances,
+// routes across them (journeys), the GPS link for outdoors, and sticker placement.
+export * from './campus';
+export * from './journey';
+export * from './gps';
+export * from './stickers';

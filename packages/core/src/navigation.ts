@@ -112,6 +112,14 @@ export class NavigationState {
     this.glide = { from: this.distance, to: target, startMs: nowMs, durationMs: stepAnimationSeconds(meters) * 1000 };
   }
 
+  /**
+   * Waiting at a floor change (stairs, elevator, entrance) for the visitor to tap that they're there.
+   * Walk mode stops here; "Next" (the tap) carries on to the new floor.
+   */
+  get atStop(): boolean {
+    return !!this.track && this.track.stops.some((s) => Math.abs(s - this.distance) < 0.01);
+  }
+
   /** Is the marker moving right now? */
   get moving(): boolean {
     return this.glide !== null || this.holdDirection !== 0;
@@ -130,7 +138,16 @@ export class NavigationState {
       }
     } else if (this.holdDirection !== 0) {
       const step = this.holdDirection * WALK_SPEED_MPS * this.speedFactor * dtSec;
-      this.distance = clampDistance(this.track, this.distance + step);
+      let next = clampDistance(this.track, this.distance + step);
+      if (this.holdDirection > 0) {
+        // Walking forward never carries you up the stairs: stop at a floor change until "Next".
+        const stop = this.track.stops.find((s) => s > this.distance + EPS && s <= next + EPS);
+        if (stop !== undefined) {
+          next = stop;
+          this.holdDirection = 0;
+        }
+      }
+      this.distance = next;
     }
     return this.distance !== before;
   }

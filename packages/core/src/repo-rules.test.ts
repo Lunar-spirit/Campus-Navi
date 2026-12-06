@@ -39,6 +39,7 @@ describe('coordinate rule: [y, x] only in the Leaflet adapter', () => {
       const rel = relative(root, file);
       if (ALLOWED.includes(rel)) continue;
       if (rel.split(sep).join('/') === 'packages/core/src/schema.ts') continue; // GPS control points legitimately use lat/lng
+      if (/(^|[\\/])gps[\w.-]*\.tsx?$/i.test(rel)) continue; // GPS files (real latitude/longitude, not map coordinates)
       readFileSync(file, 'utf8')
         .split('\n')
         .forEach((line, i) => {

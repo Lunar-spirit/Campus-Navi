@@ -1,0 +1,169 @@
+{
+  "campusId": "demo-campus",
+  "buildingId": "outdoor",
+  "id": "outdoor",
+  "rooms": [
+    {
+      "id": "OUT-RPK1",
+      "label": "P",
+      "name": "Parking",
+      "type": "other",
+      "polygon": [
+        {
+          "x": 2,
+          "y": -34
+        },
+        {
+          "x": 18,
+          "y": -34
+        },
+        {
+          "x": 18,
+          "y": -16
+        },
+        {
+          "x": 2,
+          "y": -16
+        }
+      ],
+      "doorNodes": [
+        "OUT-N007"
+      ],
+      "aliases": [
+        "car park",
+        "bikes"
+      ],
+      "hidden": false
+    }
+  ],
+  "walls": [],
+  "nodes": [
+    {
+      "id": "OUT-N001",
+      "x": 30,
+      "y": -1.5,
+      "kind": "entrance"
+    },
+    {
+      "id": "OUT-N002",
+      "x": 30,
+      "y": -12,
+      "kind": "junction"
+    },
+    {
+      "id": "OUT-N003",
+      "x": 44,
+      "y": -12,
+      "kind": "corridor"
+    },
+    {
+      "id": "OUT-N004",
+      "x": 52,
+      "y": -9,
+      "kind": "corridor"
+    },
+    {
+      "id": "OUT-N005",
+      "x": 60.7,
+      "y": -5.79,
+      "kind": "entrance"
+    },
+    {
+      "id": "OUT-N006",
+      "x": 30,
+      "y": -26,
+      "kind": "qr"
+    },
+    {
+      "id": "OUT-N007",
+      "x": 18,
+      "y": -20,
+      "kind": "door"
+    },
+    {
+      "id": "OUT-N008",
+      "x": 30,
+      "y": -20,
+      "kind": "corridor"
+    }
+  ],
+  "edges": [
+    {
+      "id": "OUT-E001",
+      "from": "OUT-N001",
+      "to": "OUT-N002",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "OUT-E002",
+      "from": "OUT-N002",
+      "to": "OUT-N003",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "OUT-E003",
+      "from": "OUT-N003",
+      "to": "OUT-N004",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "OUT-E004",
+      "from": "OUT-N004",
+      "to": "OUT-N005",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "OUT-E005",
+      "from": "OUT-N002",
+      "to": "OUT-N008",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "OUT-E006",
+      "from": "OUT-N008",
+      "to": "OUT-N006",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    },
+    {
+      "id": "OUT-E007",
+      "from": "OUT-N008",
+      "to": "OUT-N007",
+      "stepFree": true,
+      "closed": false,
+      "oneWay": false
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "OUT-L001",
+      "nodeId": "OUT-N003",
+      "name": "fountain"
+    }
+  ],
+  "qrRecords": [
+    {
+      "shortId": "g8te",
+      "campusId": "demo-campus",
+      "nodeId": "OUT-N006",
+      "floorId": "outdoor",
+      "x": 31,
+      "y": -26,
+      "heightM": 1.4,
+      "bearing": 0,
+      "sizeMm": 80,
+      "label": "Main gate"
+    }
+  ]
+}
