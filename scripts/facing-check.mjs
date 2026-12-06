@@ -19,7 +19,8 @@ async function open(init) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
   await page.addInitScript(init ?? (() => {}));
   await page.addInitScript(() => {
-    localStorage.setItem('campus-nav:camera', JSON.stringify({ mode: 'facing', threeD: false }));
+    localStorage.setItem('campus-nav:use-sample', '1'); // always test against the built-in sample map
+      localStorage.setItem('campus-nav:camera', JSON.stringify({ mode: 'facing', threeD: false }));
     localStorage.setItem('campus-nav:nav-mode', 'walk');
   });
   await page.goto(BASE + 'nav?from=B1-F2-R201&to=B1-F2-R214');

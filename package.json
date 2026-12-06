@@ -13,7 +13,8 @@
     "screenshots": "node scripts/screenshots.mjs",
     "check:nav": "node scripts/nav-check.mjs",
     "check:facing": "node scripts/facing-check.mjs",
-    "check:visitor": "node scripts/visitor-check.mjs"
+    "check:visitor": "node scripts/visitor-check.mjs",
+    "check:studio": "node scripts/studio-check.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.2"

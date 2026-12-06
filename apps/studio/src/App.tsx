@@ -1,11 +1,412 @@
-import { hello } from '@campus-nav/core';
+// App.tsx — the Studio: trace a floor plan into a map the phone app can route on.
+// Steps: upload plan → calibrate → rooms → paths → doors → landmarks → check → route test → export.
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  addLandmark,
+  addRoom,
+  calibrate,
+  createStudioDoc,
+  deleteEdge,
+  deleteLandmark,
+  deleteNode,
+  deleteRoom,
+  historyInit,
+  historyPush,
+  historyRedo,
+  historyUndo,
+  lintFloor,
+  setPlanImage,
+  suggestDoors,
+  acceptDoor,
+  type History,
+  type LintIssue,
+  type Point,
+  type StudioDoc,
+} from '@campus-nav/core';
+import StudioMap, { type Selection, type Tool } from './map/StudioMap';
+import RoomForm from './panels/RoomForm';
+import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
+import { loadDoc, loadPlan, saveDoc, savePlan } from './state/storage';
 
-// The main screen. For now it only shows a message that comes from packages/core.
+type Action = { type: 'edit'; doc: StudioDoc } | { type: 'undo' } | { type: 'redo' } | { type: 'load'; doc: StudioDoc };
+
+function reducer(h: History<StudioDoc>, a: Action): History<StudioDoc> {
+  switch (a.type) {
+    case 'edit':
+      return historyPush(h, a.doc);
+    case 'undo':
+      return historyUndo(h);
+    case 'redo':
+      return historyRedo(h);
+    case 'load':
+      return historyInit(a.doc);
+  }
+}
+
+const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
+  { id: 'select', label: 'Select / move', key: 'V' },
+  { id: 'calibrate', label: 'Calibrate', key: 'C' },
+  { id: 'room', label: 'Room', key: 'R' },
+  { id: 'path', label: 'Path', key: 'P' },
+  { id: 'door', label: 'Door', key: 'D' },
+  { id: 'landmark', label: 'Landmark', key: 'L' },
+];
+
+type Tab = 'edit' | 'check' | 'route' | 'files';
+
+function imageSize(url: string): Promise<{ widthPx: number; heightPx: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ widthPx: img.naturalWidth, heightPx: img.naturalHeight });
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
 export default function App() {
+  const [history, dispatch] = useReducer(reducer, undefined, () => historyInit(loadDoc() ?? createStudioDoc()));
+  const doc = history.present;
+  if (import.meta.env.DEV) (window as unknown as { __studioDoc: StudioDoc }).__studioDoc = doc; // live project, for automated checks
+  const [planUrl, setPlanUrl] = useState<string | null>(null);
+  const [tool, setTool] = useState<Tool>('select');
+  const [tab, setTab] = useState<Tab>('edit');
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [status, setStatus] = useState('');
+  const [routeLine, setRouteLine] = useState<Point[] | null>(null);
+  const [focus, setFocus] = useState<{ at: Point; key: number } | null>(null);
+  const [roomDraft, setRoomDraft] = useState<Point[] | null>(null);
+  const [calibrateLen, setCalibrateLen] = useState<number | null>(null);
+  const [landmarkAt, setLandmarkAt] = useState<Point | null>(null);
+  const [saved, setSaved] = useState(true);
+  const [noPlan, setNoPlan] = useState(false); // chose to draw without a plan image
+  const planBlob = useRef<Blob | null>(null);
+
+  const edit = useCallback((next: StudioDoc) => dispatch({ type: 'edit', doc: next }), []);
+
+  // Restore the plan image saved last time.
+  useEffect(() => {
+    void loadPlan().then((blob) => {
+      if (!blob) return;
+      planBlob.current = blob;
+      setPlanUrl(URL.createObjectURL(blob));
+    });
+  }, []);
+
+  // Autosave every change (a moment after editing stops).
+  useEffect(() => {
+    setSaved(false);
+    const t = window.setTimeout(() => setSaved(saveDoc(doc)), 400);
+    return () => window.clearTimeout(t);
+  }, [doc]);
+
+  // Keyboard: undo / redo / delete / tool letters.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        dispatch({ type: 'redo' });
+      } else if ((e.key === 'Delete' || (e.key === 'Backspace' && tool === 'select')) && selection) {
+        e.preventDefault();
+        const d = history.present;
+        edit(selection.kind === 'room' ? deleteRoom(d, selection.id) : selection.kind === 'node' ? deleteNode(d, selection.id) : selection.kind === 'edge' ? deleteEdge(d, selection.id) : deleteLandmark(d, selection.id));
+        setSelection(null);
+      } else if (!mod && !e.altKey) {
+        const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
+        if (t) setTool(t.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [history.present, selection, tool, edit]);
+
+  const onPlan = async (file: File) => {
+    const url = URL.createObjectURL(file);
+    try {
+      const size = await imageSize(url);
+      planBlob.current = file;
+      setPlanUrl(url);
+      void savePlan(file);
+      edit(setPlanImage(doc, size));
+      setTool('calibrate');
+      setStatus('Plan loaded. Now calibrate: click both ends of a wall you have measured.');
+    } catch {
+      setStatus('That file is not an image. Upload a PNG or JPG of the floor plan (a phone photo of an evacuation plan works).');
+    }
+  };
+
+  const suggestions = useMemo(() => (tool === 'door' ? suggestDoors(doc) : []), [doc, tool]);
+  const issues = useMemo(() => lintFloor(doc.floor), [doc.floor]);
+  const errorCount = issues.filter((i) => i.severity === 'error').length;
+
+  const showIssue = (i: LintIssue) => {
+    setFocus({ at: i.at, key: Date.now() });
+    setTool('select');
+    if (i.target.kind !== 'wall' && i.target.id) setSelection({ kind: i.target.kind, id: i.target.id });
+  };
+
+  const nextLabelGuess = () => {
+    const numbers = doc.floor.rooms.map((r) => Number(r.label)).filter(Number.isFinite);
+    return numbers.length ? String(Math.max(...numbers) + 1) : '';
+  };
+
+  const step = !planUrl && !noPlan && !doc.floor.rooms.length && !doc.floor.nodes.length ? 'upload' : doc.calibration && !doc.calibration.calibrated ? 'calibrate' : null;
+
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-2 bg-slate-50 p-6 text-center">
-      <h1 className="text-2xl font-bold text-slate-800">Campus Nav Studio</h1>
-      <p className="text-slate-600">{hello('studio')}</p>
-    </main>
+    <div className="grid h-dvh grid-rows-[auto_1fr_auto] bg-slate-100 text-slate-900">
+      {/* Top bar */}
+      <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
+        <h1 className="mr-2 font-bold">Campus Nav Studio</h1>
+        <span className="text-sm text-slate-500">
+          {doc.buildingName} · {doc.floorLabel}
+        </span>
+        <div className="ml-auto flex items-center gap-2">
+          <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })} title="Undo (Ctrl+Z)">
+            ↶ Undo
+          </button>
+          <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.future.length} onClick={() => dispatch({ type: 'redo' })} title="Redo (Ctrl+Y)">
+            ↷ Redo
+          </button>
+          {doc.calibration && (
+            <label className="flex items-center gap-2 text-sm">
+              Plan
+              <input type="checkbox" checked={doc.plan.visible} onChange={(e) => edit({ ...doc, plan: { ...doc.plan, visible: e.target.checked } })} aria-label="Show plan" />
+              <input type="range" min={0.05} max={1} step={0.05} value={doc.plan.opacity} onChange={(e) => edit({ ...doc, plan: { ...doc.plan, opacity: Number(e.target.value) } })} aria-label="Plan opacity" />
+            </label>
+          )}
+          <span className={`text-xs ${saved ? 'text-emerald-700' : 'text-slate-400'}`} aria-live="polite">
+            {saved ? 'Saved' : 'Saving…'}
+          </span>
+        </div>
+      </header>
+
+      <div className="grid min-h-0 grid-cols-[auto_1fr_340px]">
+        {/* Tools */}
+        <nav className="flex flex-col gap-1 border-r border-slate-200 bg-white p-2" aria-label="Tools">
+          {TOOLS.map((t) => (
+            <button
+              key={t.id}
+              aria-pressed={tool === t.id}
+              onClick={() => setTool(t.id)}
+              className={`w-32 rounded px-3 py-2 text-left text-sm ${tool === t.id ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100'}`}
+              title={`${t.label} (${t.key})`}
+            >
+              {t.label}
+              <span className="float-right opacity-60">{t.key}</span>
+            </button>
+          ))}
+          {tool === 'door' && suggestions.length > 0 && (
+            <button
+              className="mt-2 rounded bg-emerald-600 px-3 py-2 text-left text-sm font-semibold text-white"
+              onClick={() => {
+                let d = doc;
+                for (const s of suggestDoors(d)) d = acceptDoor(d, s).doc;
+                edit(d);
+              }}
+            >
+              Accept all {suggestions.length} doors
+            </button>
+          )}
+        </nav>
+
+        {/* Map */}
+        <main className="relative min-h-0">
+          <StudioMap
+            doc={doc}
+            planUrl={planUrl}
+            tool={tool}
+            selection={selection}
+            suggestions={suggestions}
+            routeLine={routeLine}
+            focus={focus}
+            onEdit={edit}
+            onSelect={(s) => {
+              setSelection(s);
+              if (s) setTab('edit');
+            }}
+            onRoomDrawn={setRoomDraft}
+            onCalibrateLine={setCalibrateLen}
+            onLandmarkAt={setLandmarkAt}
+            onStatus={setStatus}
+          />
+          {step === 'upload' && (
+            <div className="absolute inset-0 z-[1000] grid place-items-center bg-slate-100/80">
+              <div className="max-w-md rounded-lg bg-white p-6 text-center shadow-lg">
+                <h2 className="text-lg font-bold">Start with a floor plan</h2>
+                <p className="mt-2 text-sm text-slate-600">Upload an image of the floor: the college’s plan, a PDF screenshot, or a photo of the evacuation plan on the wall.</p>
+                <label className="mt-4 inline-block cursor-pointer rounded bg-indigo-600 px-4 py-2 font-semibold text-white">
+                  Upload floor plan
+                  <input type="file" accept="image/*" hidden aria-label="Upload floor plan" onChange={(e) => e.target.files?.[0] && void onPlan(e.target.files[0])} />
+                </label>
+                <p className="mt-3 text-xs text-slate-500">Or open an existing map from Files.</p>
+                <button className="mt-1 text-xs text-indigo-700 underline" onClick={() => setNoPlan(true)}>
+                  Draw without a plan
+                </button>
+              </div>
+            </div>
+          )}
+          {step === 'calibrate' && tool !== 'calibrate' && (
+            <div className="absolute left-3 top-3 z-[1000] rounded bg-amber-100 px-3 py-2 text-sm text-amber-900 shadow">
+              The plan isn’t to scale yet.{' '}
+              <button className="font-semibold underline" onClick={() => setTool('calibrate')}>
+                Calibrate now
+              </button>
+            </div>
+          )}
+        </main>
+
+        {/* Side panel */}
+        <aside className="flex min-h-0 flex-col border-l border-slate-200 bg-white">
+          <div className="flex border-b border-slate-200" role="tablist">
+            {(
+              [
+                ['edit', 'Edit'],
+                ['check', `Check${errorCount ? ` (${errorCount})` : ''}`],
+                ['route', 'Route test'],
+                ['files', 'Files'],
+              ] as Array<[Tab, string]>
+            ).map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 px-2 py-2 text-sm ${tab === id ? 'border-b-2 border-indigo-600 font-semibold' : 'text-slate-600'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            {tab === 'edit' && <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} />}
+            {tab === 'check' && <CheckPanel doc={doc} onEdit={edit} onShow={showIssue} />}
+            {tab === 'route' && <RoutePanel doc={doc} onRoute={setRouteLine} />}
+            {tab === 'files' && <FilesPanel doc={doc} onLoad={(d) => (dispatch({ type: 'load', doc: d }), setSelection(null))} onPlan={(f) => void onPlan(f)} />}
+          </div>
+        </aside>
+      </div>
+
+      <footer className="border-t border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-600" aria-live="polite">
+        {status}
+      </footer>
+
+      {/* Dialogs */}
+      {roomDraft && (
+        <Dialog title="New room" onClose={() => setRoomDraft(null)}>
+          <RoomForm
+            autoFocus
+            initial={{ label: nextLabelGuess(), type: 'classroom', aliases: [], hidden: false }}
+            takenLabels={doc.floor.rooms.map((r) => r.label)}
+            submitLabel="Add room"
+            onCancel={() => setRoomDraft(null)}
+            onSubmit={(details) => {
+              const r = addRoom(doc, roomDraft, details);
+              edit(r.doc);
+              setRoomDraft(null);
+              setStatus(`Room ${details.label} added. Draw the next room, or switch to Path to draw the corridors.`);
+            }}
+          />
+        </Dialog>
+      )}
+      {calibrateLen !== null && (
+        <CalibrateDialog
+          drawnM={calibrateLen}
+          onCancel={() => setCalibrateLen(null)}
+          onApply={(real) => {
+            const c = doc.calibration;
+            edit(calibrate(doc, calibrateLen, real, { widthPx: c?.imageWidthPx ?? 1000, heightPx: c?.imageHeightPx ?? 1000 }));
+            setCalibrateLen(null);
+            setTool('room');
+            setStatus(`Calibrated. Now trace rooms: click each corner of a room.`);
+          }}
+        />
+      )}
+      {landmarkAt && (
+        <TextDialog
+          title="Landmark"
+          label="What can people see here?"
+          placeholder="e.g. water cooler, notice board"
+          onCancel={() => setLandmarkAt(null)}
+          onSubmit={(name) => {
+            const r = addLandmark(doc, landmarkAt, name);
+            if ('error' in r) setStatus(r.error);
+            else edit(r.doc);
+            setLandmarkAt(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Dialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[3000] grid place-items-center bg-slate-900/40" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="w-[min(420px,92vw)] rounded-lg bg-white p-5 shadow-xl">
+        <h2 className="mb-3 text-lg font-bold">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function CalibrateDialog({ drawnM, onApply, onCancel }: { drawnM: number; onApply: (realM: number) => void; onCancel: () => void }) {
+  const [value, setValue] = useState('');
+  const n = Number(value.replace(',', '.'));
+  return (
+    <Dialog title="Calibrate" onClose={onCancel}>
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (n > 0) onApply(n);
+        }}
+      >
+        <label className="text-sm font-medium">
+          How long is this wall in real life? (meters)
+          <input autoFocus inputMode="decimal" className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. 8.4" />
+        </label>
+        <p className="text-xs text-slate-500">On the plan it currently measures {drawnM.toFixed(2)} m. Everything already drawn is scaled with the plan.</p>
+        <div className="flex gap-2">
+          <button className="rounded bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" disabled={!(n > 0)}>
+            Set scale
+          </button>
+          <button type="button" className="rounded border border-slate-300 px-4 py-2 text-sm" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function TextDialog({ title, label, placeholder, onSubmit, onCancel }: { title: string; label: string; placeholder: string; onSubmit: (v: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState('');
+  return (
+    <Dialog title={title} onClose={onCancel}>
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (value.trim()) onSubmit(value);
+        }}
+      >
+        <label className="text-sm font-medium">
+          {label}
+          <input autoFocus className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} />
+        </label>
+        <div className="flex gap-2">
+          <button className="rounded bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" disabled={!value.trim()}>
+            Add
+          </button>
+          <button type="button" className="rounded border border-slate-300 px-4 py-2 text-sm" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

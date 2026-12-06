@@ -15,7 +15,8 @@ for (const camera of [
 ]) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
   await page.addInitScript((c) => {
-    localStorage.setItem('campus-nav:camera', JSON.stringify(c));
+    localStorage.setItem('campus-nav:use-sample', '1'); // always test against the built-in sample map
+      localStorage.setItem('campus-nav:camera', JSON.stringify(c));
     localStorage.setItem('campus-nav:nav-mode', c.nav);
   }, camera);
   await page.goto(BASE + 'nav?from=B1-F2-R201&to=B1-F2-R214');

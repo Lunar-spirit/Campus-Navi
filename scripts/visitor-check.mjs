@@ -43,7 +43,8 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, permissions: ['camera', 'clipboard-read', 'clipboard-write'] });
 await context.addInitScript(() => {
-  localStorage.setItem('campus-nav:camera', JSON.stringify({ mode: 'north', threeD: false }));
+  localStorage.setItem('campus-nav:use-sample', '1'); // always test against the built-in sample map
+      localStorage.setItem('campus-nav:camera', JSON.stringify({ mode: 'north', threeD: false }));
   // Remember every camera track the page opens, to prove they are all stopped afterwards.
   window.__tracks = [];
   const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);

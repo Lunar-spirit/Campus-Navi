@@ -4,8 +4,24 @@
     {
       "name": "viewer-http",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev:http", "-w", "@campus-nav/viewer"],
+      "runtimeArgs": [
+        "run",
+        "dev:http",
+        "-w",
+        "@campus-nav/viewer"
+      ],
       "port": 5180
+    },
+    {
+      "name": "studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "@campus-nav/studio"
+      ],
+      "port": 5174
     }
   ]
 }

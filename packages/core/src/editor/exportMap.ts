@@ -14,8 +14,9 @@ export type ExportResult = { ok: true; files: ExportedMap; warnings: LintIssue[]
 /** Builds campus.json + the floor file. Refused while the linter finds errors or the schema rejects it. */
 export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
   const issues = lintFloor(doc.floor);
-  const blocking = issues.filter((i) => i.severity === 'error');
-  if (blocking.length) return { ok: false, errors: blocking.map((i) => i.message), issues };
+  const blocking = issues.filter((i) => i.severity === 'error').map((i) => i.message);
+  if (doc.calibration && !doc.calibration.calibrated) blocking.unshift('The plan isn’t calibrated yet, so distances would be wrong. Use Calibrate on a wall you have measured.');
+  if (blocking.length) return { ok: false, errors: blocking, issues };
 
   const floorFile = `${doc.floor.id}.json`;
   const floor = FloorSchema.safeParse(doc.floor);

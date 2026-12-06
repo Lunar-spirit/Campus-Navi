@@ -215,7 +215,7 @@ describe('calibration', () => {
   it('scales the plan and everything drawn on it', () => {
     let d = createStudioDoc();
     d = calibrate(d, 100, 5, { widthPx: 1000, heightPx: 800 }); // a 100 px line is 5 m
-    expect(d.calibration).toEqual({ metersPerPixel: 0.05, imageWidthPx: 1000, imageHeightPx: 800 });
+    expect(d.calibration).toEqual({ metersPerPixel: 0.05, imageWidthPx: 1000, imageHeightPx: 800, calibrated: true });
     d = addRoom(d, rect(0, 0, 4, 4), details('1')).doc;
     d = calibrate(d, 4, 8, { widthPx: 1000, heightPx: 800 }); // that 4 m wall is really 8 m
     expect(d.calibration!.metersPerPixel).toBeCloseTo(0.1);
@@ -238,5 +238,39 @@ describe('undo / redo', () => {
     expect(historyUndo(h)).toBe(h);
     h = historyPush(h, addRoom(h.present, rect(0, 0, 1, 1), details('x')).doc);
     expect(h.future).toEqual([]); // a new edit clears redo
+  });
+});
+
+describe('Studio helpers: plan upload, manual doors, corner snapping', () => {
+  it('a new plan is roughly sized and export is blocked until it is calibrated', async () => {
+    const { setPlanImage } = await import('./index');
+    let d = setPlanImage(tracedFloor(), { widthPx: 2000, heightPx: 1000 });
+    expect(d.calibration).toMatchObject({ metersPerPixel: 0.02, calibrated: false });
+    expect(exportMap(d)).toMatchObject({ ok: false, errors: [expect.stringMatching(/isn’t calibrated/)] });
+    d = calibrate(d, 10, 10, { widthPx: 2000, heightPx: 1000 });
+    expect(exportMap(d).ok).toBe(true);
+  });
+
+  it('a door placed by hand sits on the room wall and joins the nearest path', async () => {
+    const { doorAt } = await import('./index');
+    let d = tracedFloor();
+    const room = d.floor.rooms[0];
+    d = deleteNode(d, room.doorNodes[0]);
+    const s = doorAt(d, room.id, { x: 2, y: 3.8 })!;
+    expect(s.at).toEqual({ x: 2, y: 4 });
+    d = acceptDoor(d, s).doc;
+    expect(lintFloor(d.floor).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('corners snap to other rooms, onto walls, and square up', async () => {
+    const { snapCorner } = await import('./index');
+    const d = tracedFloor();
+    expect(snapCorner(d, { x: 6.2, y: 0.1 })).toEqual({ point: { x: 6, y: 0 }, snapped: 'corner' });
+    expect(snapCorner(d, { x: 13, y: 2 }).snapped).toBe(null);
+    expect(snapCorner(d, { x: 12.2, y: 2 })).toEqual({ point: { x: 12, y: 2 }, snapped: 'wall' });
+    const sq = snapCorner(d, { x: 25.5, y: 5.3 }, [{ x: 20, y: 0 }, { x: 25, y: 0 }]); // 5° off square
+    expect(sq.snapped).toBe('square');
+    expect(sq.point.x).toBeCloseTo(25);
+    expect(sq.point.y).toBeCloseTo(Math.hypot(0.5, 5.3));
   });
 });

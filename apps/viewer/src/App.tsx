@@ -36,7 +36,6 @@ const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is on
 const DevStickers = lazy(() => import('./screens/DevStickers'));
 
 const CAMERA_KEY = 'campus-nav:camera';
-const presets: Preset[] = campus.presets ?? defaultPresets;
 
 /** Rooms whose name appears in a sentence, e.g. "Room 214" or "Restroom". */
 function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
@@ -417,7 +416,7 @@ function Viewer() {
       <PickDestination
         ref={sheetRef}
         rooms={pickableRooms.filter((r) => r.id !== (start?.kind === 'room' ? start.room.id : ''))}
-        presets={presets}
+        presets={campus.presets ?? defaultPresets}
         hereLabel={hereLabel}
         favourites={favourites}
         recents={recents}

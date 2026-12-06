@@ -50,7 +50,9 @@ Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test` (all worksp
 `npm run screenshots [filter]` (Playwright phone PNGs → `screenshots/`), `npm run check:nav` (walks the
 route in a real browser: marker on the line, no camera jumps), `npm run check:facing` (Facing mode with
 simulated phone sensors, permission and fallbacks), `npm run check:visitor` (links, fake-camera QR scan +
-camera release, I'm lost, search, presets, favourites, share). All need the viewer on port 5180.
+camera release, I'm lost, search, presets, favourites, share), `npm run check:studio` (trace a floor from a
+plan image with clicks, check, route test, publish and route on it in the viewer, broken data caught; also
+needs the Studio on 5174). All need the viewer on port 5180.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
@@ -90,6 +92,11 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
   `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers).
   Hosting must serve index.html for unknown paths (`apps/viewer/public/_redirects`).
+- Studio editing logic is pure and tested in `packages/core/src/editor/` (document, ops, lint, history,
+  export/import); the Studio UI only turns clicks into meters (adapter) and calls it. Autosave: project in
+  localStorage, plan image in IndexedDB. "Send to the phone app" (dev only) writes the export into
+  `apps/viewer/public/maps/`; the viewer loads `/maps/campus.json` at startup and falls back to the sample
+  (tests set `campus-nav:use-sample`).
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run

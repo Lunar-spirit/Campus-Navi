@@ -1,0 +1,369 @@
+// Panels.tsx — the right-hand side panel: edit the selection / floor, check, route test, files.
+import { useMemo, useRef, useState } from 'react';
+import {
+  buildGraph,
+  deleteEdge,
+  deleteLandmark,
+  deleteNode,
+  deleteRoom,
+  exportMap,
+  findRoute,
+  generateWalls,
+  importMap,
+  lintFloor,
+  makeSteps,
+  setEdgeFlags,
+  setNodeKind,
+  updateRoomDetails,
+  type LintIssue,
+  type Node,
+  type Point,
+  type StudioDoc,
+} from '@campus-nav/core';
+import RoomForm from './RoomForm';
+import type { Selection } from '../map/StudioMap';
+import { download } from '../state/storage';
+
+const btn = 'rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-40';
+const primary = 'rounded bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40';
+
+// ── Edit ────────────────────────────────────────────────
+
+export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc; selection: Selection | null; onEdit: (d: StudioDoc) => void; onSelect: (s: Selection | null) => void }) {
+  if (selection?.kind === 'room') {
+    const room = doc.floor.rooms.find((r) => r.id === selection.id);
+    if (!room) return null;
+    return (
+      <div className="grid gap-3">
+        <h2 className="font-semibold">Room</h2>
+        <p className="text-xs text-slate-500">ID {room.id} · {room.doorNodes.length} door{room.doorNodes.length === 1 ? '' : 's'}</p>
+        <RoomForm
+          key={room.id}
+          initial={{ label: room.label, name: room.name, type: room.type, aliases: room.aliases, hidden: room.hidden }}
+          takenLabels={doc.floor.rooms.filter((r) => r.id !== room.id).map((r) => r.label)}
+          submitLabel="Save room"
+          onSubmit={(d) => onEdit(updateRoomDetails(doc, room.id, d))}
+        />
+        <button
+          className={`${btn} text-red-700`}
+          onClick={() => {
+            onEdit(deleteRoom(doc, room.id));
+            onSelect(null);
+          }}
+        >
+          Delete room
+        </button>
+      </div>
+    );
+  }
+  if (selection?.kind === 'node') {
+    const node = doc.floor.nodes.find((n) => n.id === selection.id);
+    if (!node) return null;
+    const room = doc.floor.rooms.find((r) => r.doorNodes.includes(node.id));
+    return (
+      <div className="grid gap-3">
+        <h2 className="font-semibold">{node.kind === 'door' ? `Door${room ? ` of ${room.label}` : ''}` : 'Path point'}</h2>
+        <p className="text-xs text-slate-500">ID {node.id} · drag it on the map to move it</p>
+        {node.kind !== 'door' && (
+          <label className="text-sm font-medium">
+            What is here
+            <select className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" value={node.kind} onChange={(e) => onEdit(setNodeKind(doc, node.id, e.target.value as Node['kind']))}>
+              <option value="corridor">Corridor</option>
+              <option value="junction">Junction</option>
+              <option value="stairs">Stairs</option>
+              <option value="elevator">Lift / elevator</option>
+              <option value="entrance">Entrance</option>
+            </select>
+          </label>
+        )}
+        <button
+          className={`${btn} text-red-700`}
+          onClick={() => {
+            onEdit(deleteNode(doc, node.id));
+            onSelect(null);
+          }}
+        >
+          Delete {node.kind === 'door' ? 'door' : 'point'}
+        </button>
+      </div>
+    );
+  }
+  if (selection?.kind === 'edge') {
+    const edge = doc.floor.edges.find((e) => e.id === selection.id);
+    if (!edge) return null;
+    const flag = (key: 'stepFree' | 'closed' | 'oneWay', label: string) => (
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={edge[key]} onChange={(e) => onEdit(setEdgeFlags(doc, edge.id, { [key]: e.target.checked }))} />
+        {label}
+      </label>
+    );
+    return (
+      <div className="grid gap-3">
+        <h2 className="font-semibold">Path line</h2>
+        {flag('stepFree', 'Step-free (no stairs or steps)')}
+        {flag('closed', 'Closed for now')}
+        {flag('oneWay', 'One way only (in the drawing direction)')}
+        <button
+          className={`${btn} text-red-700`}
+          onClick={() => {
+            onEdit(deleteEdge(doc, edge.id));
+            onSelect(null);
+          }}
+        >
+          Delete line
+        </button>
+      </div>
+    );
+  }
+  if (selection?.kind === 'landmark') {
+    const l = doc.floor.landmarks.find((x) => x.id === selection.id);
+    if (!l) return null;
+    return (
+      <div className="grid gap-3">
+        <h2 className="font-semibold">Landmark: {l.name}</h2>
+        <button
+          className={`${btn} text-red-700`}
+          onClick={() => {
+            onEdit(deleteLandmark(doc, l.id));
+            onSelect(null);
+          }}
+        >
+          Delete landmark
+        </button>
+      </div>
+    );
+  }
+  return <FloorSettings doc={doc} onEdit={onEdit} />;
+}
+
+function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void }) {
+  const field = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
+  const set = (patch: Partial<StudioDoc>) => onEdit({ ...doc, ...patch });
+  const counts = `${doc.floor.rooms.length} rooms · ${doc.floor.nodes.filter((n) => n.kind !== 'door').length} path points · ${doc.floor.nodes.filter((n) => n.kind === 'door').length} doors · ${doc.floor.landmarks.length} landmarks`;
+  return (
+    <div className="grid gap-3">
+      <h2 className="font-semibold">This floor</h2>
+      <p className="text-xs text-slate-500">{counts}</p>
+      <label className="text-sm font-medium">
+        Campus name
+        <input className={field} value={doc.campusName} onChange={(e) => set({ campusName: e.target.value })} />
+      </label>
+      <label className="text-sm font-medium">
+        Building name
+        <input className={field} value={doc.buildingName} onChange={(e) => set({ buildingName: e.target.value })} />
+      </label>
+      <label className="text-sm font-medium">
+        Floor name
+        <input className={field} value={doc.floorLabel} onChange={(e) => set({ floorLabel: e.target.value })} />
+      </label>
+      <label className="text-sm font-medium">
+        Floor height above ground (m)
+        <input type="number" step="0.1" className={field} value={doc.elevationM} onChange={(e) => set({ elevationM: Number(e.target.value) || 0 })} />
+      </label>
+      <p className="text-xs text-slate-500">
+        IDs: campus <code>{doc.floor.campusId}</code>, building <code>{doc.floor.buildingId}</code>, floor <code>{doc.floor.id}</code>. Select something on the map to edit it.
+      </p>
+    </div>
+  );
+}
+
+// ── Check ───────────────────────────────────────────────
+
+export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; onShow: (issue: LintIssue) => void }) {
+  const issues = useMemo(() => lintFloor(doc.floor), [doc.floor]);
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Check</h2>
+        <button className={btn} onClick={() => onEdit(generateWalls(doc))} title="Rebuild walls from room outlines, with gaps at doors">
+          Regenerate walls
+        </button>
+      </div>
+      {issues.length === 0 ? (
+        <p className="rounded bg-emerald-50 p-3 text-sm text-emerald-800">No problems found. Try a route in “Route test”, then export.</p>
+      ) : (
+        <p className="text-sm text-slate-600">
+          {errors} problem{errors === 1 ? '' : 's'} to fix{issues.length - errors ? `, ${issues.length - errors} warning${issues.length - errors === 1 ? '' : 's'}` : ''}.
+        </p>
+      )}
+      <ul className="grid gap-2" aria-label="Problems">
+        {issues.map((i) => (
+          <li key={i.id} className={`rounded border p-2 text-sm ${i.severity === 'error' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
+            <p>
+              <strong className={i.severity === 'error' ? 'text-red-700' : 'text-amber-800'}>{i.severity === 'error' ? 'Problem' : 'Warning'}: </strong>
+              {i.message}
+            </p>
+            {i.target.id && (
+              <button className="mt-1 text-xs font-semibold text-indigo-700 underline" onClick={() => onShow(i)}>
+                Show me
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ── Route test ──────────────────────────────────────────
+
+export function RoutePanel({ doc, onRoute }: { doc: StudioDoc; onRoute: (line: Point[] | null) => void }) {
+  const rooms = [...doc.floor.rooms].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [result, setResult] = useState<{ steps: string[]; length: number } | { error: string } | null>(null);
+  const field = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
+  const run = () => {
+    const a = doc.floor.rooms.find((r) => r.id === from);
+    const b = doc.floor.rooms.find((r) => r.id === to);
+    if (!a || !b) return;
+    if (!a.doorNodes.length || !b.doorNodes.length) {
+      setResult({ error: 'Both rooms need a door first (Door tool).' });
+      onRoute(null);
+      return;
+    }
+    try {
+      const graph = buildGraph(doc.floor);
+      const route = findRoute(graph, a.doorNodes[0], b.doorNodes[0]);
+      if (!route) {
+        setResult({ error: 'No route: the paths between these rooms are not connected. See “Check”.' });
+        onRoute(null);
+        return;
+      }
+      const nodes = new Map(doc.floor.nodes.map((n) => [n.id, n]));
+      onRoute(route.nodeIds.map((id) => ({ x: nodes.get(id)!.x, y: nodes.get(id)!.y })));
+      setResult({ steps: makeSteps(route, doc.floor).map((s) => s.text), length: route.length });
+    } catch (e) {
+      setResult({ error: (e as Error).message });
+      onRoute(null);
+    }
+  };
+  return (
+    <div className="grid gap-3">
+      <h2 className="font-semibold">Route test</h2>
+      <p className="text-xs text-slate-500">Uses exactly the same routing and instructions as the phone app.</p>
+      <label className="text-sm font-medium">
+        From
+        <select className={field} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Route from">
+          <option value="">Choose a room…</option>
+          {rooms.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+              {r.name ? ` · ${r.name}` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        To
+        <select className={field} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Route to">
+          <option value="">Choose a room…</option>
+          {rooms.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.label}
+              {r.name ? ` · ${r.name}` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex gap-2">
+        <button className={primary} disabled={!from || !to} onClick={run}>
+          Show route
+        </button>
+        <button
+          className={btn}
+          onClick={() => {
+            setResult(null);
+            onRoute(null);
+          }}
+        >
+          Clear
+        </button>
+      </div>
+      {result && 'error' in result && <p className="rounded bg-red-50 p-2 text-sm text-red-800">{result.error}</p>}
+      {result && 'steps' in result && (
+        <div className="rounded bg-slate-50 p-3">
+          <p className="text-xs text-slate-500">{Math.round(result.length)} m</p>
+          <ol className="mt-1 list-decimal pl-5 text-sm" aria-label="Route steps">
+            {result.steps.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Files ───────────────────────────────────────────────
+
+export function FilesPanel({ doc, onLoad, onPlan }: { doc: StudioDoc; onLoad: (d: StudioDoc) => void; onPlan: (file: File) => void }) {
+  const [message, setMessage] = useState<{ ok: boolean; lines: string[] } | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const planRef = useRef<HTMLInputElement>(null);
+  const result = useMemo(() => exportMap(doc), [doc]);
+
+  const doExport = () => {
+    if (!result.ok) return setMessage({ ok: false, lines: ['Fix these first:', ...result.errors] });
+    download('campus.json', result.files.campus);
+    download(result.files.floorFile, result.files.floor);
+    setMessage({ ok: true, lines: [`Downloaded campus.json and ${result.files.floorFile}.`] });
+  };
+  const publish = async () => {
+    if (!result.ok) return setMessage({ ok: false, lines: ['Fix these first:', ...result.errors] });
+    try {
+      const res = await fetch('/__publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(result.files) });
+      if (!res.ok) throw new Error(await res.text());
+      setMessage({ ok: true, lines: ['Sent to the phone app. Reload it to see this floor.'] });
+    } catch (e) {
+      setMessage({ ok: false, lines: ['Could not send to the phone app (only works while running the Studio on this computer).', String((e as Error).message)] });
+    }
+  };
+  const onImport = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const texts = await Promise.all([...files].map(async (f) => ({ name: f.name, json: JSON.parse(await f.text()) as unknown })));
+    const campus = texts.find((t) => t.name.toLowerCase() === 'campus.json');
+    const other = texts.find((t) => t !== campus) ?? campus!;
+    const r = importMap(other.json, campus && campus !== other ? campus.json : undefined);
+    if (r.ok) {
+      onLoad(r.doc);
+      setMessage({ ok: true, lines: [`Opened ${other.name}.`] });
+    } else setMessage({ ok: false, lines: [`${other.name} is not a valid map:`, ...r.errors] });
+  };
+
+  return (
+    <div className="grid gap-3">
+      <h2 className="font-semibold">Files</h2>
+      <button className={btn} onClick={() => planRef.current?.click()}>
+        {doc.calibration ? 'Replace floor plan image…' : 'Upload floor plan image…'}
+      </button>
+      <input ref={planRef} type="file" accept="image/*" hidden aria-label="Floor plan image" onChange={(e) => e.target.files?.[0] && onPlan(e.target.files[0])} />
+      <hr />
+      <button className={primary} onClick={doExport} disabled={!result.ok} title={result.ok ? '' : 'Fix the problems in Check first'}>
+        Export for the phone app
+      </button>
+      {import.meta.env.DEV && (
+        <button className={primary} onClick={publish} disabled={!result.ok}>
+          Send to the phone app (this computer)
+        </button>
+      )}
+      {!result.ok && <p className="text-xs text-red-700">Export is blocked until the problems in “Check” are fixed.</p>}
+      <hr />
+      <button className={btn} onClick={() => download(`${doc.floor.id}-studio-project.json`, doc)}>
+        Save project file
+      </button>
+      <button className={btn} onClick={() => importRef.current?.click()}>
+        Open project or exported floor…
+      </button>
+      <input ref={importRef} type="file" accept="application/json,.json" multiple hidden aria-label="Open map files" onChange={(e) => void onImport(e.target.files)} />
+      {message && (
+        <div role="status" className={`rounded p-2 text-sm ${message.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
+          {message.lines.map((l, i) => (
+            <p key={i}>{l}</p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

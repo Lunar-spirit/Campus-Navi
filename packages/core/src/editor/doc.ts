@@ -7,6 +7,7 @@ export const CalibrationSchema = z.object({
   metersPerPixel: z.number().positive(), // plan image scale
   imageWidthPx: z.number().positive(),
   imageHeightPx: z.number().positive(),
+  calibrated: z.boolean().default(true), // false = still the rough size guessed at upload
 });
 export type Calibration = z.infer<typeof CalibrationSchema>;
 

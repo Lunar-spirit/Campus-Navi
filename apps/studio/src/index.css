@@ -1,1 +1,93 @@
 @import "tailwindcss";
+
+.studio-map {
+  background: #e5e7eb;
+}
+.studio-map[data-tool='room'],
+.studio-map[data-tool='path'],
+.studio-map[data-tool='calibrate'],
+.studio-map[data-tool='landmark'] {
+  cursor: crosshair;
+}
+.studio-map[data-tool='room'] .leaflet-interactive,
+.studio-map[data-tool='path'] .leaflet-interactive {
+  cursor: crosshair;
+}
+.plan-image {
+  image-rendering: auto;
+}
+
+/* Room labels */
+.studio-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  font: 700 12px var(--studio-label-font);
+  color: var(--studio-label);
+  text-shadow: 0 0 3px var(--studio-halo), 0 0 3px var(--studio-halo);
+}
+.studio-label::before {
+  display: none;
+}
+
+/* Path points and doors */
+.studio-node {
+  border-radius: 50%;
+  background: var(--studio-path);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.studio-node--door {
+  border-radius: 3px;
+  background: var(--studio-door);
+}
+.studio-node--stairs,
+.studio-node--elevator,
+.studio-node--entrance,
+.studio-node--junction {
+  background: var(--studio-success);
+}
+.studio-node.is-selected {
+  outline: 3px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+
+/* Room editing handles */
+.studio-handle {
+  background: #fff;
+  border: 2px solid var(--studio-accent);
+  border-radius: 2px;
+}
+.studio-mover {
+  display: grid;
+  place-items: center;
+  background: var(--studio-accent);
+  color: #fff;
+  border-radius: 50%;
+  font-size: 14px;
+  cursor: move;
+}
+
+/* Suggested doors */
+.studio-suggestion {
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--studio-door);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--studio-door);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Landmarks */
+.studio-landmark {
+  white-space: nowrap;
+  font: 600 12px var(--studio-label-font);
+  color: var(--studio-label);
+  text-shadow: 0 0 3px var(--studio-halo), 0 0 3px var(--studio-halo);
+}
+.studio-landmark.is-selected {
+  color: var(--studio-accent);
+}

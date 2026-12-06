@@ -45,6 +45,7 @@ for (const s of scenarios.filter((x) => !filter || x.name.includes(filter))) {
   page.on('console', (m) => m.type() === 'error' && errors.push(`${s.name}: ${m.text()}`));
   await context.addInitScript(
     ([camera, navMode]) => {
+      localStorage.setItem('campus-nav:use-sample', '1'); // always test against the built-in sample map
       localStorage.setItem('campus-nav:camera', JSON.stringify(camera));
       localStorage.setItem('campus-nav:nav-mode', navMode);
     },

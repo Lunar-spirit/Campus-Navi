@@ -241,6 +241,74 @@ export function suggestDoors(doc: StudioDoc, roomId?: string): DoorSuggestion[] 
   return out;
 }
 
+/** A door placed by hand: on the room wall nearest the click, joined to the nearest path. */
+export function doorAt(doc: StudioDoc, roomId: string, at: Point): DoorSuggestion | null {
+  const room = doc.floor.rooms.find((r) => r.id === roomId);
+  if (!room) return null;
+  let onWall = { point: at, distance: Infinity };
+  for (const [a, b] of roomEdges(room)) {
+    const c = closestPointOnSegment(at, a, b);
+    if (c.distance < onWall.distance) onWall = c;
+  }
+  let best: (DoorSuggestion['connect'] & { d: number }) | null = null;
+  for (const n of doc.floor.nodes) {
+    if (n.kind === 'door') continue;
+    const d = distance(n, onWall.point);
+    if (!best || d < best.d) best = { kind: 'node', nodeId: n.id, point: { x: n.x, y: n.y }, d };
+  }
+  for (const e of doc.floor.edges) {
+    const a = nodeById(doc, e.from);
+    const b = nodeById(doc, e.to);
+    if (!a || !b || a.kind === 'door' || b.kind === 'door') continue;
+    const c = closestPointOnSegment(onWall.point, a, b);
+    if (c.t > 0 && c.t < 1 && (!best || c.distance < best.d - 1e-9)) best = { kind: 'edge', edgeId: e.id, point: c.point, d: c.distance };
+  }
+  if (!best) return null;
+  const { d, ...connect } = best;
+  return { roomId, at: onWall.point, connect, distanceM: d };
+}
+
+export const CORNER_SNAP_M = 0.4; // room corners this close to another room's corner join it
+export const WALL_SNAP_M = 0.3; // ...or slide onto another room's wall
+export const SQUARE_SNAP_DEG = 8; // a new wall within this many degrees of square is squared up
+
+/**
+ * Where a room corner click lands: on a nearby corner of another room, on a nearby wall, or squared up
+ * (90° / 180°) with the previous wall. Keeps traced rooms tidy without typing coordinates.
+ */
+export function snapCorner(doc: StudioDoc, at: Point, previous: Point[] = []): { point: Point; snapped: 'corner' | 'wall' | 'square' | null } {
+  let best: { point: Point; d: number } | null = null;
+  for (const room of doc.floor.rooms) {
+    for (const c of room.polygon) {
+      const d = distance(c, at);
+      if (d <= CORNER_SNAP_M && (!best || d < best.d)) best = { point: { x: c.x, y: c.y }, d };
+    }
+  }
+  if (best) return { point: best.point, snapped: 'corner' };
+  let wall: { point: Point; d: number } | null = null;
+  for (const room of doc.floor.rooms) {
+    for (const [a, b] of roomEdges(room)) {
+      const c = closestPointOnSegment(at, a, b);
+      if (c.distance <= WALL_SNAP_M && (!wall || c.distance < wall.d)) wall = { point: c.point, d: c.distance };
+    }
+  }
+  if (wall) return { point: wall.point, snapped: 'wall' };
+  if (previous.length >= 1) {
+    const last = previous[previous.length - 1];
+    const len = distance(last, at);
+    const dir = previous.length >= 2 ? Math.atan2(last.y - previous[previous.length - 2].y, last.x - previous[previous.length - 2].x) : 0;
+    const ang = Math.atan2(at.y - last.y, at.x - last.x);
+    const step = Math.PI / 2;
+    const rel = ang - dir;
+    const squared = Math.round(rel / step) * step;
+    if (len > 0.3 && Math.abs(rel - squared) <= (SQUARE_SNAP_DEG * Math.PI) / 180) {
+      const a2 = dir + squared;
+      return { point: { x: last.x + Math.cos(a2) * len, y: last.y + Math.sin(a2) * len }, snapped: 'square' };
+    }
+  }
+  return { point: at, snapped: null };
+}
+
 /** Adds a door point on the room outline and joins it to the path (splitting a line if needed). */
 export function acceptDoor(doc: StudioDoc, s: DoorSuggestion): { doc: StudioDoc; nodeId: string } {
   let d = doc;
@@ -343,7 +411,7 @@ export function calibrate(doc: StudioDoc, lineLengthCurrentM: number, realLength
   const factor = realLengthM / lineLengthCurrentM;
   const metersPerPixel = currentMpp * factor;
   const scaled = scaleGeometry(doc, factor);
-  return { ...scaled, calibration: { metersPerPixel, imageWidthPx: image.widthPx, imageHeightPx: image.heightPx } };
+  return { ...scaled, calibration: { metersPerPixel, imageWidthPx: image.widthPx, imageHeightPx: image.heightPx, calibrated: true } };
 }
 
 export function scaleGeometry(doc: StudioDoc, factor: number): StudioDoc {
@@ -360,6 +428,14 @@ export function scaleGeometry(doc: StudioDoc, factor: number): StudioDoc {
     })),
     qrRecords: doc.floor.qrRecords.map((q) => ({ ...q, ...s(q) })),
   });
+}
+
+export const PROVISIONAL_PLAN_WIDTH_M = 40; // an uploaded plan is shown this wide until calibrated
+
+/** A newly uploaded plan image: shown at a rough size until it is calibrated. Drawings are kept. */
+export function setPlanImage(doc: StudioDoc, image: { widthPx: number; heightPx: number }): StudioDoc {
+  const metersPerPixel = doc.calibration?.calibrated ? doc.calibration.metersPerPixel : PROVISIONAL_PLAN_WIDTH_M / image.widthPx;
+  return { ...doc, calibration: { metersPerPixel, imageWidthPx: image.widthPx, imageHeightPx: image.heightPx, calibrated: !!doc.calibration?.calibrated } };
 }
 
 /** Plan image size in meters (after calibration). */
