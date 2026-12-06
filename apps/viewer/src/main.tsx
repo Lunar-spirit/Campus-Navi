@@ -4,7 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
-import { loadPublishedMap, subscribeTheme, theme } from './data/floor';
+import { loadPublishedMap, markAppCached, subscribeTheme, theme } from './data/floor';
 import { applyThemeCssVars } from './theme/cssVars';
 import { PREVIEW, startPreview } from './preview';
 
@@ -15,6 +15,17 @@ subscribeTheme(() => {
   applyThemeCssVars(theme);
   exposeTheme();
 });
+// Offline: the service worker (production builds) keeps the app; the map store keeps the maps.
+if (import.meta.env.PROD && !PREVIEW && 'serviceWorker' in navigator) {
+  const { registerSW } = await import('virtual:pwa-register');
+  registerSW({
+    immediate: true,
+    onOfflineReady: markAppCached, // first visit: everything is saved
+    onRegisteredSW: (_url, registration) => {
+      if (registration?.active && navigator.serviceWorker.controller) markAppCached(); // saved on an earlier visit
+    },
+  });
+}
 if (PREVIEW) await startPreview();
 else await loadPublishedMap();
 applyThemeCssVars(theme);

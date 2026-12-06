@@ -15,6 +15,16 @@ interface Props {
   onPreset: (preset: Preset) => void;
   onToggleFavourite: (room: Room) => void;
   onScan: () => void;
+  offlineReady: boolean; // the app and map work without a connection now
+}
+
+/** "✓ Offline-ready": this phone can open the app and the map with no signal. */
+export function OfflineBadge() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--ui-success-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--ui-success-text)]" title="This map now works without signal or in airplane mode" data-testid="offline-ready">
+      ✓ Offline-ready
+    </span>
+  );
 }
 
 const PickDestination = forwardRef<HTMLElement, Props>(function PickDestination(p, ref) {
@@ -31,13 +41,18 @@ const PickDestination = forwardRef<HTMLElement, Props>(function PickDestination(
               <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
             </svg>
           </span>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ui-primary)]">You are here</p>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--ui-primary)]">
+              You are here {p.offlineReady && <OfflineBadge />}
+            </p>
             <p className="line-clamp-2 font-semibold leading-snug">{p.hereLabel}</p>
           </div>
         </div>
       ) : (
-        <h1 className="mb-2 shrink-0 text-xl font-bold">Where do you want to go?</h1>
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">Where do you want to go?</h1>
+          {p.offlineReady && <OfflineBadge />}
+        </div>
       )}
 
       <RoomSearch rooms={p.rooms} placeholder="Search a room, name or number" onPick={p.onPick} favourites={p.favourites} onToggleFavourite={p.onToggleFavourite}>

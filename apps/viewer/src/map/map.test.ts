@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { FloorSchema, defaultTheme, resolveTheme } from '@campus-nav/core';
 import floorJson from '@campus-nav/core/samples/sample-floor.json';
 import { boundsOf, fromLngLat, pxPerMeterAtZoom, toLngLat, toRing, zoomForPxPerMeter } from './adapter';
+import { floorScene } from './scene';
 import { buildStyle, floorSources, flowDashFrames, layerVisibility, restyle, LAYERS, SOURCES } from './style';
 import { themeCssVars } from '../theme/cssVars';
 
-const floor = FloorSchema.parse(floorJson);
+const floor = floorScene(FloorSchema.parse(floorJson), 3);
 
 describe('adapter', () => {
   it('round-trips meters through MapLibre coordinates', () => {
@@ -79,8 +80,8 @@ describe('style built from the theme', () => {
 
   it('cuts door gaps into the wall geometry', () => {
     const sources = floorSources(floor, defaultTheme);
-    const openings = floor.walls.reduce((n, w) => n + w.openings.length, 0);
-    expect(sources.wallLines.features.length).toBe(floor.walls.length + openings);
+    const openings = floor.floor.walls.reduce((n, w) => n + w.openings.length, 0);
+    expect(sources.wallLines.features.length).toBe(floor.floor.walls.length + openings);
   });
 });
 

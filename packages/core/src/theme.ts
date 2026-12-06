@@ -91,6 +91,18 @@ export const ThemeSchema = z.object({
     shadow: z.string(),
     headingRate: z.number().positive(), // cone turning smoothness (higher = snappier)
   }),
+  outdoor: z.object({
+    ground: Colour, // the campus grounds on the outdoor map
+    path: Colour, // outdoor walkways
+    pathOutline: Colour,
+    pathWidthPx: Px,
+    building: Colour, // buildings seen from outside
+    buildingOutline: Colour,
+    buildingHeightM: Meters, // building blocks in 3D
+    contextOpacity: Fraction, // walkways and other buildings, faint, while looking at a floor inside
+    gpsColor: Colour, // the GPS dot (outdoors only)
+    gpsAccuracyOpacity: Fraction, // the circle showing how exact the GPS is
+  }),
   fading: z.object({
     distanceM: Meters, // rooms further than this from the marker fade
     opacity: Fraction, // faded rooms and labels
@@ -211,6 +223,18 @@ export const defaultTheme: Theme = {
     coneSizePx: 76,
     shadow: '0 1px 6px rgba(15,23,42,0.35)',
     headingRate: 10,
+  },
+  outdoor: {
+    ground: '#dfe9d2',
+    path: '#fbf8f1',
+    pathOutline: '#c9bfae',
+    pathWidthPx: 9,
+    building: '#d8d2c6',
+    buildingOutline: '#a59c8f',
+    buildingHeightM: 6,
+    contextOpacity: 0.35,
+    gpsColor: '#0ea5e9',
+    gpsAccuracyOpacity: 0.15,
   },
   fading: {
     distanceM: 15,

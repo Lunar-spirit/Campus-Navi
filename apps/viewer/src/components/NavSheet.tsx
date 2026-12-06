@@ -37,6 +37,22 @@ interface Props {
   onToggleFavourite: () => void;
   onShare: () => void;
   onSomewhereElse: () => void; // after arriving: pick a new destination from here
+  stepFree: boolean; // route avoids stairs and steps
+  onStepFree?: (on: boolean) => void; // missing on a campus with no steps to avoid
+}
+
+/** The button text for confirming a floor change: "I'm on Floor 2", "I'm outside", "I'm in Science Block". */
+export function arrivedAtText(step: Step): string {
+  const c = step.change!;
+  if (c.kind === 'entrance') return c.toName === 'Outside' ? 'I’m outside' : `I’m in ${c.toName}`;
+  return `I’m on ${c.toName}`;
+}
+
+/** "Tap when you reach Floor 2". */
+function tapWhenText(step: Step): string {
+  const c = step.change!;
+  if (c.kind === 'entrance') return c.toName === 'Outside' ? 'Tap when you’re outside' : `Tap when you’re inside ${c.toName}`;
+  return `Tap when you reach ${c.toName}`;
 }
 
 const SWIPE_MIN_PX = 50;
@@ -49,6 +65,7 @@ const secondaryBtn =
 const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const step = p.steps[p.ui.stepIndex];
+  const changing = !!step.change && !p.ui.arrived; // at stairs / an elevator / an entrance
   const modes = NAV_MODES.filter((m) => m.id !== 'ar' || p.arSupported);
   const comingSoon = NAV_MODES.find((m) => m.id === p.mode)?.comingSoon;
   const pill = (active: boolean) =>
@@ -68,6 +85,17 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
           <span className="text-[var(--ui-muted)]">To </span>
           <span className="font-semibold">{p.destinationName}</span>
         </p>
+        {p.onStepFree && (
+          <button
+            type="button"
+            aria-pressed={p.stepFree}
+            onClick={() => p.onStepFree?.(!p.stepFree)}
+            className={`min-h-9 shrink-0 rounded-full border px-2.5 text-xs font-semibold ${p.stepFree ? 'border-[var(--ui-primary)] bg-[var(--ui-primary-soft)] text-[var(--ui-primary)]' : 'border-[var(--ui-border)] text-[var(--ui-muted)]'}`}
+            title="Avoid stairs and steps (elevators and ramps only)"
+          >
+            ♿ Step-free
+          </button>
+        )}
         <button type="button" className={iconButton} aria-label={p.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={p.favourite} onClick={p.onToggleFavourite}>
           <StarIcon filled={p.favourite} />
         </button>
@@ -123,7 +151,7 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
           <>
             <p className="text-[length:var(--ui-instruction-size)] font-semibold leading-snug">{step.text}</p>
             <p className="mt-1 flex items-baseline justify-between text-sm">
-              <span className="font-semibold text-[var(--ui-primary)]">{upcomingText(step, p.ui.toStepEnd)}</span>
+              <span className="font-semibold text-[var(--ui-primary)]">{changing ? tapWhenText(step) : upcomingText(step, p.ui.toStepEnd)}</span>
               <span className="text-[var(--ui-muted)]">{p.ui.remaining} m left</span>
             </p>
           </>
@@ -147,8 +175,17 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
         onBlur={() => p.onScrubbing(false)}
       />
 
-      {/* Controls for the chosen mode */}
-      {comingSoon ? (
+      {/* Controls for the chosen mode (a floor change always waits for a tap, in every mode) */}
+      {changing ? (
+        <div className="mt-2 grid grid-cols-[1fr_2fr] gap-3">
+          <button type="button" onClick={p.onBack} className={secondaryBtn}>
+            Back
+          </button>
+          <button type="button" onClick={p.onNext} className={primaryBtn} data-testid="floor-change-done">
+            {arrivedAtText(step)}
+          </button>
+        </div>
+      ) : comingSoon ? (
         <div className="mt-2 flex min-h-16 items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary-soft)] px-4 py-3 text-sm text-[var(--ui-text)]">
           <span className="rounded-full bg-[var(--ui-primary)] px-2 py-0.5 text-xs font-bold text-[var(--ui-primary-text)]">Soon</span>
           {comingSoon}

@@ -136,3 +136,8 @@ body {
     margin: 10mm;
   }
 }
+
+/* The marker is on another floor than the one being shown. */
+.nav-marker.nav-marker--elsewhere {
+  display: none;
+}

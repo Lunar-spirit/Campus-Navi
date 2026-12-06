@@ -1,14 +1,14 @@
 // App.tsx — the viewer: reads the URL (scanned sticker, shared link, navigation), keeps the
 // (lazy-loaded) map underneath, and shows the right sheet on top of it.
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  buildTrack,
+  allStickers,
   defaultPresets,
   distanceToStepEnd,
-  findRoute,
+  findSticker,
   headingFacingSticker,
-  makeSteps,
-  nearestRoom,
+  nodeKey,
+  planJourney,
   pointAtDistance,
   presetRooms,
   stepAtDistance,
@@ -23,7 +23,10 @@ import PickDestination from './screens/PickDestination';
 import PickStart from './screens/PickStart';
 import Message from './screens/Message';
 import { ScanIcon } from './screens/icons';
-import { campus, floor, graph, pickableRooms, roomTitle } from './data/floor';
+import { campus, getMapStatus, pickableRooms, roomFloor, roomTitle, subscribeMapStatus } from './data/floor';
+import { sceneFor } from './map/scene';
+import FloorPicker from './components/FloorPicker';
+import { useGpsDot } from './nav/gpsDot';
 import { useTheme } from './theme/useTheme';
 import { PREVIEW, PREVIEW_3D } from './preview';
 import { addRecent, loadFavourites, loadRecents, toggleFavourite } from './data/saved';
@@ -38,6 +41,8 @@ const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is on
 const DevStickers = lazy(() => import('./screens/DevStickers'));
 
 const CAMERA_KEY = 'campus-nav:camera';
+const STEP_FREE_KEY = 'campus-nav:step-free';
+const DEMO_STOP_MS = 1200; // the preview waits this long at stairs before "tapping" on
 const DEMO_SPEED = 2; // the Design Studio preview walks the demo route at 2×
 const DEMO_PAUSE_MS = 2500; // ...and waits this long at the destination before starting again
 
@@ -65,11 +70,42 @@ function loadCamera(): { mode: CameraMode; threeD: boolean } {
 function resolveStart(ref: string | null) {
   if (!ref) return null;
   if (ref.startsWith('qr:')) {
-    const qr = floor.qrRecords.find((q) => q.shortId === ref.slice(3).toLowerCase());
-    return qr ? { kind: 'qr' as const, qr, nodeId: qr.nodeId, facing: headingFacingSticker(qr.bearing) } : null;
+    const qr = findSticker(campus, ref.slice(3));
+    return qr ? { kind: 'qr' as const, qr, floorId: qr.floorId, key: nodeKey(qr.floorId, qr.nodeId), facing: headingFacingSticker(qr.bearing) } : null;
   }
-  const room = floor.rooms.find((r) => r.id === ref && !r.hidden);
-  return room ? { kind: 'room' as const, room, nodeId: room.doorNodes[0], facing: null } : null;
+  const room = findPickable(ref);
+  const floorId = room && roomFloor.get(room.id);
+  return room && floorId ? { kind: 'room' as const, room, floorId, key: nodeKey(floorId, room.doorNodes[0]), facing: null } : null;
+}
+
+/** A room people can pick, anywhere on the campus. */
+function findPickable(id: string | null): Room | null {
+  return id ? (pickableRooms.find((r) => r.id === id) ?? null) : null;
+}
+
+/** The campus key of a room's (first) door. */
+function roomKey(room: Room): string {
+  return nodeKey(roomFloor.get(room.id)!, room.doorNodes[0]);
+}
+
+/** The room with the quickest way there (any floor or building); the first one when "here" is unknown. */
+function nearestCampusRoom(rooms: Room[], fromKey: string | null, stepFreeOnly: boolean): Room | null {
+  if (!rooms.length) return null;
+  if (!fromKey) return rooms[0];
+  let best: { room: Room; timeS: number } | null = null;
+  for (const room of rooms) {
+    const j = planJourney(campus, fromKey, roomKey(room), { stepFreeOnly });
+    if (j && (!best || j.route.timeS < best.timeS)) best = { room, timeS: j.route.timeS };
+  }
+  return best?.room ?? null;
+}
+
+function loadStepFree(): boolean {
+  try {
+    return localStorage.getItem(STEP_FREE_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export default function App() {
@@ -98,6 +134,11 @@ function Viewer() {
   const [recents, setRecents] = useState(() => loadRecents());
   const [scanFor, setScanFor] = useState<null | 'start' | 'lost'>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [stepFree, setStepFree] = useState(loadStepFree);
+  const [viewFloor, setViewFloor] = useState<string | null>(null); // a floor picked by hand
+  const [youFloor, setYouFloor] = useState<string | null>(null); // the marker's floor while navigating
+  const [gpsOn, setGpsOn] = useState(false);
+  const mapStatus = useSyncExternalStore(subscribeMapStatus, getMapStatus);
   const reducedMotion = usePrefersReducedMotion();
   const theme = useTheme();
 
@@ -110,27 +151,52 @@ function Viewer() {
   const fromRef = screen.name === 'nav' ? screen.from : screen.name === 'sticker' ? `qr:${screen.shortId}` : screen.name === 'home' ? screen.from : null;
   const toId = screen.name === 'nav' ? screen.to : screen.name === 'to' ? screen.roomId : null;
   const start = resolveStart(fromRef);
-  const dest = toId ? (floor.rooms.find((r) => r.id === toId && !r.hidden) ?? null) : null;
+  const dest = findPickable(toId);
   const stickerUnknown = !!fromRef?.startsWith('qr:') && !start;
   const roomUnknown = !!toId && !dest;
 
   // Route → steps (first step relative to the sticker you face) → track.
+  // The route anywhere on the campus: across floors, buildings and outdoor paths.
   const nav = useMemo(() => {
     if (screen.name !== 'nav' || !start || !dest) return null;
-    const route = findRoute(graph, start.nodeId, dest.doorNodes[0]);
-    if (!route) return null;
-    const steps = makeSteps(route, floor, start.facing !== null ? { startFacingDeg: start.facing } : {});
-    return { route, steps, track: buildTrack(route, floor, steps) };
-  }, [screen.name, fromRef, toId]); // eslint-disable-line react-hooks/exhaustive-deps
+    return planJourney(campus, start.key, roomKey(dest), { ...(start.facing !== null ? { startFacingDeg: start.facing } : {}), stepFreeOnly: stepFree });
+  }, [screen.name, fromRef, toId, stepFree]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only offer "Step-free" where it changes something (a campus with stairs or steps).
+  const hasSteps = useMemo(() => campus.manifest.connections.some((c) => !c.stepFree) || [...campus.floors.values()].some((f) => f.edges.some((e) => !e.stepFree)), []);
+  const noStepFreeRoute = screen.name === 'nav' && !nav && stepFree && !!start && !!dest && !!planJourney(campus, start.key, roomKey(dest));
   const track = nav?.track ?? null;
   const engine = useNavEngine(track, reducedMotion);
 
   // "You are here" before a route exists (after a scan, or a room you said you're at).
   const here = useMemo(() => {
     if (track || !start) return null;
-    const node = floor.nodes.find((n) => n.id === start.nodeId)!;
-    return { point: { x: node.x, y: node.y }, headingDeg: start.facing ?? 0 };
+    const node = campus.floors.get(start.floorId)!.nodes.find((n) => `${start.floorId}|${n.id}` === start.key)!;
+    return { point: { x: node.x, y: node.y }, headingDeg: start.facing ?? 0, floorId: start.floorId };
   }, [track, fromRef]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Which floor the map shows: one picked by hand, else where you are, else the destination's.
+  useEffect(() => {
+    setYouFloor(track ? track.floorId : null);
+    setViewFloor(null);
+  }, [track]);
+  const lastYouFloor = useRef<string | null>(null);
+  useEffect(() => {
+    return engine.subscribe(({ distance }) => {
+      const t = engine.state.track;
+      if (!t) return;
+      const f = pointAtDistance(t, distance).floorId;
+      if (f === lastYouFloor.current) return;
+      lastYouFloor.current = f;
+      setYouFloor(f);
+      setViewFloor(null); // reaching a new floor shows it
+    });
+  }, [engine]);
+  const destFloor = dest ? roomFloor.get(dest.id) : undefined;
+  const shownFloorId: string = viewFloor || youFloor || here?.floorId || destFloor || campus.order[0];
+  const marginM = theme.map.floorMarginM;
+  const scene = useMemo(() => sceneFor(campus, shownFloorId, theme), [shownFloorId, marginM]); // eslint-disable-line react-hooks/exhaustive-deps
+  const outdoorShown = scene.outdoor;
+  const gps = useGpsDot(campus.manifest.gps?.controlPoints, gpsOn && outdoorShown && !PREVIEW);
 
   // Facing mode: phone sensors (only running while Facing is chosen).
   const sensors = useDeviceHeading(camera.mode === 'facing');
@@ -140,7 +206,7 @@ function Viewer() {
   /** A sticker scan: you're facing its wall, so the facing direction is known exactly. */
   const anchorToSticker = useCallback(
     (shortId: string) => {
-      const qr = floor.qrRecords.find((q) => q.shortId === shortId);
+      const qr = findSticker(campus, shortId);
       if (qr) sensors.filter.anchorToSticker(qr.bearing);
     },
     [sensors.filter],
@@ -174,7 +240,16 @@ function Viewer() {
     if (!PREVIEW || !track) return;
     let arrivedAt: number | null = null;
     engine.state.startHold(1);
+    let stoppedAt: number | null = null;
     const stop = engine.subscribe(({ distance, now }) => {
+      if (engine.state.atStop && !engine.state.moving) {
+        stoppedAt ??= now; // at the stairs: "tap" after a moment, then keep walking
+        if (now - stoppedAt < DEMO_STOP_MS) return;
+        stoppedAt = null;
+        engine.state.next(now);
+        return;
+      }
+      if (!engine.state.moving && distance < track.length - 0.01 && !engine.state.atStop) engine.state.startHold(1);
       if (distance < track.length - 0.01) return;
       arrivedAt ??= now;
       if (now - arrivedAt < DEMO_PAUSE_MS) return;
@@ -268,8 +343,17 @@ function Viewer() {
 
   // Moving again after Overview / panning away brings the camera back to the marker.
   const resumeFollow = useCallback(() => {
+    setViewFloor(null);
     if (!following) mapRef.current?.recenter();
   }, [following]);
+  const changeStepFree = (on: boolean) => {
+    setStepFree(on);
+    try {
+      localStorage.setItem(STEP_FREE_KEY, on ? '1' : '0');
+    } catch {
+      /* not remembered */
+    }
+  };
 
   const manual = activeMode === 'walk' || activeMode === 'steps';
   const holdStart = useCallback(
@@ -316,8 +400,8 @@ function Viewer() {
 
   // Rooms that stay fully visible: destination + rooms named in the current or next instruction.
   const keepRoomsForStep = useCallback(
-    (i: number) => new Set([toId ?? '', ...roomsNamedIn(nav?.steps[i]?.text, floor.rooms), ...roomsNamedIn(nav?.steps[i + 1]?.text, floor.rooms)]),
-    [toId, nav],
+    (i: number) => new Set([toId ?? '', ...roomsNamedIn(nav?.steps[i]?.text, scene.floor.rooms), ...roomsNamedIn(nav?.steps[i + 1]?.text, scene.floor.rooms)]),
+    [toId, nav, scene],
   );
 
   // --- Actions ---
@@ -328,7 +412,7 @@ function Viewer() {
     } else navigate({ name: 'to', roomId: room.id }); // destination first, then "where are you?"
   };
   const goToPreset = (preset: Preset) => {
-    const room = nearestRoom(presetRooms(preset, floor.rooms), graph, start?.nodeId);
+    const room = nearestCampusRoom(presetRooms(preset, pickableRooms), start?.key ?? null, stepFree);
     if (room) goTo(room);
     else setToast(`No ${preset.label.toLowerCase()} on this map yet`);
   };
@@ -350,7 +434,7 @@ function Viewer() {
     const purpose = scanFor;
     setScanFor(null);
     anchorToSticker(shortId);
-    const known = floor.qrRecords.some((q) => q.shortId === shortId);
+    const known = !!findSticker(campus, shortId);
     if (known && toId && dest) {
       // "I'm lost" mid-route, or scanning from a shared link: keep the destination.
       navigate({ name: 'nav', from: `qr:${shortId}`, to: toId }, purpose === 'lost');
@@ -409,6 +493,18 @@ function Viewer() {
         onToggleFavourite={() => flipFavourite(dest)}
         onShare={() => void share(dest)}
         onSomewhereElse={() => navigate({ name: 'home', from: dest.id })}
+        stepFree={stepFree}
+        onStepFree={hasSteps ? changeStepFree : undefined}
+      />
+    );
+  } else if (noStepFreeRoute) {
+    sheet = (
+      <Message
+        ref={sheetRef}
+        title="No step-free route"
+        text="There’s no way there without stairs or steps on this map. You can see the route with stairs, or choose another destination."
+        primary={{ label: 'Show the route with stairs', onClick: () => changeStepFree(false) }}
+        secondary={{ label: 'Choose another destination', onClick: () => navigate({ name: 'home', from: fromRef }, true) }}
       />
     );
   } else if (screen.name === 'nav') {
@@ -442,8 +538,9 @@ function Viewer() {
       <PickDestination
         ref={sheetRef}
         rooms={pickableRooms.filter((r) => r.id !== (start?.kind === 'room' ? start.room.id : ''))}
-        presets={campus.presets ?? defaultPresets}
+        presets={campus.manifest.presets ?? defaultPresets}
         hereLabel={hereLabel}
+        offlineReady={mapStatus.offlineReady}
         favourites={favourites}
         recents={recents}
         onPick={goTo}
@@ -459,7 +556,7 @@ function Viewer() {
       <Suspense fallback={<div className="absolute inset-0 grid place-items-center text-sm text-[var(--ui-muted)]">Loading map…</div>}>
         <MapView
           ref={mapRef}
-          floor={floor}
+          scene={scene}
           theme={theme}
           track={track}
           here={here}
@@ -475,13 +572,14 @@ function Viewer() {
           onBearingChange={setBearing}
           facingHeading={() => sensors.filter.heading}
           isWalking={sensors.isWalking}
+          gps={gps.status === 'on' && outdoorShown ? { point: gps.point, accuracyM: gps.accuracyM } : null}
         />
       </Suspense>
 
       {devPanel && fromRef && toId && (
         <DevPanel
           rooms={pickableRooms}
-          stickers={floor.qrRecords}
+          stickers={allStickers(campus)}
           startId={fromRef}
           destId={toId}
           onChange={(s, d) => navigate({ name: 'nav', from: s, to: d }, true)}
@@ -497,7 +595,39 @@ function Viewer() {
         onThreeD={(on) => changeCamera({ ...camera, threeD: on })}
         bearing={bearing}
         onResetNorth={() => mapRef.current?.resetNorth()}
-      />
+      >
+        {outdoorShown && campus.manifest.gps && !PREVIEW && (
+          <button
+            type="button"
+            aria-pressed={gpsOn}
+            aria-label={gpsOn ? 'Hide my GPS position' : 'Show my GPS position'}
+            title="GPS position (outdoors only)"
+            className={`grid h-11 w-11 place-items-center rounded-full shadow-[var(--ui-shadow)] ${gpsOn ? 'bg-[var(--ui-primary)] text-[var(--ui-primary-text)]' : 'bg-[var(--ui-sheet)] text-[var(--ui-text)]'}`}
+            onClick={() => setGpsOn((v) => !v)}
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+            </svg>
+          </button>
+        )}
+      </MapControls>
+      <div className="absolute left-3 z-[1000]" style={{ top: padTop + 8 + ((camera.mode === 'facing' && ['needs-permission', 'denied', 'no-data'].includes(sensors.status)) ? 56 : 0) }}>
+        <FloorPicker campus={campus} shownFloorId={shownFloorId} youFloorId={track ? youFloor : (here?.floorId ?? null)} onPick={(id) => setViewFloor(id === (youFloor ?? here?.floorId) ? null : id)} />
+      </div>
+      {gpsOn && outdoorShown && gps.status !== 'on' && gps.status !== 'off' && (
+        <p role="status" className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-sheet)] px-3 py-1.5 text-xs text-[var(--ui-muted)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>
+          {gps.status === 'waiting' ? 'Finding you by GPS…' : gps.status === 'denied' ? 'Location is off for this site' : 'GPS not available here'}
+        </p>
+      )}
+      {mapStatus.updateVersion !== null && !PREVIEW && (
+        <div role="status" className="absolute inset-x-3 z-[1100] flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-2 text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ top: padTop + 4 }} data-testid="new-map-banner">
+          <span className="flex-1">New map available</span>
+          <button type="button" className="min-h-9 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={() => location.reload()}>
+            Update
+          </button>
+        </div>
+      )}
 
       {camera.mode === 'facing' && sensors.status === 'needs-permission' && (
         <button

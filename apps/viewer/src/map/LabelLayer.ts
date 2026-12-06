@@ -1,7 +1,8 @@
 // LabelLayer.ts — room labels as plain HTML on top of the map: always upright (they never rotate or
 // tilt with the map), need no font downloads (works offline), and are decluttered by priority.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { declutterLabels, polygonCenter, roomMapLabel, roomStyle, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { declutterLabels, polygonCenter, roomMapLabel, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { BUILDING_ROOM_PREFIX, sceneRoomStyle } from './scene';
 import { pxPerMeterAtZoom, toLngLat } from './adapter';
 
 const DECLUTTER_INTERVAL_MS = 120;
@@ -49,7 +50,7 @@ export class LabelLayer {
       el.className = 'room-label';
       el.textContent = roomMapLabel(theme, room);
       this.root.appendChild(el);
-      return { id: room.id, el, center: polygonCenter(room.polygon), area: polygonArea(room.polygon), heightM: roomStyle(theme, room.type).heightM, width: 0, height: 0 };
+      return { id: room.id, el, center: polygonCenter(room.polygon), area: polygonArea(room.polygon), heightM: sceneRoomStyle(theme, room).heightM, width: 0, height: 0 };
     });
     this.shown = new Set(this.labels.map((l) => l.id)); // all labels start visible
     map.on('render', this.onRender);
@@ -77,7 +78,7 @@ export class LabelLayer {
       const room = floor.rooms.find((r) => r.id === l.id);
       if (!room) continue;
       l.el.textContent = roomMapLabel(theme, room);
-      l.heightM = roomStyle(theme, room.type).heightM;
+      l.heightM = sceneRoomStyle(theme, room).heightM;
       l.width = 0; // font or size may have changed
     }
     requestAnimationFrame(() => this.update(true)); // after the new CSS variables apply
@@ -109,9 +110,11 @@ export class LabelLayer {
     if (!force && now - this.lastDeclutter < DECLUTTER_INTERVAL_MS) return;
     this.lastDeclutter = now;
     const canvas = this.map.getCanvas();
-    const next = zoomOk
+    // Zoomed far out (the whole campus), only building names stay.
+    const candidates = this.labels.map((l, i) => ({ l, i })).filter(({ l }) => zoomOk || l.id.startsWith(BUILDING_ROOM_PREFIX));
+    const next = candidates.length
       ? declutterLabels(
-          this.labels.map((l, i) => ({
+          candidates.map(({ l, i }) => ({
             id: l.id,
             x: points[i].x,
             y: points[i].y,

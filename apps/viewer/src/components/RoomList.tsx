@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import { searchRooms, type Room } from '@campus-nav/core';
 import { iconButton } from './Sheet';
+import { roomPlace } from '../data/floor';
 
 export function StarIcon({ filled }: { filled: boolean }) {
   return (
@@ -30,7 +31,7 @@ export function RoomRow({ room, onPick, favourite, onToggleFavourite, hint }: {
         <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full bg-[var(--ui-primary-soft)] px-1.5 text-xs font-bold text-[var(--ui-primary)]">{room.label}</span>
         <span className="min-w-0">
           <span className="block truncate font-semibold">{room.name ?? `Room ${room.label}`}</span>
-          {hint && <span className="block truncate text-xs text-[var(--ui-muted)]">{hint}</span>}
+          {(hint || roomPlace(room)) && <span className="block truncate text-xs text-[var(--ui-muted)]">{[roomPlace(room), hint].filter(Boolean).join(' · ')}</span>}
         </span>
       </button>
       {onToggleFavourite && (

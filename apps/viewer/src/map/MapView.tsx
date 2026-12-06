@@ -16,14 +16,14 @@ import {
   polygonCenter,
   stepAtDistance,
   stepStart,
-  trackSlice,
-  type Floor,
+  trackPartsOnFloor,
   type Point,
   type RouteTrack,
   type Theme,
 } from '@campus-nav/core';
 import { boundsOf, fromLngLat, toLngLat, zoomForPxPerMeter } from './adapter';
-import { buildStyle, flowDashFrames, layerVisibility, lineFeature, restyle, LAYERS, SOURCES, emptyCollection } from './style';
+import { buildStyle, gpsFeature, flowDashFrames, layerVisibility, linesFeature, restyle, LAYERS, SOURCES, emptyCollection } from './style';
+import type { Scene } from './scene';
 import { LabelLayer } from './LabelLayer';
 import type { NavEngine } from '../nav/useNavEngine';
 
@@ -40,7 +40,7 @@ export interface MapViewHandle {
 }
 
 interface Props {
-  floor: Floor;
+  scene: Scene; // the floor being shown (or outdoors)
   theme: Theme;
   track: RouteTrack | null;
   engine: NavEngine;
@@ -54,8 +54,9 @@ interface Props {
   onFollowChange: (following: boolean) => void;
   onBearingChange: (bearingDeg: number) => void;
   facingHeading: () => number | null; // phone direction in map degrees (Facing mode), null if unknown
-  here: { point: Point; headingDeg: number } | null; // where you are when there is no route yet (e.g. a scanned sticker)
+  here: { point: Point; headingDeg: number; floorId: string } | null; // where you are when there is no route yet (e.g. a scanned sticker)
   isWalking: () => boolean;
+  gps: { point: Point; accuracyM: number } | null; // the GPS dot (outdoors only)
 }
 
 const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
@@ -90,6 +91,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const facingDisplay = useRef<number | null>(null); // smoothed phone direction shown by the map
   const appliedStyle = useRef<ReturnType<typeof buildStyle> | null>(null); // the style the map shows now
   const styledTheme = useRef(props.theme);
+  const shownScene = useRef(props.scene); // the scene the map shows now
+  const markerOnFloor = useRef(true);
 
   const setFollowing = (value: boolean) => {
     if (following.current === value) return;
@@ -180,13 +183,14 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   useImperativeHandle(ref, () => ({
     overview() {
       const map = mapRef.current;
-      const { track, floor, destRoomId, theme, threeD, padTop, padBottom, reducedMotion } = propsRef.current;
+      const { track, scene, destRoomId, theme, threeD, padTop, padBottom, reducedMotion } = propsRef.current;
       if (!map || !track) return;
       setFollowing(false);
-      const dest = floor.rooms.find((r) => r.id === destRoomId);
+      const dest = scene.floor.rooms.find((r) => r.id === destRoomId);
       const p = theme.camera.overviewPaddingPx;
       // Fit the route + destination (north up) into the area between the panels.
-      const pts = [...track.points, ...(dest?.polygon ?? [])];
+      const onFloor = trackPartsOnFloor(track, scene.floorId).flat();
+      const pts = [...(onFloor.length ? onFloor : track.points), ...(dest?.polygon ?? [])];
       const xs = pts.map((q) => q.x);
       const ys = pts.map((q) => q.y);
       const widthM = Math.max(1, Math.max(...xs) - Math.min(...xs));
@@ -215,11 +219,12 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     },
   }));
 
-  // 1. Create the map once per floor.
+  // 1. Create the map once; other floors swap their data in (1c).
   useEffect(() => {
-    const { floor, theme, threeD } = propsRef.current;
-    const allPoints: Point[] = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes];
-    appliedStyle.current = buildStyle(floor, theme, threeD);
+    const { scene, theme, threeD } = propsRef.current;
+    const allPoints: Point[] = scene.slab.length ? scene.slab : [...scene.floor.rooms.flatMap((r) => r.polygon), ...scene.floor.nodes];
+    shownScene.current = scene;
+    appliedStyle.current = buildStyle(scene, theme, threeD);
     styledTheme.current = theme;
     const map = new MapLibreMap({
       container: containerRef.current!,
@@ -246,7 +251,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
     map.on('load', () => {
       readyRef.current = true;
-      labelsRef.current = new LabelLayer(map, floor, theme);
+      labelsRef.current = new LabelLayer(map, shownScene.current.floor, propsRef.current.theme);
       labelsRef.current.setThreeD(propsRef.current.threeD);
       marker.setLngLat(toLngLat(allPoints[0])).addTo(map);
     });
@@ -267,27 +272,76 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       readyRef.current = false;
       cam.current = null;
     };
-  }, [props.floor]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 1b. A new theme (Design Studio preview): restyle in place, changing only what differs.
   useEffect(() => {
     if (styledTheme.current === props.theme) return;
     styledTheme.current = props.theme;
     whenReady((map) => {
-      const { floor, theme, threeD } = propsRef.current;
+      const { theme, threeD } = propsRef.current;
       if (styledTheme.current !== theme) return; // a newer theme is already on its way
-      const style = buildStyle(floor, theme, threeD);
+      const style = buildStyle(shownScene.current, theme, threeD);
       if (appliedStyle.current) restyle(map, appliedStyle.current, style);
       appliedStyle.current = style;
       if (import.meta.env.DEV) Object.assign(window, { __restyledAt: performance.now() }); // for automated checks
       map.setMinZoom(zoomForPxPerMeter(theme.camera.minPxPerMeter));
       map.setMaxZoom(zoomForPxPerMeter(theme.camera.maxPxPerMeter));
-      labelsRef.current?.setTheme(floor, theme);
+      labelsRef.current?.setTheme(shownScene.current.floor, theme);
       lastStep.current = -1; // redraw the current step and label priorities next frame
       dashFrame.current = -1;
       fadeCheckAt.current = 0;
     });
   }, [props.theme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 1c. Another floor (or outdoors): swap the geometry, labels and route parts in place.
+  useEffect(() => {
+    if (shownScene.current === props.scene) return;
+    whenReady((map) => {
+      const { scene, theme, threeD } = propsRef.current;
+      if (shownScene.current === scene) return;
+      shownScene.current = scene;
+      const style = buildStyle(scene, theme, threeD);
+      if (appliedStyle.current) restyle(map, appliedStyle.current, style);
+      appliedStyle.current = style;
+      labelsRef.current?.destroy();
+      labelsRef.current = new LabelLayer(map, scene.floor, theme);
+      labelsRef.current.setThreeD(threeD);
+      if (arrivedRoom.current) arrivedRoom.current = null;
+      fade.current.clear();
+      drawRoute(map);
+      lastStep.current = -1;
+      fadeCheckAt.current = 0;
+      if (import.meta.env.DEV) Object.assign(window, { __shownFloor: scene.floorId }); // for automated checks
+    });
+  }, [props.scene]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The route parts and destination on the floor being shown. */
+  const drawRoute = (map: MapLibreMap) => {
+    const { track } = propsRef.current;
+    const floorId = shownScene.current.floorId;
+    const route = map.getSource(SOURCES.route) as GeoJSONSource;
+    const dest = map.getSource(SOURCES.destination) as GeoJSONSource;
+    if (!track) {
+      route.setData(emptyCollection());
+      dest.setData(emptyCollection());
+      return;
+    }
+    route.setData(linesFeature(trackPartsOnFloor(track, floorId)));
+    const end = track.points[track.points.length - 1];
+    const endFloor = track.floorIds[track.floorIds.length - 1];
+    dest.setData(
+      endFloor === floorId ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: toLngLat(end) } }] } : emptyCollection(),
+    );
+  };
+
+  // 1d. The GPS dot (outdoors only; the app passes null indoors).
+  useEffect(() => {
+    whenReady((map) => {
+      const gps = propsRef.current.gps;
+      (map.getSource(SOURCES.gps) as GeoJSONSource).setData(gps && shownScene.current.outdoor ? gpsFeature(gps.point, gps.accuracyM) : emptyCollection());
+    });
+  }, [props.gps, props.scene]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 2. Gestures allowed in each camera mode.
   useEffect(() => {
@@ -331,12 +385,9 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     lastMarker.current = { x: NaN, y: NaN, heading: NaN };
     fadeCheckAt.current = 0;
     whenReady((map) => {
-      const route = map.getSource(SOURCES.route) as GeoJSONSource;
-      const dest = map.getSource(SOURCES.destination) as GeoJSONSource;
       const step = map.getSource(SOURCES.routeStep) as GeoJSONSource;
+      drawRoute(map);
       if (!track) {
-        route.setData(emptyCollection());
-        dest.setData(emptyCollection());
         step.setData(emptyCollection());
         const here = propsRef.current.here;
         if (!here) {
@@ -349,9 +400,6 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         easeToFollow(false);
         return;
       }
-      route.setData(lineFeature(track.points));
-      const end = track.points[track.points.length - 1];
-      dest.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: toLngLat(end) } }] });
       const start = pointAtDistance(track, 0);
       heading.current = start.headingDeg;
       markerRef.current?.setLngLat(toLngLat(start)).setRotation(start.headingDeg).addTo(map);
@@ -360,29 +408,44 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     });
   }, [props.track, props.here?.point.x, props.here?.point.y, props.here?.headingDeg]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 4b. No route and no position yet (start screen, shared link): show the whole floor above the sheet.
-  useEffect(() => {
-    if (props.track || props.here) return;
-    whenReady((map) => {
-      const { floor, padTop, padBottom, theme, threeD } = propsRef.current;
-      const pts = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes];
-      const p = theme.camera.overviewPaddingPx;
-      const controls = 56; // keep the floor clear of the button column on the right
-      map.fitBounds(boundsOf(pts), {
-        padding: { top: padTop + p, bottom: padBottom + p, left: p, right: p + controls },
-        bearing: 0,
-        pitch: threeD ? theme.camera.threeDPitchDeg : 0,
-        animate: false,
-      });
+  /** Shows the whole floor being shown above the sheet. */
+  const fitFloor = (map: MapLibreMap) => {
+    const { scene, padTop, padBottom, theme, threeD } = propsRef.current;
+    const pts = [...scene.floor.rooms.flatMap((r) => r.polygon), ...scene.floor.nodes];
+    if (!pts.length) return;
+    const p = theme.camera.overviewPaddingPx;
+    const controls = 56; // keep the floor clear of the button column on the right
+    map.fitBounds(boundsOf(pts), {
+      padding: { top: padTop + p, bottom: padBottom + p, left: p, right: p + controls },
+      bearing: 0,
+      pitch: threeD ? theme.camera.threeDPitchDeg : 0,
+      animate: false,
     });
-  }, [props.track, props.here, props.padBottom, props.padTop]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+
+  /** Where "you are" is: on the route, or the spot you scanned. */
+  const youFloor = () => {
+    const { track, here, engine } = propsRef.current;
+    return track ? pointAtDistance(track, engine.state.distance).floorId : (here?.floorId ?? null);
+  };
+
+  // 4b. No route and no position yet (start screen, shared link), or looking at another floor than
+  // yours: show the whole floor above the sheet.
+  useEffect(() => {
+    if ((props.track || props.here) && youFloor() === props.scene.floorId) return;
+    whenReady((map) => {
+      if (propsRef.current.track || propsRef.current.here) setFollowing(false);
+      fitFloor(map);
+    });
+  }, [props.track, props.here, props.padBottom, props.padTop, props.scene]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 5. Every frame.
   useEffect(() => {
     const frames = flowDashFrames(props.theme.route.flowDash);
     return props.engine.subscribe(({ distance, dt, now }) => {
       const map = mapRef.current;
-      const { track, here, theme, reducedMotion, keepRoomsForStep, destRoomId, floor } = propsRef.current;
+      const { track, here, theme, reducedMotion, keepRoomsForStep, destRoomId } = propsRef.current;
+      const floor = shownScene.current.floor;
       if (!map || !readyRef.current || (!track && !here)) return;
 
       // Facing mode: smooth the phone direction (dead band; calmer while walking).
@@ -396,7 +459,13 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       }
 
       // Marker: on the route; the cone shows the walking direction, or where the phone faces in Facing mode.
-      const pos = track ? pointAtDistance(track, distance) : { ...here!.point, headingDeg: here!.headingDeg };
+      const pos = track ? pointAtDistance(track, distance) : { ...here!.point, headingDeg: here!.headingDeg, floorId: here!.floorId };
+      // The marker shows only on its own floor (looking at another floor, it's elsewhere).
+      const onFloor = pos.floorId === shownScene.current.floorId;
+      if (onFloor !== markerOnFloor.current) {
+        markerOnFloor.current = onFloor;
+        markerRef.current?.getElement().classList.toggle('nav-marker--elsewhere', !onFloor);
+      }
       const coneTarget = facingDisplay.current ?? pos.headingDeg;
       const hk = reducedMotion || facingDisplay.current !== null ? 1 : 1 - Math.exp(-dt * theme.marker.headingRate);
       heading.current = lerpAngleDeg(heading.current, coneTarget, hk);
@@ -410,7 +479,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       const stepIndex = track ? stepAtDistance(track, distance) : -1;
       if (track && stepIndex !== lastStep.current) {
         lastStep.current = stepIndex;
-        (map.getSource(SOURCES.routeStep) as GeoJSONSource).setData(lineFeature(trackSlice(track, stepStart(track, stepIndex), track.stepEnds[stepIndex])));
+        (map.getSource(SOURCES.routeStep) as GeoJSONSource).setData(linesFeature(trackPartsOnFloor(track, shownScene.current.floorId, stepStart(track, stepIndex), track.stepEnds[stepIndex])));
         const priorities = new Map<string, number>();
         for (const id of keepRoomsForStep(stepIndex)) priorities.set(id, 1e6);
         if (destRoomId) priorities.set(destRoomId, 2e6);

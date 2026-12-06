@@ -11,6 +11,7 @@ interface Props {
   bearing: number;
   onResetNorth: () => void;
   top: number;
+  children?: ReactNode; // more buttons under the column (floor picker, GPS)
 }
 
 const btn = 'grid h-11 w-11 place-items-center rounded-full shadow-[var(--ui-shadow)] transition-colors';
@@ -96,6 +97,7 @@ export default function MapControls(p: Props) {
           </svg>
         </button>
       )}
+      {p.children}
     </div>
   );
 }

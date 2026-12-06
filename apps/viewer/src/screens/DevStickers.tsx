@@ -2,7 +2,8 @@
 // Each code holds the full link (…/q/<shortId>) so a phone's normal camera opens the viewer.
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { floor } from '../data/floor';
+import { allStickers } from '@campus-nav/core';
+import { campus } from '../data/floor';
 
 function defaultBase(): string {
   return location.origin;
@@ -16,7 +17,7 @@ export default function DevStickers() {
   useEffect(() => {
     let alive = true;
     Promise.all(
-      floor.qrRecords.map(async (q) => [q.shortId, await QRCode.toString(link(q.shortId), { type: 'svg', errorCorrectionLevel: 'M', margin: 2 })] as const),
+      allStickers(campus).map(async (q) => [q.shortId, await QRCode.toString(link(q.shortId), { type: 'svg', errorCorrectionLevel: 'M', margin: 2 })] as const),
     ).then((pairs) => alive && setSvgs(Object.fromEntries(pairs)));
     return () => {
       alive = false;
@@ -26,7 +27,7 @@ export default function DevStickers() {
   return (
     <main className="dev-stickers min-h-dvh bg-white p-6 font-[family-name:var(--ui-font)] text-black">
       <header className="no-print mb-6 grid gap-3">
-        <h1 className="text-2xl font-bold">Test stickers ({floor.qrRecords.length})</h1>
+        <h1 className="text-2xl font-bold">Test stickers ({allStickers(campus).length})</h1>
         <p className="text-sm text-neutral-600">
           Print at 100% scale (no “fit to page”). Each sticker is printed at its stored size. Stick it on the wall at the stored height, facing into the corridor.
         </p>
@@ -40,7 +41,7 @@ export default function DevStickers() {
       </header>
 
       <div className="flex flex-wrap gap-6">
-        {floor.qrRecords.map((q) => (
+        {allStickers(campus).map((q) => (
           <figure key={q.shortId} className="sticker break-inside-avoid border border-dashed border-neutral-400 p-3" style={{ width: `${q.sizeMm + 10}mm` }}>
             <div aria-label={`QR code for ${link(q.shortId)}`} style={{ width: `${q.sizeMm}mm`, height: `${q.sizeMm}mm` }} className="[&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svgs[q.shortId] ?? '' }} />
             <figcaption className="mt-1 text-[9pt] leading-tight">

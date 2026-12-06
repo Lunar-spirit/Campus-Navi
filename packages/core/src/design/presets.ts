@@ -20,6 +20,7 @@ function make(id: string, name: string, description: string, changes: unknown): 
 
 export const themePresets: ThemePreset[] = [
   make('clean', 'Clean', 'Crisp white floor, soft cool rooms and a strong blue route.', {
+    outdoor: { ground: '#e6eee0', path: '#ffffff', pathOutline: '#d5dbe3', building: '#e3e7ee', buildingOutline: '#b6bfcc' },
     map: { background: '#eef1f5', floor: '#ffffff', floorOutline: '#d5dbe3', light: { intensity: 0.3 } },
     rooms: {
       types: {
@@ -57,6 +58,7 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('dark', 'Dark', 'Easy on the eyes at night: deep blue floor and a glowing cyan route.', {
+    outdoor: { ground: '#0f1a1a', path: '#232c45', pathOutline: '#3a4566', building: '#1c2440', buildingOutline: '#46527a', gpsColor: '#38bdf8' },
     map: { background: '#0b1020', floor: '#161d31', floorOutline: '#2a3350', light: { color: '#cfd8ff', intensity: 0.25 } },
     rooms: {
       types: {
@@ -106,6 +108,7 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('high-contrast', 'High contrast', 'Black outlines, big bold text and a yellow route in a black casing.', {
+    outdoor: { ground: '#d9d9d9', path: '#ffffff', pathOutline: '#000000', building: '#bdbdbd', buildingOutline: '#000000', gpsColor: '#0047ff', gpsAccuracyOpacity: 0.2 },
     map: { background: '#d9d9d9', floor: '#ffffff', floorOutline: '#000000', light: { intensity: 0.2 } },
     rooms: {
       types: {
@@ -164,6 +167,7 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('pastel', 'Pastel', 'Soft candy colours on a warm cream floor, with a violet route.', {
+    outdoor: { ground: '#eaf3e4', path: '#fffaf5', pathOutline: '#eadccf', building: '#f1e4f3', buildingOutline: '#d6bfd9' },
     map: { background: '#f6ede6', floor: '#fffaf5', floorOutline: '#eadccf', light: { color: '#fff4ea', intensity: 0.3 } },
     rooms: {
       types: {
@@ -205,6 +209,7 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('game', 'Game', 'Bold toy-like blocks, thick outlines and a fast flowing yellow route.', {
+    outdoor: { ground: '#7fd26b', path: '#fff4d1', pathOutline: '#1f2a44', building: '#ffd166', buildingOutline: '#1f2a44', gpsColor: '#ff4fa3' },
     map: { background: '#3f6fd8', floor: '#fff4d1', floorOutline: '#1f2a44', floorMarginM: 4, light: { intensity: 0.45, altitudeDeg: 35 } },
     rooms: {
       types: {
@@ -266,6 +271,7 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('minimal', 'Minimal', 'Quiet greys, flat low blocks, no icons, a thin black route.', {
+    outdoor: { ground: '#ececec', path: '#ffffff', pathOutline: '#dadada', building: '#dedede', buildingOutline: '#c4c4c4' },
     map: { background: '#ececec', floor: '#ffffff', floorOutline: '#dadada', light: { intensity: 0.35 } },
     rooms: {
       types: {

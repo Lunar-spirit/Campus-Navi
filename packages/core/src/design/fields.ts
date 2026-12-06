@@ -135,6 +135,23 @@ export const themeGroups: ThemeGroup[] = [
     ],
   },
   {
+    id: 'outdoor',
+    title: 'Outdoors and buildings',
+    description: 'The campus grounds, walkways between buildings, buildings seen from outside, and the GPS dot.',
+    fields: [
+      color('outdoor.ground', 'Grounds'),
+      color('outdoor.path', 'Walkways'),
+      color('outdoor.pathOutline', 'Walkway edge'),
+      num('outdoor.pathWidthPx', 'Walkway width', 2, 30, 1, 'px'),
+      color('outdoor.building', 'Buildings'),
+      color('outdoor.buildingOutline', 'Building edge'),
+      num('outdoor.buildingHeightM', 'Building height in 3D', 0, 30, 0.5, 'm'),
+      share('outdoor.contextOpacity', 'Surroundings seen from inside'),
+      color('outdoor.gpsColor', 'GPS dot'),
+      share('outdoor.gpsAccuracyOpacity', 'GPS accuracy circle'),
+    ],
+  },
+  {
     id: 'fading',
     title: 'Fading far rooms',
     description: 'Rooms away from you fade so the way ahead stands out.',

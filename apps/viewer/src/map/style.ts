@@ -3,17 +3,21 @@
 
 import type { FeatureCollection, Feature, Polygon, LineString } from 'geojson';
 import type { StyleSpecification, LayerSpecification } from 'maplibre-gl';
-import { mixColors, roomStyle, segmentFootprint, wallSegments, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { mixColors, segmentFootprint, wallSegments, type Point, type Theme } from '@campus-nav/core';
 import { toLngLats, toRing } from './adapter';
+import { sceneRoomStyle, type Scene } from './scene';
 
 export const SOURCES = {
   slab: 'floor-slab',
+  paths: 'paths',
+  context: 'context',
   rooms: 'rooms',
   wallLines: 'wall-lines',
   wallBlocks: 'wall-blocks',
   route: 'route',
   routeStep: 'route-step',
   destination: 'destination',
+  gps: 'gps',
 } as const;
 
 export const LAYERS = {
@@ -40,30 +44,42 @@ export const emptyCollection = (): FeatureCollection => ({ type: 'FeatureCollect
 
 /** A GeoJSON line for some points (used for the route sources). */
 export function lineFeature(points: Point[]): FeatureCollection<LineString> {
+  return linesFeature([points]);
+}
+
+/** Several separate lines (a route's parts on the floor being shown). */
+export function linesFeature(parts: Point[][]): FeatureCollection<LineString> {
   return {
     type: 'FeatureCollection',
-    features: points.length < 2 ? [] : [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: toLngLats(points) } }],
+    features: parts.filter((p) => p.length >= 2).map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: toLngLats(p) } })),
   };
 }
 
-/** All floor geometry as GeoJSON, with per-feature colours taken from the theme. */
-export function floorSources(floor: Floor, theme: Theme) {
-  const all = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes];
-  const m = theme.map.floorMarginM;
-  const minX = Math.min(...all.map((p) => p.x)) - m;
-  const minY = Math.min(...all.map((p) => p.y)) - m;
-  const maxX = Math.max(...all.map((p) => p.x)) + m;
-  const maxY = Math.max(...all.map((p) => p.y)) + m;
-  const slab: Feature<Polygon> = {
-    type: 'Feature',
-    properties: {},
-    geometry: { type: 'Polygon', coordinates: [toRing([{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }])] },
+/** All geometry of a scene as GeoJSON, with per-feature colours taken from the theme. */
+export function floorSources(scene: Scene, theme: Theme) {
+  const floor = scene.floor;
+  const slab: Feature<Polygon>[] = scene.slab.length
+    ? [
+        {
+          type: 'Feature',
+          properties: { fill: scene.outdoor ? theme.outdoor.ground : theme.map.floor, outline: scene.outdoor ? theme.outdoor.ground : theme.map.floorOutline },
+          geometry: { type: 'Polygon', coordinates: [toRing(scene.slab)] },
+        },
+      ]
+    : [];
+  const paths: FeatureCollection<LineString> = {
+    type: 'FeatureCollection',
+    features: scene.paths.map(([a, b]) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: toLngLats([a, b]) } })),
+  };
+  const context: FeatureCollection<Polygon> = {
+    type: 'FeatureCollection',
+    features: scene.context.map((ring) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } })),
   };
 
   const rooms: FeatureCollection<Polygon> = {
     type: 'FeatureCollection',
     features: floor.rooms.map((room) => {
-      const style = roomStyle(theme, room.type);
+      const style = sceneRoomStyle(theme, room);
       return {
         type: 'Feature',
         properties: {
@@ -93,7 +109,7 @@ export function floorSources(floor: Floor, theme: Theme) {
       .map((ring) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } })),
   };
 
-  return { slab: { type: 'FeatureCollection', features: [slab] } as FeatureCollection<Polygon>, rooms, wallLines, wallBlocks };
+  return { slab: { type: 'FeatureCollection', features: slab } as FeatureCollection<Polygon>, paths, context, rooms, wallLines, wallBlocks };
 }
 
 /** Light direction in MapLibre's [radial, azimuth, polar] form. */
@@ -118,8 +134,10 @@ export function flowDashFrames(dash: [number, number], frames = 16): number[][] 
 }
 
 /** The complete MapLibre style for one floor and theme (no network resources: works offline). */
-export function buildStyle(floor: Floor, theme: Theme, threeD: boolean): StyleSpecification {
-  const data = floorSources(floor, theme);
+export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSpecification {
+  const data = floorSources(scene, theme);
+  const o = theme.outdoor;
+  const around = scene.outdoor ? 1 : o.contextOpacity; // walkways seen from inside are faint
   const vis = layerVisibility(threeD);
   const fade = ['coalesce', ['feature-state', 'fade'], 0]; // 0 = normal, 1 = fully faded
   const arrived = ['boolean', ['feature-state', 'arrived'], false]; // destination reached
@@ -127,7 +145,22 @@ export function buildStyle(floor: Floor, theme: Theme, threeD: boolean): StyleSp
 
   const layers: LayerSpecification[] = [
     { id: 'background', type: 'background', paint: { 'background-color': theme.map.background } },
-    { id: 'floor-slab', type: 'fill', source: SOURCES.slab, paint: { 'fill-color': theme.map.floor, 'fill-outline-color': theme.map.floorOutline } },
+    { id: 'floor-slab', type: 'fill', source: SOURCES.slab, paint: { 'fill-color': ['get', 'fill'], 'fill-outline-color': ['get', 'outline'] } },
+    { id: 'context', type: 'fill', source: SOURCES.context, paint: { 'fill-color': o.building, 'fill-outline-color': o.buildingOutline, 'fill-opacity': o.contextOpacity } },
+    {
+      id: 'paths-casing',
+      type: 'line',
+      source: SOURCES.paths,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': o.pathOutline, 'line-width': o.pathWidthPx + 2, 'line-opacity': around },
+    },
+    {
+      id: 'paths',
+      type: 'line',
+      source: SOURCES.paths,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': o.path, 'line-width': o.pathWidthPx, 'line-opacity': around },
+    },
     {
       id: LAYERS.roomsFill,
       type: 'fill',
@@ -221,6 +254,26 @@ export function buildStyle(floor: Floor, theme: Theme, threeD: boolean): StyleSp
         'circle-pitch-alignment': 'map',
       },
     },
+    {
+      id: 'gps-accuracy',
+      type: 'fill',
+      source: SOURCES.gps,
+      filter: ['==', ['geometry-type'], 'Polygon'],
+      paint: { 'fill-color': o.gpsColor, 'fill-opacity': o.gpsAccuracyOpacity },
+    },
+    {
+      id: 'gps-dot',
+      type: 'circle',
+      source: SOURCES.gps,
+      filter: ['==', ['geometry-type'], 'Point'],
+      paint: {
+        'circle-color': o.gpsColor,
+        'circle-radius': theme.marker.dotSizePx / 2,
+        'circle-stroke-color': theme.marker.ringColor,
+        'circle-stroke-width': theme.marker.ringWidthPx,
+        'circle-pitch-alignment': 'map',
+      },
+    },
   ] as LayerSpecification[];
 
   return {
@@ -229,12 +282,15 @@ export function buildStyle(floor: Floor, theme: Theme, threeD: boolean): StyleSp
     light: { anchor: 'map', color: theme.map.light.color, intensity: theme.map.light.intensity, position: lightPosition(theme) },
     sources: {
       [SOURCES.slab]: { type: 'geojson', data: data.slab },
+      [SOURCES.paths]: { type: 'geojson', data: data.paths },
+      [SOURCES.context]: { type: 'geojson', data: data.context },
       [SOURCES.rooms]: { type: 'geojson', data: data.rooms, promoteId: 'id' },
       [SOURCES.wallLines]: { type: 'geojson', data: data.wallLines },
       [SOURCES.wallBlocks]: { type: 'geojson', data: data.wallBlocks },
       [SOURCES.route]: { type: 'geojson', data: emptyCollection() },
       [SOURCES.routeStep]: { type: 'geojson', data: emptyCollection() },
       [SOURCES.destination]: { type: 'geojson', data: emptyCollection() },
+      [SOURCES.gps]: { type: 'geojson', data: emptyCollection() },
     },
     layers,
   };
@@ -248,7 +304,7 @@ export interface RestylableMap {
   getSource(id: string): unknown;
 }
 
-const LIVE_SOURCES = new Set<string>([SOURCES.route, SOURCES.routeStep, SOURCES.destination]); // set by navigation, not the theme
+const LIVE_SOURCES = new Set<string>([SOURCES.route, SOURCES.routeStep, SOURCES.destination, SOURCES.gps]); // set by navigation, not the theme
 const ANIMATED_PAINT = new Set(['line-dasharray']); // the flowing dashes are stepped every frame
 
 /**
@@ -285,4 +341,20 @@ export function restyle(map: RestylableMap, prev: StyleSpecification, next: Styl
     changes++;
   }
   return changes;
+}
+
+/** The GPS dot and its accuracy circle (a 48-sided ring, in meters around the dot). */
+export function gpsFeature(point: Point, accuracyM: number): FeatureCollection {
+  const ring: Point[] = [];
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * 2 * Math.PI;
+    ring.push({ x: point.x + accuracyM * Math.cos(a), y: point.y + accuracyM * Math.sin(a) });
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [
+      { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } },
+      { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: toLngLats([point])[0] } },
+    ],
+  };
 }

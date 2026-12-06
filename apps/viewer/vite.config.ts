@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
+import { VitePWA } from 'vite-plugin-pwa';
 
 const WORKER_FILE = 'maplibre-gl-worker.mjs';
 
@@ -35,6 +36,30 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     maplibreWorker(),
+    // Offline: the service worker keeps the whole app (incl. the lazy map engine) after one visit.
+    // Map files are kept separately by the app (data/floor.ts), so a new map never needs a new app.
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: false, // registered in main.tsx (so the app knows when it's offline-ready)
+      manifest: {
+        name: 'Campus Nav',
+        short_name: 'Campus Nav',
+        description: 'Find your way around the campus',
+        display: 'standalone',
+        start_url: '/',
+        background_color: '#ffffff',
+        theme_color: '#4f46e5',
+        icons: [{ src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
+        globIgnores: ['maps/**'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // the map engine chunk is ~1.1 MB
+        navigateFallback: 'index.html', // /q/…, /to/…, /nav?… open offline too
+        navigateFallbackDenylist: [/^\/maps\//],
+        cleanupOutdatedCaches: true,
+      },
+    }),
     // Self-signed HTTPS so phones allow the camera; skipped in "http" mode (laptop checks only).
     ...(mode === 'http' ? [] : [basicSsl()]),
   ],
