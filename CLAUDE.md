@@ -18,7 +18,7 @@ theme), not new code.
 ## How to work (applies to every task)
 
 - **Work autonomously in parts.** After each part: add or update tests, run `npm test` and
-  `npm run build`, fix every failure, then `git commit` with a clear message.
+  `npm run build` (or `build:viewer` / `build:studio`; CI in `.github/workflows/ci.yml`), fix every failure, then `git commit` with a clear message.
 - **Don't explain code. Don't ask questions unless truly blocked**; pick sensible defaults and
   list them at the end.
 - **`packages/core/src/schema.ts` and `packages/core/src/theme.ts` change only when needed**, and
@@ -96,7 +96,10 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
   `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers).
-  Hosting must serve index.html for unknown paths (`apps/viewer/public/_redirects`).
+  `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: Cloudflare Pages from GitHub (`docs/DEPLOY.md`); no
+  `404.html`, so Pages serves index.html for deep links; caching in `public/_headers` (hashed assets and versioned maps
+  immutable, campus.json/sw.js/manifest always re-checked). Build-time env: `VITE_MAPS_URL` (map files folder, default
+  `/maps/`), `VITE_PUBLIC_URL` (viewer), `VITE_VIEWER_URL` (Studio preview). Studio protected by Cloudflare Access only.
 - Studio editing logic is pure and tested in `packages/core/src/editor/` (document, ops, lint, history,
   export/import, project); the Studio UI only turns clicks into meters (adapter) and calls it. Autosave: project
   in localStorage, plan images in IndexedDB (one per floor). "Send to the phone app" (dev only) writes the export

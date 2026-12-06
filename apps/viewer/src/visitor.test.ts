@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseLocation, pathFor, stickerIdFromScan, type Screen } from './router';
+import { mapsBase } from './data/mapsBase';
 import { MAX_RECENTS, addRecent, loadFavourites, loadRecents, toggleFavourite, type KeyValueStore } from './data/saved';
 
 describe('router', () => {
@@ -11,6 +12,14 @@ describe('router', () => {
     expect(parseLocation('/to/B1-F2-R214', '')).toEqual({ name: 'to', roomId: 'B1-F2-R214' });
     expect(parseLocation('/nav', '?from=qr:a3f9&to=B1-F2-R214')).toEqual({ name: 'nav', from: 'qr:a3f9', to: 'B1-F2-R214' });
     expect(parseLocation('/dev/qr', '')).toEqual({ name: 'dev-qr' });
+    expect(parseLocation('/test-qr', '')).toEqual({ name: 'dev-qr' });
+  });
+
+  it('map files come from VITE_MAPS_URL, or /maps/ on the site', () => {
+    expect(mapsBase(undefined, '/')).toBe('/maps/');
+    expect(mapsBase('  ', '/')).toBe('/maps/');
+    expect(mapsBase('https://maps.example.edu/campus', '/')).toBe('https://maps.example.edu/campus/');
+    expect(mapsBase('/published/', '/')).toBe('/published/');
   });
 
   it('unknown paths and incomplete nav links fall back to home', () => {

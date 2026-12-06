@@ -1,0 +1,34 @@
+# Runs the tests and both builds on every push and pull request. Cloudflare Pages deploys the sites
+# itself from GitHub (see docs/DEPLOY.md); a red check here means: don't trust that deploy.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:viewer
+      - run: npm run build:studio
+      - name: Hosting files are in the builds
+        run: |
+          test -f apps/viewer/dist/_headers
+          test -f apps/studio/dist/_headers
+          test ! -f apps/viewer/dist/404.html # a 404.html would turn off deep links on Cloudflare Pages

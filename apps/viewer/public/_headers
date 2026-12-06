@@ -1,0 +1,37 @@
+# Cloudflare Pages response headers for the viewer (see docs/DEPLOY.md).
+# Deep links (/q/…, /to/…, /nav?…) need no rule: with no 404.html, Pages serves index.html for any
+# path that isn't a file. Pages' default for everything else is "max-age=0, must-revalidate"
+# (always checked, cheap 304s): right for index.html, sw.js, the web manifest and campus.json.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Built app files have a content hash in their name: never change, keep for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/workbox-*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+# The service worker and the app manifest must always be fresh, or updates get stuck.
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache
+  Content-Type: application/manifest+json
+
+# Published map files are versioned (B1-F2.v7.json) and never change once published...
+/maps/*
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+# ...except the table of contents, which points at the newest version: always checked.
+/maps/campus.json
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/maps/theme.json
+  ! Cache-Control
+  Cache-Control: no-cache

@@ -6,6 +6,7 @@
 // Offline: map files are kept in the browser's Cache Storage. A visit opens the copy saved last time
 // straight away (fast QR links on weak signal, works in airplane mode) and checks for a newer map in
 // the background; a newer one is downloaded completely before "New map available" is offered.
+import { mapsBase } from './mapsBase';
 import {
   CampusManifestSchema,
   FloorSchema,
@@ -76,7 +77,8 @@ export function roomTitle(room: Room): string {
 const USE_SAMPLE_KEY = 'campus-nav:use-sample'; // set by tests to ignore published maps
 export const MAP_CACHE = 'campus-nav-maps';
 const base = import.meta.env.BASE_URL;
-const mapUrl = (file: string) => new URL(`${base}maps/${encodeURIComponent(file)}`, location.href).href;
+export const MAPS_BASE = mapsBase(import.meta.env.VITE_MAPS_URL, base); // VITE_MAPS_URL, or /maps/ on this site
+const mapUrl = (file: string) => new URL(`${MAPS_BASE}${encodeURIComponent(file)}`, location.href).href;
 /** Development reads the newest files first (the Studio publishes into public/maps while you work). */
 const CACHE_FIRST = !import.meta.env.DEV;
 

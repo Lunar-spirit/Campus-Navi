@@ -3,7 +3,7 @@
 //   /q/:shortId            a scanned sticker: "you are here", pick a destination
 //   /to/:roomId            a shared link: destination known, find out where you are
 //   /nav?from=…&to=…       navigating
-//   /dev/qr                printable sample stickers (development)
+//   /test-qr (or /dev/qr)  test QR codes for this site: open the app, and printable stickers
 // A start is "qr:<shortId>" (a sticker) or a room id ("I'm at room 201").
 import { useEffect, useState } from 'react';
 
@@ -20,7 +20,7 @@ export function parseLocation(pathname: string, search: string): Screen {
   if (parts[0] === 'q' && parts[1]) return { name: 'sticker', shortId: parts[1].toLowerCase() };
   if (parts[0] === 'to' && parts[1]) return { name: 'to', roomId: parts[1] };
   if (parts[0] === 'nav' && params.get('from') && params.get('to')) return { name: 'nav', from: params.get('from')!, to: params.get('to')! };
-  if (parts[0] === 'dev' && parts[1] === 'qr') return { name: 'dev-qr' };
+  if ((parts[0] === 'dev' && parts[1] === 'qr') || parts[0] === 'test-qr') return { name: 'dev-qr' };
   return { name: 'home', from: params.get('from') };
 }
 
@@ -35,7 +35,7 @@ export function pathFor(screen: Screen): string {
     case 'nav':
       return `/nav?from=${encodeURIComponent(screen.from)}&to=${encodeURIComponent(screen.to)}`;
     case 'dev-qr':
-      return '/dev/qr';
+      return '/test-qr';
   }
 }
 

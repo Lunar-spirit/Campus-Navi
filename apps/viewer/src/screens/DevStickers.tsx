@@ -1,17 +1,21 @@
-// DevStickers.tsx — /dev/qr: the sample stickers as printable QR codes (development only).
+// DevStickers.tsx — /test-qr (also /dev/qr): test QR codes for the site it runs on (live or local):
+// one that opens the app, and every sticker of the campus as printable codes.
 // Each code holds the full link (…/q/<shortId>) so a phone's normal camera opens the viewer.
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { allStickers } from '@campus-nav/core';
 import { campus } from '../data/floor';
 
+/** The live address (VITE_PUBLIC_URL at build time), else the address this page was opened on. */
 function defaultBase(): string {
-  return location.origin;
+  return (import.meta.env.VITE_PUBLIC_URL as string | undefined)?.trim() || location.origin;
 }
 
 export default function DevStickers() {
   const [base, setBase] = useState(defaultBase);
   const [svgs, setSvgs] = useState<Record<string, string>>({});
+  const [home, setHome] = useState('');
+  const root = `${base.replace(/\/+$/, '')}/`;
   const link = (shortId: string) => `${base.replace(/\/+$/, '')}/q/${shortId}`;
 
   useEffect(() => {
@@ -19,6 +23,7 @@ export default function DevStickers() {
     Promise.all(
       allStickers(campus).map(async (q) => [q.shortId, await QRCode.toString(link(q.shortId), { type: 'svg', errorCorrectionLevel: 'M', margin: 2 })] as const),
     ).then((pairs) => alive && setSvgs(Object.fromEntries(pairs)));
+    QRCode.toString(root, { type: 'svg', errorCorrectionLevel: 'M', margin: 2 }).then((svg) => alive && setHome(svg));
     return () => {
       alive = false;
     };
@@ -27,7 +32,14 @@ export default function DevStickers() {
   return (
     <main className="dev-stickers min-h-dvh bg-white p-6 font-[family-name:var(--ui-font)] text-black">
       <header className="no-print mb-6 grid gap-3">
-        <h1 className="text-2xl font-bold">Test stickers ({allStickers(campus).length})</h1>
+        <h1 className="text-2xl font-bold">Test QR codes</h1>
+        <section className="flex items-center gap-4 rounded border border-neutral-300 p-3" aria-label="Open this site">
+          <div aria-label={`QR code for ${root}`} className="h-32 w-32 shrink-0 [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: home }} />
+          <p className="text-sm">
+            Scan with a phone on mobile data (Wi-Fi off) to test the live site: <strong className="break-all font-mono">{root}</strong>. Then scan a sticker below: it should open “You are here”.
+          </p>
+        </section>
+        <h2 className="text-xl font-bold">Stickers ({allStickers(campus).length})</h2>
         <p className="text-sm text-neutral-600">
           Print at 100% scale (no “fit to page”). Each sticker is printed at its stored size. Stick it on the wall at the stored height, facing into the corridor.
         </p>
