@@ -16,6 +16,7 @@ export type ExportResult = { ok: true; files: ExportedMap; warnings: LintIssue[]
 export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
   const issues = lintFloor(doc.floor, doc.theme);
   const blocking = issues.filter((i) => i.severity === 'error').map((i) => i.message);
+  if (doc.floor.rooms.length === 0) blocking.unshift('There are no rooms yet. Draw at least one room (with a door on a path) before sending the map to phones.');
   if (doc.calibration && !doc.calibration.calibrated) blocking.unshift('The plan isn’t calibrated yet, so distances would be wrong. Use Calibrate on a wall you have measured.');
   if (blocking.length) return { ok: false, errors: blocking, issues };
 

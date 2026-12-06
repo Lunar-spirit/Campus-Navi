@@ -217,3 +217,34 @@ describe('room type choices', () => {
     expect(newRoomTypeId(theme, '123')).toBe('kind');
   });
 });
+
+describe('theme files', () => {
+  it('reads a whole theme, a partial one, a campus.json and a Studio project', async () => {
+    const { readThemeFile } = await import('./themeFile');
+    const game = themePresets.find((p) => p.id === 'game')!.theme;
+    expect(readThemeFile(game)).toEqual({ ok: true, theme: game });
+    const partial = readThemeFile({ route: { color: '#123456' } });
+    expect(partial.ok && partial.theme.route.color).toBe('#123456');
+    const campus = readThemeFile({ schemaVersion: 1, theme: themeOverride(game) });
+    expect(campus.ok && campus.theme).toEqual(game);
+    const project = readThemeFile({ ...createStudioDoc(), theme: game });
+    expect(project.ok && project.theme).toEqual(game);
+  });
+
+  it('explains what is wrong with a bad file', async () => {
+    const { readThemeFile } = await import('./themeFile');
+    expect(readThemeFile([1, 2])).toMatchObject({ ok: false });
+    expect(readThemeFile({ schemaVersion: 1 })).toEqual({ ok: false, error: 'This file has no theme in it.' });
+    const bad = readThemeFile({ fading: { opacity: 7 } });
+    expect(bad.ok).toBe(false);
+    expect(!bad.ok && bad.error).toMatch(/fading\.opacity/);
+  });
+});
+
+describe('export guard', () => {
+  it('refuses a floor with no rooms', () => {
+    const out = exportMap(createStudioDoc());
+    expect(out.ok).toBe(false);
+    expect(!out.ok && out.errors[0]).toMatch(/no rooms/);
+  });
+});

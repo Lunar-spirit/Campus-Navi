@@ -3,3 +3,4 @@ export * from './presets';
 export * from './readability';
 export * from './fields';
 export * from './demo';
+export * from './themeFile';

@@ -106,7 +106,7 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('high-contrast', 'High contrast', 'Black outlines, big bold text and a yellow route in a black casing.', {
-    map: { background: '#ffffff', floor: '#ffffff', floorOutline: '#000000', light: { intensity: 0.2 } },
+    map: { background: '#d9d9d9', floor: '#ffffff', floorOutline: '#000000', light: { intensity: 0.2 } },
     rooms: {
       types: {
         classroom: room('#cfe2ff', '#000000', 1.6),
@@ -260,33 +260,33 @@ export const themePresets: ThemePreset[] = [
       warningText: '#713f12',
       radiusPx: 28,
       buttonRadiusPx: 20,
-      shadow: '0 -4px 0 rgba(31,42,68,0.9)',
+      shadow: '0 0 0 2px rgba(31,42,68,0.9), 0 6px 0 rgba(31,42,68,0.25)',
       instructionSizePx: 21,
     },
   }),
 
   make('minimal', 'Minimal', 'Quiet greys, flat low blocks, no icons, a thin black route.', {
-    map: { background: '#f4f4f4', floor: '#ffffff', floorOutline: '#e4e4e4', light: { intensity: 0.15 } },
+    map: { background: '#ececec', floor: '#ffffff', floorOutline: '#dadada', light: { intensity: 0.35 } },
     rooms: {
       types: {
-        classroom: room('#f1f1f1', '#d2d2d2', 0.6),
-        lab: room('#f1f1f1', '#d2d2d2', 0.6, '🧪'),
-        office: room('#f1f1f1', '#d2d2d2', 0.6),
-        restroom: room('#ececec', '#cfcfcf', 0.6, '🚻'),
-        canteen: room('#f1f1f1', '#d2d2d2', 0.6, '🍴'),
-        library: room('#f1f1f1', '#d2d2d2', 0.6, '📚'),
-        hall: room('#f1f1f1', '#d2d2d2', 0.6),
-        stairs: room('#e6e6e6', '#c9c9c9', 0.4, '↕'),
-        elevator: room('#e6e6e6', '#c9c9c9', 0.4, '⇅'),
-        entrance: room('#ececec', '#cfcfcf', 0.3, '🚪'),
-        other: room('#f1f1f1', '#d2d2d2', 0.6),
+        classroom: room('#dadada', '#b4b4b4', 0.8),
+        lab: room('#dadada', '#b4b4b4', 0.8, '🧪'),
+        office: room('#dadada', '#b4b4b4', 0.8),
+        restroom: room('#d3d3d3', '#adadad', 0.8, '🚻'),
+        canteen: room('#dadada', '#b4b4b4', 0.8, '🍴'),
+        library: room('#dadada', '#b4b4b4', 0.8, '📚'),
+        hall: room('#dadada', '#b4b4b4', 0.8),
+        stairs: room('#cfcfcf', '#a9a9a9', 0.5, '↕'),
+        elevator: room('#cfcfcf', '#a9a9a9', 0.5, '⇅'),
+        entrance: room('#d3d3d3', '#adadad', 0.4, '🚪'),
+        other: room('#dadada', '#b4b4b4', 0.8),
       },
       outlineWidthPx: 1,
       extrusionOpacity: 1,
-      verticalGradient: false,
+      verticalGradient: true,
     },
     labels: { color: '#262626', haloColor: 'rgba(255,255,255,0.9)', haloWidthPx: 2, fontWeight: 600, showIcons: false, fontFamily: system },
-    walls: { color: '#a3a3a3', width2dPx: 1.5, heightM: 0.4, thicknessM: 0.1 },
+    walls: { color: '#8f8f8f', width2dPx: 1.5, heightM: 0.5, thicknessM: 0.1 },
     route: {
       color: '#111111',
       widthPx: 5,
@@ -302,7 +302,7 @@ export const themePresets: ThemePreset[] = [
       destinationRadiusPx: 7,
     },
     marker: { color: '#111111', ringColor: '#ffffff', dotSizePx: 18, coneColor: '#111111', coneOpacity: 0.22, shadow: '0 1px 4px rgba(0,0,0,0.25)' },
-    fading: { opacity: 0.35 },
+    fading: { opacity: 0.45 },
     ui: {
       fontFamily: system,
       sheet: '#ffffff',

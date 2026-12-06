@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "dev:http": "vite --mode http --port 5180 --strictPort",
+    "dev:http": "vite --mode http --host --port 5180 --strictPort",
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
     "test": "vitest run"

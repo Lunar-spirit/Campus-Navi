@@ -70,6 +70,19 @@ export class LabelLayer {
     this.update(true);
   }
 
+  /** A new theme: label text (icons), heights and spacing follow it; sizes are re-measured. */
+  setTheme(floor: Floor, theme: Theme): void {
+    this.theme = theme;
+    for (const l of this.labels) {
+      const room = floor.rooms.find((r) => r.id === l.id);
+      if (!room) continue;
+      l.el.textContent = roomMapLabel(theme, room);
+      l.heightM = roomStyle(theme, room.type).heightM;
+      l.width = 0; // font or size may have changed
+    }
+    requestAnimationFrame(() => this.update(true)); // after the new CSS variables apply
+  }
+
   setFaded(id: string, faded: boolean): void {
     this.labels.find((l) => l.id === id)?.el.classList.toggle('room-label--faded', faded);
   }

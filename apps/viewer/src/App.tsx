@@ -23,7 +23,9 @@ import PickDestination from './screens/PickDestination';
 import PickStart from './screens/PickStart';
 import Message from './screens/Message';
 import { ScanIcon } from './screens/icons';
-import { campus, floor, graph, pickableRooms, roomTitle, theme } from './data/floor';
+import { campus, floor, graph, pickableRooms, roomTitle } from './data/floor';
+import { useTheme } from './theme/useTheme';
+import { PREVIEW, PREVIEW_3D } from './preview';
 import { addRecent, loadFavourites, loadRecents, toggleFavourite } from './data/saved';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { useNavEngine } from './nav/useNavEngine';
@@ -36,6 +38,8 @@ const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is on
 const DevStickers = lazy(() => import('./screens/DevStickers'));
 
 const CAMERA_KEY = 'campus-nav:camera';
+const DEMO_SPEED = 2; // the Design Studio preview walks the demo route at 2×
+const DEMO_PAUSE_MS = 2500; // ...and waits this long at the destination before starting again
 
 /** Rooms whose name appears in a sentence, e.g. "Room 214" or "Restroom". */
 function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
@@ -46,6 +50,7 @@ function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
 }
 
 function loadCamera(): { mode: CameraMode; threeD: boolean } {
+  if (PREVIEW) return { mode: 'heading', threeD: PREVIEW_3D }; // no phone sensors in the Studio
   try {
     const v = JSON.parse(localStorage.getItem(CAMERA_KEY) ?? '{}');
     const modes: CameraMode[] = ['facing', 'north', 'heading', 'free'];
@@ -94,6 +99,7 @@ function Viewer() {
   const [scanFor, setScanFor] = useState<null | 'start' | 'lost'>(null);
   const [toast, setToast] = useState<string | null>(null);
   const reducedMotion = usePrefersReducedMotion();
+  const theme = useTheme();
 
   const mapRef = useRef<MapViewHandle>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -160,8 +166,27 @@ function Viewer() {
   }, [engine, camera.mode, sensors]);
 
   useEffect(() => {
-    engine.state.speedFactor = speed;
+    engine.state.speedFactor = PREVIEW ? DEMO_SPEED : speed;
   }, [engine, speed]);
+
+  // Design Studio preview: walk the demo route on a loop.
+  useEffect(() => {
+    if (!PREVIEW || !track) return;
+    let arrivedAt: number | null = null;
+    engine.state.startHold(1);
+    const stop = engine.subscribe(({ distance, now }) => {
+      if (distance < track.length - 0.01) return;
+      arrivedAt ??= now;
+      if (now - arrivedAt < DEMO_PAUSE_MS) return;
+      arrivedAt = null;
+      engine.state.setDistance(0);
+      engine.state.startHold(1);
+    });
+    return () => {
+      stop();
+      engine.state.stopHold();
+    };
+  }, [engine, track]);
 
   useEffect(() => {
     let alive = true;
@@ -188,6 +213,7 @@ function Viewer() {
 
   const changeCamera = (next: { mode: CameraMode; threeD: boolean }) => {
     setCamera(next);
+    if (PREVIEW) return;
     try {
       localStorage.setItem(CAMERA_KEY, JSON.stringify(next));
     } catch {
@@ -227,7 +253,7 @@ function Viewer() {
       // Short buzz when passing a turn (moving forward only).
       if (stepIndex > prevStep && distance > prevDistance) {
         const passedTurn = t.steps.slice(prevStep, stepIndex).some((s) => s.endAction === 'left' || s.endAction === 'right' || s.endAction === 'uturn');
-        if (passedTurn) navigator.vibrate?.(40);
+        if (passedTurn && !PREVIEW) navigator.vibrate?.(40);
       }
       prevStep = stepIndex;
       prevDistance = distance;
@@ -331,7 +357,7 @@ function Viewer() {
     } else navigate({ name: 'sticker', shortId });
   };
 
-  const devPanel = import.meta.env.DEV && screen.name === 'nav';
+  const devPanel = import.meta.env.DEV && screen.name === 'nav' && !PREVIEW;
   const padTop = devPanel ? 64 : 12;
   const pill = 'min-h-11 rounded-full px-4 text-sm font-semibold shadow-[var(--ui-shadow)]';
 

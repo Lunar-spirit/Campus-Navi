@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { FloorSchema, defaultTheme, resolveTheme } from '@campus-nav/core';
 import floorJson from '@campus-nav/core/samples/sample-floor.json';
 import { boundsOf, fromLngLat, pxPerMeterAtZoom, toLngLat, toRing, zoomForPxPerMeter } from './adapter';
-import { buildStyle, floorSources, flowDashFrames, layerVisibility, LAYERS } from './style';
+import { buildStyle, floorSources, flowDashFrames, layerVisibility, restyle, LAYERS, SOURCES } from './style';
 import { themeCssVars } from '../theme/cssVars';
 
 const floor = FloorSchema.parse(floorJson);
@@ -100,5 +100,47 @@ describe('theme CSS variables', () => {
     expect(vars['--ui-primary']).toBe('#112233');
     expect(vars['--fade-ms']).toBe('250ms');
     expect(Object.values(vars).every((v) => typeof v === 'string' && v.length > 0)).toBe(true);
+  });
+});
+
+describe('restyle (Design Studio preview)', () => {
+  const fakeMap = () => {
+    const calls: string[] = [];
+    const data: Record<string, unknown> = {};
+    return {
+      calls,
+      data,
+      setPaintProperty: (layer: string, name: string, value: unknown) => calls.push(`paint ${layer} ${name} ${JSON.stringify(value)}`),
+      setLayoutProperty: (layer: string, name: string) => calls.push(`layout ${layer} ${name}`),
+      setLight: () => calls.push('light'),
+      getSource: (id: string) => ({ setData: (d: unknown) => ((data[id] = d), calls.push(`data ${id}`)) }),
+    };
+  };
+
+  it('changes only what the new theme changes', () => {
+    const before = buildStyle(floor, defaultTheme, false);
+    const after = buildStyle(floor, resolveTheme({ route: { color: '#ff00aa' } }), false);
+    const map = fakeMap();
+    expect(restyle(map, before, after)).toBe(1);
+    expect(map.calls).toEqual(['paint route-line line-color "#ff00aa"']);
+  });
+
+  it('updates room colours and light, never the route data or the animated dashes', () => {
+    const before = buildStyle(floor, defaultTheme, true);
+    const after = buildStyle(
+      floor,
+      resolveTheme({ rooms: { types: { lab: { fill: '#000000' } } }, map: { light: { intensity: 0.9 } }, route: { flowDash: [2, 2] } }),
+      true,
+    );
+    const map = fakeMap();
+    restyle(map, before, after);
+    expect(map.calls).toContain(`data ${SOURCES.rooms}`);
+    expect(map.calls).toContain('light');
+    expect(map.calls.some((c) => c.includes(SOURCES.route) || c.includes('line-dasharray'))).toBe(false);
+  });
+
+  it('the same theme changes nothing', () => {
+    const map = fakeMap();
+    expect(restyle(map, buildStyle(floor, defaultTheme, false), buildStyle(floor, defaultTheme, false))).toBe(0);
   });
 });

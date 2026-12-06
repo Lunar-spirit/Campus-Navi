@@ -23,15 +23,35 @@ export let graph: Graph;
 export let pickableRooms: Room[];
 export let mapSource: 'published' | 'sample' = 'sample';
 
+const themeListeners = new Set<() => void>();
+
 function use(c: CampusManifest, f: Floor): void {
   campus = c;
   floor = f;
   theme = resolveTheme(c.theme);
+  themeListeners.forEach((l) => l());
   graph = buildGraph(f);
   pickableRooms = f.rooms.filter((r) => !r.hidden);
 }
 
 use(CampusManifestSchema.parse(sampleCampusJson), FloorSchema.parse(sampleFloorJson));
+
+/** Restyles the viewer while it runs (the Design Studio preview). */
+export function setTheme(next: Theme): void {
+  if (next === theme) return;
+  theme = next;
+  themeListeners.forEach((l) => l());
+}
+
+export function subscribeTheme(listener: () => void): () => void {
+  themeListeners.add(listener);
+  return () => themeListeners.delete(listener);
+}
+
+/** Shows a map handed over by the Design Studio preview (checked with the schemas first). */
+export function showMap(campusJson: unknown, floorJson: unknown): void {
+  use(CampusManifestSchema.parse(campusJson), FloorSchema.parse(floorJson));
+}
 
 const USE_SAMPLE_KEY = 'campus-nav:use-sample'; // set by tests to ignore published maps
 
@@ -45,7 +65,10 @@ export async function loadPublishedMap(): Promise<'published' | 'sample'> {
   const base = import.meta.env.BASE_URL;
   try {
     const res = await fetch(`${base}maps/campus.json`, { cache: 'no-cache' });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return 'sample';
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) {
+      await loadPublishedTheme(base);
+      return 'sample';
+    }
     const c = CampusManifestSchema.parse(await res.json());
     const entry = c.buildings[0]?.floors[0];
     if (!entry) return 'sample';
@@ -64,4 +87,18 @@ export async function loadPublishedMap(): Promise<'published' | 'sample'> {
 /** How a room is shown in lists: "214 · Physics Lab", or just "201". */
 export function roomTitle(room: Room): string {
   return room.name ? `${room.label} · ${room.name}` : room.label;
+}
+
+/**
+ * No published map yet, but a look sent from the Design Studio (maps/theme.json): show the sample
+ * floor in that look.
+ */
+async function loadPublishedTheme(base: string): Promise<void> {
+  try {
+    const res = await fetch(`${base}maps/theme.json`, { cache: 'no-cache' });
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return;
+    setTheme(resolveTheme(await res.json()));
+  } catch (e) {
+    console.warn('Published theme could not be loaded; using the sample look.', e);
+  }
 }

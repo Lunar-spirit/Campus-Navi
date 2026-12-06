@@ -1,6 +1,7 @@
 // MapView.tsx — the MapLibre map (loaded lazily, so it isn't in the first download).
-// Sources and layers are created once per floor/theme; every animation frame only moves the
-// marker, eases the camera, steps the route dashes and blends room fading.
+// Sources and layers are created once per floor; a new theme restyles them in place (the Design
+// Studio preview). Every animation frame only moves the marker, eases the camera, steps the route
+// dashes and blends room fading.
 
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from 'maplibre-gl';
@@ -22,7 +23,7 @@ import {
   type Theme,
 } from '@campus-nav/core';
 import { boundsOf, fromLngLat, toLngLat, zoomForPxPerMeter } from './adapter';
-import { buildStyle, flowDashFrames, layerVisibility, lineFeature, LAYERS, SOURCES, emptyCollection } from './style';
+import { buildStyle, flowDashFrames, layerVisibility, lineFeature, restyle, LAYERS, SOURCES, emptyCollection } from './style';
 import { LabelLayer } from './LabelLayer';
 import type { NavEngine } from '../nav/useNavEngine';
 
@@ -87,6 +88,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const fade = useRef(new Map<string, { value: number; target: number }>());
   const arrivedRoom = useRef<string | null>(null);
   const facingDisplay = useRef<number | null>(null); // smoothed phone direction shown by the map
+  const appliedStyle = useRef<ReturnType<typeof buildStyle> | null>(null); // the style the map shows now
+  const styledTheme = useRef(props.theme);
 
   const setFollowing = (value: boolean) => {
     if (following.current === value) return;
@@ -212,13 +215,15 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     },
   }));
 
-  // 1. Create the map once per floor/theme.
+  // 1. Create the map once per floor.
   useEffect(() => {
     const { floor, theme, threeD } = propsRef.current;
     const allPoints: Point[] = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes];
+    appliedStyle.current = buildStyle(floor, theme, threeD);
+    styledTheme.current = theme;
     const map = new MapLibreMap({
       container: containerRef.current!,
-      style: buildStyle(floor, theme, threeD),
+      style: appliedStyle.current,
       bounds: boundsOf(allPoints),
       fitBoundsOptions: { padding: 24 },
       minZoom: zoomForPxPerMeter(theme.camera.minPxPerMeter),
@@ -262,7 +267,27 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       readyRef.current = false;
       cam.current = null;
     };
-  }, [props.floor, props.theme]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.floor]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 1b. A new theme (Design Studio preview): restyle in place, changing only what differs.
+  useEffect(() => {
+    if (styledTheme.current === props.theme) return;
+    styledTheme.current = props.theme;
+    whenReady((map) => {
+      const { floor, theme, threeD } = propsRef.current;
+      if (styledTheme.current !== theme) return; // a newer theme is already on its way
+      const style = buildStyle(floor, theme, threeD);
+      if (appliedStyle.current) restyle(map, appliedStyle.current, style);
+      appliedStyle.current = style;
+      if (import.meta.env.DEV) Object.assign(window, { __restyledAt: performance.now() }); // for automated checks
+      map.setMinZoom(zoomForPxPerMeter(theme.camera.minPxPerMeter));
+      map.setMaxZoom(zoomForPxPerMeter(theme.camera.maxPxPerMeter));
+      labelsRef.current?.setTheme(floor, theme);
+      lastStep.current = -1; // redraw the current step and label priorities next frame
+      dashFrame.current = -1;
+      fadeCheckAt.current = 0;
+    });
+  }, [props.theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 2. Gestures allowed in each camera mode.
   useEffect(() => {

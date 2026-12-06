@@ -239,3 +239,50 @@ export function buildStyle(floor: Floor, theme: Theme, threeD: boolean): StyleSp
     layers,
   };
 }
+
+/** The parts of a map that restyle() uses (so tests can pass a fake). */
+export interface RestylableMap {
+  setPaintProperty(layer: string, name: string, value: unknown): unknown;
+  setLayoutProperty(layer: string, name: string, value: unknown): unknown;
+  setLight(light: NonNullable<StyleSpecification['light']>): unknown;
+  getSource(id: string): unknown;
+}
+
+const LIVE_SOURCES = new Set<string>([SOURCES.route, SOURCES.routeStep, SOURCES.destination]); // set by navigation, not the theme
+const ANIMATED_PAINT = new Set(['line-dasharray']); // the flowing dashes are stepped every frame
+
+/**
+ * Applies a new theme's style to a running map by changing only what differs (paint, layout, light,
+ * floor geometry). No style reload, so the camera, route, fading and arrival highlight stay as they are.
+ */
+export function restyle(map: RestylableMap, prev: StyleSpecification, next: StyleSpecification): number {
+  let changes = 0;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const prevLayers = new Map(prev.layers.map((l) => [l.id, l]));
+  for (const layer of next.layers) {
+    const before = prevLayers.get(layer.id) as { paint?: Record<string, unknown>; layout?: Record<string, unknown> } | undefined;
+    const after = layer as { paint?: Record<string, unknown>; layout?: Record<string, unknown> };
+    for (const [key, value] of Object.entries(after.paint ?? {})) {
+      if (ANIMATED_PAINT.has(key) || same(before?.paint?.[key], value)) continue;
+      map.setPaintProperty(layer.id, key, value);
+      changes++;
+    }
+    for (const [key, value] of Object.entries(after.layout ?? {})) {
+      if (key === 'visibility' || same(before?.layout?.[key], value)) continue; // 2D/3D is switched separately
+      map.setLayoutProperty(layer.id, key, value);
+      changes++;
+    }
+  }
+  if (next.light && !same(prev.light, next.light)) {
+    map.setLight(next.light);
+    changes++;
+  }
+  for (const [id, source] of Object.entries(next.sources)) {
+    if (LIVE_SOURCES.has(id)) continue;
+    const data = (source as { data?: unknown }).data;
+    if (same((prev.sources[id] as { data?: unknown } | undefined)?.data, data)) continue;
+    (map.getSource(id) as { setData?: (d: unknown) => void } | undefined)?.setData?.(data);
+    changes++;
+  }
+  return changes;
+}
