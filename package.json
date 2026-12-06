@@ -12,7 +12,8 @@
     "build": "npm run build -w @campus-nav/core -w @campus-nav/viewer -w @campus-nav/studio",
     "screenshots": "node scripts/screenshots.mjs",
     "check:nav": "node scripts/nav-check.mjs",
-    "check:facing": "node scripts/facing-check.mjs"
+    "check:facing": "node scripts/facing-check.mjs",
+    "check:visitor": "node scripts/visitor-check.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.2"

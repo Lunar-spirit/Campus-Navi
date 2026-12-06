@@ -1,21 +1,42 @@
-// App.tsx — the viewer's main screen: picks the route, owns the navigation engine, and wires
-// the (lazy-loaded) map, the controls and the bottom sheet together.
+// App.tsx — the viewer: reads the URL (scanned sticker, shared link, navigation), keeps the
+// (lazy-loaded) map underneath, and shows the right sheet on top of it.
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { buildTrack, distanceToStepEnd, findRoute, makeSteps, pointAtDistance, stepAtDistance, type Room } from '@campus-nav/core';
+import {
+  buildTrack,
+  defaultPresets,
+  distanceToStepEnd,
+  findRoute,
+  headingFacingSticker,
+  makeSteps,
+  nearestRoom,
+  pointAtDistance,
+  presetRooms,
+  stepAtDistance,
+  type Preset,
+  type Room,
+} from '@campus-nav/core';
 import type { CameraMode, MapViewHandle } from './map/MapView';
 import DevPanel from './components/DevPanel';
 import MapControls from './components/MapControls';
 import NavSheet, { type NavUi } from './components/NavSheet';
-import { floor, graph, pickableRooms, roomTitle, theme } from './data/floor';
+import PickDestination from './screens/PickDestination';
+import PickStart from './screens/PickStart';
+import Message from './screens/Message';
+import { ScanIcon } from './screens/icons';
+import { campus, floor, graph, pickableRooms, roomTitle, theme } from './data/floor';
+import { addRecent, loadFavourites, loadRecents, toggleFavourite } from './data/saved';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { useNavEngine } from './nav/useNavEngine';
 import { useDeviceHeading } from './nav/useDeviceHeading';
 import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
+import { navigate, pathFor, useScreen } from './router';
 
 const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
+const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is only downloaded when scanning
+const DevStickers = lazy(() => import('./screens/DevStickers'));
 
-const DEV_PANEL_SPACE = 64; // pixels at the top covered by the (closed) dev panel
 const CAMERA_KEY = 'campus-nav:camera';
+const presets: Preset[] = campus.presets ?? defaultPresets;
 
 /** Rooms whose name appears in a sentence, e.g. "Room 214" or "Restroom". */
 function roomsNamedIn(text: string | undefined, rooms: Room[]): string[] {
@@ -36,9 +57,31 @@ function loadCamera(): { mode: CameraMode; threeD: boolean } {
   }
 }
 
+/** A start: "qr:<shortId>" (a sticker) or a room id. Null when unknown. */
+function resolveStart(ref: string | null) {
+  if (!ref) return null;
+  if (ref.startsWith('qr:')) {
+    const qr = floor.qrRecords.find((q) => q.shortId === ref.slice(3).toLowerCase());
+    return qr ? { kind: 'qr' as const, qr, nodeId: qr.nodeId, facing: headingFacingSticker(qr.bearing) } : null;
+  }
+  const room = floor.rooms.find((r) => r.id === ref && !r.hidden);
+  return room ? { kind: 'room' as const, room, nodeId: room.doorNodes[0], facing: null } : null;
+}
+
 export default function App() {
-  const [startId, setStartId] = useState('B1-F2-R201');
-  const [destId, setDestId] = useState('B1-F2-R214');
+  const screen = useScreen();
+  if (screen.name === 'dev-qr') {
+    return (
+      <Suspense fallback={null}>
+        <DevStickers />
+      </Suspense>
+    );
+  }
+  return <Viewer />;
+}
+
+function Viewer() {
+  const screen = useScreen();
   const [mode, setMode] = useState<NavMode>(loadNavMode);
   const [arSupported, setArSupported] = useState(false);
   const [camera, setCamera] = useState(loadCamera);
@@ -47,6 +90,10 @@ export default function App() {
   const [following, setFollowing] = useState(true);
   const [sheetHeight, setSheetHeight] = useState(300);
   const [ui, setUi] = useState<NavUi>({ stepIndex: 0, toStepEnd: 0, remaining: 0, arrived: false, atStart: true });
+  const [favourites, setFavourites] = useState(() => loadFavourites());
+  const [recents, setRecents] = useState(() => loadRecents());
+  const [scanFor, setScanFor] = useState<null | 'start' | 'lost'>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
   const mapRef = useRef<MapViewHandle>(null);
@@ -54,19 +101,31 @@ export default function App() {
   const scrubberRef = useRef<HTMLInputElement>(null);
   const scrubbing = useRef(false);
 
-  // Route → steps → track (recomputed only when the rooms change).
-  // The start is a room, or a scanned sticker ("qr:<shortId>").
-  const startSticker = startId.startsWith('qr:') ? floor.qrRecords.find((q) => `qr:${q.shortId}` === startId) ?? null : null;
+  // What the URL says: where you are (start) and where you're going (to).
+  const fromRef = screen.name === 'nav' ? screen.from : screen.name === 'sticker' ? `qr:${screen.shortId}` : screen.name === 'home' ? screen.from : null;
+  const toId = screen.name === 'nav' ? screen.to : screen.name === 'to' ? screen.roomId : null;
+  const start = resolveStart(fromRef);
+  const dest = toId ? (floor.rooms.find((r) => r.id === toId && !r.hidden) ?? null) : null;
+  const stickerUnknown = !!fromRef?.startsWith('qr:') && !start;
+  const roomUnknown = !!toId && !dest;
+
+  // Route → steps (first step relative to the sticker you face) → track.
   const nav = useMemo(() => {
-    const startNode = startSticker ? startSticker.nodeId : floor.rooms.find((r) => r.id === startId)!.doorNodes[0];
-    const dest = floor.rooms.find((r) => r.id === destId)!;
-    const route = findRoute(graph, startNode, dest.doorNodes[0]);
+    if (screen.name !== 'nav' || !start || !dest) return null;
+    const route = findRoute(graph, start.nodeId, dest.doorNodes[0]);
     if (!route) return null;
-    const steps = makeSteps(route, floor);
+    const steps = makeSteps(route, floor, start.facing !== null ? { startFacingDeg: start.facing } : {});
     return { route, steps, track: buildTrack(route, floor, steps) };
-  }, [startId, destId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [screen.name, fromRef, toId]); // eslint-disable-line react-hooks/exhaustive-deps
   const track = nav?.track ?? null;
   const engine = useNavEngine(track, reducedMotion);
+
+  // "You are here" before a route exists (after a scan, or a room you said you're at).
+  const here = useMemo(() => {
+    if (track || !start) return null;
+    const node = floor.nodes.find((n) => n.id === start.nodeId)!;
+    return { point: { x: node.x, y: node.y }, headingDeg: start.facing ?? 0 };
+  }, [track, fromRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Facing mode: phone sensors (only running while Facing is chosen).
   const sensors = useDeviceHeading(camera.mode === 'facing');
@@ -74,13 +133,18 @@ export default function App() {
   const effectiveCamera: CameraMode = camera.mode === 'facing' && sensors.status !== 'active' ? 'heading' : camera.mode; // fallback: Route-up
 
   /** A sticker scan: you're facing its wall, so the facing direction is known exactly. */
-  const scanSticker = useCallback(
+  const anchorToSticker = useCallback(
     (shortId: string) => {
       const qr = floor.qrRecords.find((q) => q.shortId === shortId);
       if (qr) sensors.filter.anchorToSticker(qr.bearing);
     },
     [sensors.filter],
   );
+  // Opening a sticker link (camera app or in-app scan) anchors the facing direction once.
+  const stickerId = start?.kind === 'qr' ? start.qr.shortId : null;
+  useEffect(() => {
+    if (stickerId) anchorToSticker(stickerId);
+  }, [stickerId, anchorToSticker]);
 
   // No sticker yet: assume the phone faces along the route until a scan says otherwise.
   useEffect(() => {
@@ -108,6 +172,12 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 2500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
   // AR remembered from a phone that supports it, opened on one that doesn't → Walk.
   const activeMode: NavMode = mode === 'ar' && !arSupported ? 'walk' : mode;
 
@@ -126,14 +196,15 @@ export default function App() {
     }
   };
 
-  // Keep the map's "covered area" in sync with the sheet's real height.
+  // Keep the map's "covered area" in sync with whichever sheet is showing.
+  const sheetKey = `${screen.name}:${nav ? 1 : 0}:${stickerUnknown || roomUnknown ? 1 : 0}`;
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => setSheetHeight(el.getBoundingClientRect().height));
     observer.observe(el);
     return () => observer.disconnect();
-  }, [nav !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sheetKey]);
 
   // Instruction card: update React only when a shown value changes; progress bar every frame.
   useEffect(() => {
@@ -193,9 +264,9 @@ export default function App() {
     engine.state.back(performance.now());
   }, [engine, resumeFollow]);
 
-  // Keyboard: hold Up/Down to walk; Left/Right for steps (manual modes only).
+  // Keyboard: hold Up/Down to walk; Left/Right for steps (manual modes, navigation only).
   useEffect(() => {
-    if (!manual) return;
+    if (!manual || !nav) return;
     const isTyping = (e: KeyboardEvent) => e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement;
     const down = (e: KeyboardEvent) => {
       if (isTyping(e)) return;
@@ -216,16 +287,147 @@ export default function App() {
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', holdEnd);
     };
-  }, [manual, holdStart, holdEnd, next, back]);
+  }, [manual, nav, holdStart, holdEnd, next, back]);
 
   // Rooms that stay fully visible: destination + rooms named in the current or next instruction.
   const keepRoomsForStep = useCallback(
-    (i: number) => new Set([destId, ...roomsNamedIn(nav?.steps[i]?.text, floor.rooms), ...roomsNamedIn(nav?.steps[i + 1]?.text, floor.rooms)]),
-    [destId, nav],
+    (i: number) => new Set([toId ?? '', ...roomsNamedIn(nav?.steps[i]?.text, floor.rooms), ...roomsNamedIn(nav?.steps[i + 1]?.text, floor.rooms)]),
+    [toId, nav],
   );
 
-  const dest = floor.rooms.find((r) => r.id === destId);
+  // --- Actions ---
+  const goTo = (room: Room) => {
+    if (start && fromRef) {
+      setRecents(addRecent(room.id));
+      navigate({ name: 'nav', from: fromRef, to: room.id });
+    } else navigate({ name: 'to', roomId: room.id }); // destination first, then "where are you?"
+  };
+  const goToPreset = (preset: Preset) => {
+    const room = nearestRoom(presetRooms(preset, floor.rooms), graph, start?.nodeId);
+    if (room) goTo(room);
+    else setToast(`No ${preset.label.toLowerCase()} on this map yet`);
+  };
+  const flipFavourite = (room: Room) => setFavourites(toggleFavourite(room.id));
+  const share = async (room: Room) => {
+    const url = new URL(pathFor({ name: 'to', roomId: room.id }), location.href).href;
+    const title = `${roomTitle(room)} — directions`;
+    try {
+      if (navigator.share) await navigator.share({ title, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setToast('Link copied');
+      }
+    } catch (e) {
+      if ((e as { name?: string })?.name !== 'AbortError') setToast(url); // show it so it can be copied by hand
+    }
+  };
+  const onScanned = (shortId: string) => {
+    const purpose = scanFor;
+    setScanFor(null);
+    anchorToSticker(shortId);
+    const known = floor.qrRecords.some((q) => q.shortId === shortId);
+    if (known && toId && dest) {
+      // "I'm lost" mid-route, or scanning from a shared link: keep the destination.
+      navigate({ name: 'nav', from: `qr:${shortId}`, to: toId }, purpose === 'lost');
+    } else navigate({ name: 'sticker', shortId });
+  };
+
+  const devPanel = import.meta.env.DEV && screen.name === 'nav';
+  const padTop = devPanel ? 64 : 12;
   const pill = 'min-h-11 rounded-full px-4 text-sm font-semibold shadow-[var(--ui-shadow)]';
+
+  // --- The sheet for this screen ---
+  let sheet: React.ReactNode;
+  if (stickerUnknown) {
+    sheet = (
+      <Message
+        ref={sheetRef}
+        title="Sticker not recognised"
+        text="This sticker isn’t on the map. It may be old or from another building. Scan another sticker nearby, or search for where you want to go."
+        primary={{ label: 'Scan another sticker', onClick: () => setScanFor('start') }}
+        secondary={{ label: 'Search instead', onClick: () => navigate({ name: 'home', from: null }, true) }}
+      />
+    );
+  } else if (roomUnknown) {
+    sheet = (
+      <Message
+        ref={sheetRef}
+        title="Room not found"
+        text="That link points to a room that isn’t on the map any more. Search for the room instead."
+        primary={{ label: 'Search rooms', onClick: () => navigate({ name: 'home', from: fromRef }, true) }}
+      />
+    );
+  } else if (screen.name === 'nav' && nav && dest) {
+    sheet = (
+      <NavSheet
+        ref={sheetRef}
+        steps={nav.steps}
+        ui={ui}
+        mode={activeMode}
+        arSupported={arSupported}
+        onModeChange={changeMode}
+        speed={speed}
+        onSpeedChange={setSpeed}
+        onHoldStart={holdStart}
+        onHoldEnd={holdEnd}
+        onNext={next}
+        onBack={back}
+        trackLength={nav.track.length}
+        scrubberRef={scrubberRef}
+        onScrub={(m) => engine.state.setDistance(m)}
+        onScrubbing={(active) => {
+          scrubbing.current = active;
+          if (active) resumeFollow();
+        }}
+        destinationName={roomTitle(dest)}
+        favourite={favourites.includes(dest.id)}
+        onToggleFavourite={() => flipFavourite(dest)}
+        onShare={() => void share(dest)}
+        onSomewhereElse={() => navigate({ name: 'home', from: dest.id })}
+      />
+    );
+  } else if (screen.name === 'nav') {
+    sheet = (
+      <Message
+        ref={sheetRef}
+        title="No route found"
+        text="There’s no way between these two places on the map (a corridor may be closed)."
+        primary={{ label: 'Choose another destination', onClick: () => navigate({ name: 'home', from: fromRef }, true) }}
+      />
+    );
+  } else if (screen.name === 'to' && dest) {
+    sheet = (
+      <PickStart
+        ref={sheetRef}
+        destination={dest}
+        rooms={pickableRooms}
+        favourite={favourites.includes(dest.id)}
+        onToggleFavourite={() => flipFavourite(dest)}
+        onShare={() => void share(dest)}
+        onScan={() => setScanFor('start')}
+        onPickStart={(room) => {
+          setRecents(addRecent(dest.id));
+          navigate({ name: 'nav', from: room.id, to: dest.id });
+        }}
+      />
+    );
+  } else {
+    const hereLabel = start ? (start.kind === 'qr' ? start.qr.label : `Next to ${roomTitle(start.room)}`) : null;
+    sheet = (
+      <PickDestination
+        ref={sheetRef}
+        rooms={pickableRooms.filter((r) => r.id !== (start?.kind === 'room' ? start.room.id : ''))}
+        presets={presets}
+        hereLabel={hereLabel}
+        favourites={favourites}
+        recents={recents}
+        onPick={goTo}
+        onPreset={goToPreset}
+        onToggleFavourite={flipFavourite}
+        onScan={() => setScanFor('start')}
+      />
+    );
+  }
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
@@ -235,11 +437,12 @@ export default function App() {
           floor={floor}
           theme={theme}
           track={track}
+          here={here}
           engine={engine}
-          destRoomId={destId}
+          destRoomId={toId}
           keepRoomsForStep={keepRoomsForStep}
           reducedMotion={reducedMotion}
-          padTop={DEV_PANEL_SPACE}
+          padTop={padTop}
           padBottom={sheetHeight}
           cameraMode={effectiveCamera}
           threeD={camera.threeD}
@@ -249,20 +452,19 @@ export default function App() {
           isWalking={sensors.isWalking}
         />
       </Suspense>
-      <DevPanel
-        rooms={pickableRooms}
-        stickers={floor.qrRecords}
-        startId={startId}
-        destId={destId}
-        onChange={(s, d) => {
-          if (s !== startId && s.startsWith('qr:')) scanSticker(s.slice(3)); // picking a sticker = scanning it
-          setStartId(s);
-          setDestId(d);
-        }}
-        onRescan={startSticker ? () => scanSticker(startSticker.shortId) : undefined}
-      />
+
+      {devPanel && fromRef && toId && (
+        <DevPanel
+          rooms={pickableRooms}
+          stickers={floor.qrRecords}
+          startId={fromRef}
+          destId={toId}
+          onChange={(s, d) => navigate({ name: 'nav', from: s, to: d }, true)}
+          onRescan={stickerId ? () => anchorToSticker(stickerId) : undefined}
+        />
+      )}
       <MapControls
-        top={DEV_PANEL_SPACE + 8}
+        top={padTop + 8}
         cameraMode={camera.mode}
         facingAvailable={facingAvailable}
         onCameraMode={(m) => changeCamera({ ...camera, mode: m })}
@@ -277,7 +479,7 @@ export default function App() {
           type="button"
           onClick={sensors.requestPermission}
           className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-primary)] px-4 py-2 text-left text-sm font-semibold text-[var(--ui-primary-text)] shadow-[var(--ui-shadow)]"
-          style={{ top: DEV_PANEL_SPACE + 8 }}
+          style={{ top: padTop + 8 }}
         >
           Tap to let the map turn with your phone
         </button>
@@ -286,52 +488,56 @@ export default function App() {
         <p
           role="status"
           className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-sheet)] px-3 py-1.5 text-xs text-[var(--ui-muted)] shadow-[var(--ui-shadow)]"
-          style={{ top: DEV_PANEL_SPACE + 8 }}
+          style={{ top: padTop + 8 }}
         >
           {sensors.status === 'denied' ? 'Motion access off' : 'No motion sensors'}: using Route-up
         </p>
       )}
 
       {nav && (
-        <div className="absolute right-3 z-[1000] flex flex-col items-end gap-2" style={{ bottom: sheetHeight + 12 }}>
-          {!following && (
-            <button type="button" onClick={() => mapRef.current?.recenter()} className={`${pill} bg-[var(--ui-primary)] text-[var(--ui-primary-text)]`}>
-              ◎ Recenter
-            </button>
-          )}
-          <button type="button" onClick={() => mapRef.current?.overview()} className={`${pill} bg-[var(--ui-sheet)] text-[var(--ui-primary)]`}>
-            Overview
+        <>
+          <button
+            type="button"
+            onClick={() => setScanFor('lost')}
+            className={`${pill} absolute left-3 z-[1000] flex items-center gap-2 bg-[var(--ui-sheet)] text-[var(--ui-text)]`}
+            style={{ bottom: sheetHeight + 12 }}
+          >
+            <ScanIcon /> I’m lost
           </button>
-        </div>
+          <div className="absolute right-3 z-[1000] flex flex-col items-end gap-2" style={{ bottom: sheetHeight + 12 }}>
+            {!following && (
+              <button type="button" onClick={() => mapRef.current?.recenter()} className={`${pill} bg-[var(--ui-primary)] text-[var(--ui-primary-text)]`}>
+                ◎ Recenter
+              </button>
+            )}
+            <button type="button" onClick={() => mapRef.current?.overview()} className={`${pill} bg-[var(--ui-sheet)] text-[var(--ui-primary)]`}>
+              Overview
+            </button>
+          </div>
+        </>
       )}
 
-      {nav ? (
-        <NavSheet
-          ref={sheetRef}
-          steps={nav.steps}
-          ui={ui}
-          mode={activeMode}
-          arSupported={arSupported}
-          onModeChange={changeMode}
-          speed={speed}
-          onSpeedChange={setSpeed}
-          onHoldStart={holdStart}
-          onHoldEnd={holdEnd}
-          onNext={next}
-          onBack={back}
-          trackLength={nav.track.length}
-          scrubberRef={scrubberRef}
-          onScrub={(m) => engine.state.setDistance(m)}
-          onScrubbing={(active) => {
-            scrubbing.current = active;
-            if (active) resumeFollow();
-          }}
-          destinationName={dest ? roomTitle(dest) : ''}
-        />
-      ) : (
-        <section className="absolute inset-x-0 bottom-0 z-[1000] rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] p-6 text-center text-lg text-[var(--ui-text)] shadow-[var(--ui-shadow)]">
-          No route between these rooms.
-        </section>
+      {sheet}
+
+      {toast && (
+        <p role="status" aria-live="polite" className="absolute inset-x-6 z-[1500] break-all rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-3 text-center text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>
+          {toast}
+        </p>
+      )}
+
+      {scanFor && (
+        <Suspense fallback={<div className="fixed inset-0 z-[2000] bg-black" />}>
+          <Scanner
+            title={scanFor === 'lost' ? 'Scan the nearest sticker' : 'Scan a sticker'}
+            onScanned={onScanned}
+            onClose={() => setScanFor(null)}
+            onSearchInstead={() => {
+              setScanFor(null);
+              if (scanFor === 'lost' && toId) navigate({ name: 'to', roomId: toId }); // keep the destination
+              else navigate({ name: 'home', from: null });
+            }}
+          />
+        </Suspense>
       )}
     </main>
   );

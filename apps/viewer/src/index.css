@@ -123,3 +123,16 @@ body {
     transition: none;
   }
 }
+
+/* ---------- Printable stickers (/dev/qr) ---------- */
+@media print {
+  .no-print {
+    display: none;
+  }
+  .dev-stickers {
+    padding: 0;
+  }
+  @page {
+    margin: 10mm;
+  }
+}

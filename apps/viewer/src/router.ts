@@ -1,0 +1,65 @@
+// router.ts — the viewer's few screens, as real URLs (so links and refresh work):
+//   /                      pick a destination (optionally ?from=<start>)
+//   /q/:shortId            a scanned sticker: "you are here", pick a destination
+//   /to/:roomId            a shared link: destination known, find out where you are
+//   /nav?from=…&to=…       navigating
+//   /dev/qr                printable sample stickers (development)
+// A start is "qr:<shortId>" (a sticker) or a room id ("I'm at room 201").
+import { useEffect, useState } from 'react';
+
+export type Screen =
+  | { name: 'home'; from: string | null }
+  | { name: 'sticker'; shortId: string }
+  | { name: 'to'; roomId: string }
+  | { name: 'nav'; from: string; to: string }
+  | { name: 'dev-qr' };
+
+export function parseLocation(pathname: string, search: string): Screen {
+  const params = new URLSearchParams(search);
+  const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  if (parts[0] === 'q' && parts[1]) return { name: 'sticker', shortId: parts[1].toLowerCase() };
+  if (parts[0] === 'to' && parts[1]) return { name: 'to', roomId: parts[1] };
+  if (parts[0] === 'nav' && params.get('from') && params.get('to')) return { name: 'nav', from: params.get('from')!, to: params.get('to')! };
+  if (parts[0] === 'dev' && parts[1] === 'qr') return { name: 'dev-qr' };
+  return { name: 'home', from: params.get('from') };
+}
+
+export function pathFor(screen: Screen): string {
+  switch (screen.name) {
+    case 'home':
+      return screen.from ? `/?from=${encodeURIComponent(screen.from)}` : '/';
+    case 'sticker':
+      return `/q/${encodeURIComponent(screen.shortId)}`;
+    case 'to':
+      return `/to/${encodeURIComponent(screen.roomId)}`;
+    case 'nav':
+      return `/nav?from=${encodeURIComponent(screen.from)}&to=${encodeURIComponent(screen.to)}`;
+    case 'dev-qr':
+      return '/dev/qr';
+  }
+}
+
+/** The sticker short ID inside a scanned QR text: a full link (…/q/a3f9) or just the ID. */
+export function stickerIdFromScan(text: string): string | null {
+  const trimmed = text.trim();
+  const fromLink = trimmed.match(/\/q\/([A-Za-z0-9]{4,12})(?:[/?#]|$)/);
+  if (fromLink) return fromLink[1].toLowerCase();
+  return /^[A-Za-z0-9]{4,12}$/.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+export function navigate(screen: Screen, replace = false): void {
+  const url = pathFor(screen);
+  if (replace) history.replaceState(null, '', url);
+  else history.pushState(null, '', url);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+export function useScreen(): Screen {
+  const [screen, setScreen] = useState(() => parseLocation(location.pathname, location.search));
+  useEffect(() => {
+    const onPop = () => setScreen(parseLocation(location.pathname, location.search));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  return screen;
+}

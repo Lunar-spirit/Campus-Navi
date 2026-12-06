@@ -53,6 +53,7 @@ interface Props {
   onFollowChange: (following: boolean) => void;
   onBearingChange: (bearingDeg: number) => void;
   facingHeading: () => number | null; // phone direction in map degrees (Facing mode), null if unknown
+  here: { point: Point; headingDeg: number } | null; // where you are when there is no route yet (e.g. a scanned sticker)
   isWalking: () => boolean;
 }
 
@@ -113,10 +114,10 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
   /** Where the camera wants to be for distance d in the current mode. */
   const targetCam = (d: number): Cam => {
-    const { track, theme, cameraMode, threeD } = propsRef.current;
+    const { track, theme, cameraMode, threeD, here } = propsRef.current;
     const map = mapRef.current!;
-    const pos = pointAtDistance(track!, d);
-    const ahead = pointAtDistance(track!, d + theme.camera.lookAheadM);
+    const pos = track ? pointAtDistance(track, d) : { ...here!.point, headingDeg: here!.headingDeg };
+    const ahead = track ? pointAtDistance(track, d + theme.camera.lookAheadM) : pos;
     const share = theme.camera.lookAheadShare;
     const routeBearing = Math.hypot(ahead.x - pos.x, ahead.y - pos.y) > 0.05 ? bearingDeg(pos, ahead) : pos.headingDeg;
     const facing = facingDisplay.current ?? propsRef.current.facingHeading();
@@ -150,8 +151,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   /** Smoothly moves the camera to the follow position (Recenter / first view / mode change). */
   const easeToFollow = (animate: boolean) => {
     const map = mapRef.current;
-    const { track, theme, reducedMotion, engine } = propsRef.current;
-    if (!map || !track) return;
+    const { track, here, theme, reducedMotion, engine } = propsRef.current;
+    if (!map || (!track && !here)) return;
     const target = targetCam(engine.state.distance);
     const done = () => {
       cam.current = target;
@@ -312,7 +313,15 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         route.setData(emptyCollection());
         dest.setData(emptyCollection());
         step.setData(emptyCollection());
-        markerRef.current?.remove();
+        const here = propsRef.current.here;
+        if (!here) {
+          markerRef.current?.remove();
+          return;
+        }
+        heading.current = here.headingDeg;
+        markerRef.current?.setLngLat(toLngLat(here.point)).setRotation(here.headingDeg).addTo(map);
+        following.current = false;
+        easeToFollow(false);
         return;
       }
       route.setData(lineFeature(track.points));
@@ -324,15 +333,32 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       following.current = false;
       easeToFollow(false); // first view of a route: no flight from somewhere random
     });
-  }, [props.track]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.track, props.here?.point.x, props.here?.point.y, props.here?.headingDeg]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 4b. No route and no position yet (start screen, shared link): show the whole floor above the sheet.
+  useEffect(() => {
+    if (props.track || props.here) return;
+    whenReady((map) => {
+      const { floor, padTop, padBottom, theme, threeD } = propsRef.current;
+      const pts = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes];
+      const p = theme.camera.overviewPaddingPx;
+      const controls = 56; // keep the floor clear of the button column on the right
+      map.fitBounds(boundsOf(pts), {
+        padding: { top: padTop + p, bottom: padBottom + p, left: p, right: p + controls },
+        bearing: 0,
+        pitch: threeD ? theme.camera.threeDPitchDeg : 0,
+        animate: false,
+      });
+    });
+  }, [props.track, props.here, props.padBottom, props.padTop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 5. Every frame.
   useEffect(() => {
     const frames = flowDashFrames(props.theme.route.flowDash);
     return props.engine.subscribe(({ distance, dt, now }) => {
       const map = mapRef.current;
-      const { track, theme, reducedMotion, keepRoomsForStep, destRoomId, floor } = propsRef.current;
-      if (!map || !readyRef.current || !track) return;
+      const { track, here, theme, reducedMotion, keepRoomsForStep, destRoomId, floor } = propsRef.current;
+      if (!map || !readyRef.current || (!track && !here)) return;
 
       // Facing mode: smooth the phone direction (dead band; calmer while walking).
       const facingMode = propsRef.current.cameraMode === 'facing';
@@ -345,7 +371,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       }
 
       // Marker: on the route; the cone shows the walking direction, or where the phone faces in Facing mode.
-      const pos = pointAtDistance(track, distance);
+      const pos = track ? pointAtDistance(track, distance) : { ...here!.point, headingDeg: here!.headingDeg };
       const coneTarget = facingDisplay.current ?? pos.headingDeg;
       const hk = reducedMotion || facingDisplay.current !== null ? 1 : 1 - Math.exp(-dt * theme.marker.headingRate);
       heading.current = lerpAngleDeg(heading.current, coneTarget, hk);
@@ -356,8 +382,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       lastMarker.current = { x: pos.x, y: pos.y, heading: heading.current };
 
       // Current step highlight + label priorities (a few times per route).
-      const stepIndex = stepAtDistance(track, distance);
-      if (stepIndex !== lastStep.current) {
+      const stepIndex = track ? stepAtDistance(track, distance) : -1;
+      if (track && stepIndex !== lastStep.current) {
         lastStep.current = stepIndex;
         (map.getSource(SOURCES.routeStep) as GeoJSONSource).setData(lineFeature(trackSlice(track, stepStart(track, stepIndex), track.stepEnds[stepIndex])));
         const priorities = new Map<string, number>();
@@ -396,7 +422,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       }
 
       // Flowing dashes (a handful of pattern swaps per second; off for reduced motion).
-      if (!reducedMotion && theme.route.flowSpeed > 0) {
+      if (track && !reducedMotion && theme.route.flowSpeed > 0) {
         const i = Math.floor((now / 1000) * theme.route.flowSpeed * frames.length) % frames.length;
         if (i !== dashFrame.current) {
           dashFrame.current = i;
@@ -407,7 +433,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       // Far-room fading: targets a few times a second, smooth blend every frame.
       if (now - fadeCheckAt.current > FADE_CHECK_MS) {
         fadeCheckAt.current = now;
-        const keep = keepRoomsForStep(stepIndex);
+        const keep = track ? keepRoomsForStep(stepIndex) : new Set<string>();
         if (destRoomId) keep.add(destRoomId);
         for (const room of floor.rooms) {
           const spots = [polygonCenter(room.polygon), ...room.polygon];
@@ -426,7 +452,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       }
 
       // Arrival: highlight the destination room.
-      const arrived = distance >= track.length - 0.01 ? destRoomId : null;
+      const arrived = track && distance >= track.length - 0.01 ? destRoomId : null;
       if (arrived !== arrivedRoom.current) {
         if (arrivedRoom.current) map.setFeatureState({ source: SOURCES.rooms, id: arrivedRoom.current }, { arrived: false });
         if (arrived) map.setFeatureState({ source: SOURCES.rooms, id: arrived }, { arrived: true });

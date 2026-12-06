@@ -49,7 +49,8 @@ docs/PLAN.md     build order (goal prompts)       docs/MASTER-PLAN.md  backgroun
 Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test` (all workspaces), `npm run build`,
 `npm run screenshots [filter]` (Playwright phone PNGs → `screenshots/`), `npm run check:nav` (walks the
 route in a real browser: marker on the line, no camera jumps), `npm run check:facing` (Facing mode with
-simulated phone sensors, permission and fallbacks). All need the viewer on port 5180.
+simulated phone sensors, permission and fallbacks), `npm run check:visitor` (links, fake-camera QR scan +
+camera release, I'm lost, search, presets, favourites, share). All need the viewer on port 5180.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
@@ -86,6 +87,9 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   with tests.
 - Map layers are created once per floor/route; per-frame work only moves the marker/camera.
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
+- Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
+  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers).
+  Hosting must serve index.html for unknown paths (`apps/viewer/public/_redirects`).
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run

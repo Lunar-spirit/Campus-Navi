@@ -3,6 +3,9 @@
 import { forwardRef, useRef, type RefObject } from 'react';
 import { upcomingText, type Step } from '@campus-nav/core';
 import HoldButton from './HoldButton';
+import { StarIcon } from './RoomList';
+import { iconButton } from './Sheet';
+import { ShareIcon } from '../screens/icons';
 import { NAV_MODES, type NavMode } from '../nav/modes';
 
 export interface NavUi {
@@ -30,6 +33,10 @@ interface Props {
   onScrub: (meters: number) => void;
   onScrubbing: (active: boolean) => void;
   destinationName: string;
+  favourite: boolean;
+  onToggleFavourite: () => void;
+  onShare: () => void;
+  onSomewhereElse: () => void; // after arriving: pick a new destination from here
 }
 
 const SWIPE_MIN_PX = 50;
@@ -53,7 +60,21 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
       className="nav-sheet absolute inset-x-0 bottom-0 z-[1000] rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)]"
       aria-label="Directions"
     >
-      <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-[var(--ui-border)]" aria-hidden />
+      <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-[var(--ui-border)]" aria-hidden />
+
+      {/* Destination, with favourite and share */}
+      <div className="mb-1 flex items-center gap-1">
+        <p className="min-w-0 flex-1 truncate text-sm">
+          <span className="text-[var(--ui-muted)]">To </span>
+          <span className="font-semibold">{p.destinationName}</span>
+        </p>
+        <button type="button" className={iconButton} aria-label={p.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={p.favourite} onClick={p.onToggleFavourite}>
+          <StarIcon filled={p.favourite} />
+        </button>
+        <button type="button" className={iconButton} aria-label="Share this destination" onClick={p.onShare}>
+          <ShareIcon />
+        </button>
+      </div>
 
       {/* Navigation mode + step counter */}
       <div className="flex items-center gap-3">
@@ -86,14 +107,17 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
         aria-live="polite"
       >
         {p.ui.arrived ? (
-          <div className="flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-success-soft)] p-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-success-soft)] p-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--ui-success)] text-xl text-white" aria-hidden>
               ✓
             </span>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-lg font-bold text-[var(--ui-success-text)]">You have arrived</p>
-              <p className="text-sm text-[var(--ui-success-text)]">{p.destinationName}</p>
+              <p className="truncate text-sm text-[var(--ui-success-text)]">{p.destinationName}</p>
             </div>
+            <button type="button" onClick={p.onSomewhereElse} className="min-h-11 w-full rounded-full bg-[var(--ui-success)] px-3 text-sm font-semibold text-white active:brightness-90">
+              Go somewhere else
+            </button>
           </div>
         ) : (
           <>

@@ -18,7 +18,7 @@ for (const camera of [
     localStorage.setItem('campus-nav:camera', JSON.stringify(c));
     localStorage.setItem('campus-nav:nav-mode', c.nav);
   }, camera);
-  await page.goto(BASE);
+  await page.goto(BASE + 'nav?from=B1-F2-R201&to=B1-F2-R214');
   await page.waitForFunction(() => window.__map && window.__map.isStyleLoaded());
   await page.waitForTimeout(800);
   const r = await page.evaluate(async (navMode) => {
