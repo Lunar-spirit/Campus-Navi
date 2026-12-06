@@ -282,7 +282,7 @@ check('the preview switches to your own floor once it passes Check', true);
 check('opening a campus.json brings its look (with its own room kind)', (await studioTheme())?.rooms.types.utility?.icon === '⚡');
 await page.getByRole('button', { name: 'Pastel', exact: true }).click();
 await page.getByRole('button', { name: 'Send to the phone app (this computer)' }).click();
-await page.getByText(/Sent your floor and this look/).waitFor();
+await page.getByText(/Sent your map and this look/).waitFor();
 const campusJson = JSON.parse(readFileSync(`${MAPS}/campus.json`, 'utf8'));
 check('campus.json carries the look (only what differs from the default)', campusJson.theme?.name === 'Pastel' && !('camera' in campusJson.theme) && !existsSync(`${MAPS}/theme.json`), JSON.stringify(campusJson.theme).slice(0, 120));
 look = await phoneLook(`${VIEWER}nav?from=B1-F2-R201&to=B1-F2-R214`);

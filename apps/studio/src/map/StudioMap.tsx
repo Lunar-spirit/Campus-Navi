@@ -17,13 +17,22 @@ import {
   snapTarget,
   wallSegments,
   type DoorSuggestion,
+  type Floor,
   type Point,
+  type StickerSuggestion,
   type StudioDoc,
 } from '@campus-nav/core';
 import { boundsOf, fromLatLng, toLatLng, toLatLngs } from './adapter';
 
-export type Tool = 'select' | 'calibrate' | 'room' | 'path' | 'door' | 'landmark';
-export type Selection = { kind: 'room' | 'node' | 'edge' | 'landmark'; id: string };
+export type Tool = 'select' | 'calibrate' | 'room' | 'path' | 'door' | 'landmark' | 'sticker' | 'gps';
+export type Selection = { kind: 'room' | 'node' | 'edge' | 'landmark' | 'sticker'; id: string };
+
+/** Things from other floors drawn faintly for reference (not editable here). */
+export interface Context {
+  ghost: Floor | null; // onion skin: the floor below / above
+  site: Array<{ id: string; name: string; outline: Point[]; entrances: Point[] }>; // buildings on the outdoor layer
+  gps: Array<Point | null>; // GPS spots (outdoor layer)
+}
 
 interface Props {
   doc: StudioDoc;
@@ -39,10 +48,26 @@ interface Props {
   onCalibrateLine: (lengthM: number) => void;
   onLandmarkAt: (at: Point) => void;
   onStatus: (text: string) => void;
+  context: Context;
+  stickerSpots: StickerSuggestion[];
+  onStickerAt: (at: Point) => void;
+  onStickerMoved: (shortId: string, to: Point) => void;
+  onGpsAt: (at: Point) => void;
 }
 
 const theme = defaultTheme;
-const UI = { accent: theme.ui.primary, draft: theme.ui.primary, door: theme.route.destinationColor, path: theme.route.color, wall: theme.walls.color };
+const UI = {
+  accent: theme.ui.primary,
+  draft: theme.ui.primary,
+  door: theme.route.destinationColor,
+  path: theme.route.color,
+  wall: theme.walls.color,
+  ghost: theme.ui.textMuted,
+  ghostOpacity: theme.outdoor.contextOpacity,
+  building: theme.outdoor.buildingOutline,
+  buildingFill: theme.outdoor.building,
+  gps: theme.outdoor.gpsColor,
+};
 
 function divIcon(className: string, size: number, html = ''): L.DivIcon {
   return L.divIcon({ className, iconSize: [size, size], iconAnchor: [size / 2, size / 2], html });
@@ -55,17 +80,20 @@ export default function StudioMap(props: Props) {
   const mapRef = useRef<L.Map | null>(null);
   const planRef = useRef<L.ImageOverlay | null>(null);
   const contentRef = useRef<L.LayerGroup | null>(null);
+  const contextRef = useRef<L.LayerGroup | null>(null);
   const draftRef = useRef<L.LayerGroup | null>(null);
   const draft = useRef<Point[]>([]); // room corners / calibration ends being placed
   const pathPrev = useRef<string | null>(null); // last path point in the current path
   const mouse = useRef<Point | null>(null);
-  const fitted = useRef(false);
+  const fitted = useRef(false); // the view was fitted to this floor
+  const planFitted = useRef(false); // ... and to its plan image (which loads a moment later)
 
   // ── Map setup ──
   useEffect(() => {
     const map = L.map(elRef.current!, { crs: L.CRS.Simple, minZoom: -4, maxZoom: 7, zoomSnap: 0.25, attributionControl: false, doubleClickZoom: false, boxZoom: false });
     map.setView([10, 10], 3);
     mapRef.current = map;
+    contextRef.current = L.layerGroup().addTo(map);
     contentRef.current = L.layerGroup().addTo(map);
     draftRef.current = L.layerGroup().addTo(map);
     if (import.meta.env.DEV) (window as unknown as { __studioMap: L.Map }).__studioMap = map;
@@ -110,6 +138,8 @@ export default function StudioMap(props: Props) {
       path: 'Click along the middle of corridors. Each click joins the last one. Clicks near a point or line join it. Press Enter or Esc to end the path.',
       door: 'Click a suggested door (dashed) to accept it, or click on a room wall to place a door there.',
       landmark: 'Click near a path point to name something people can see there (e.g. “water cooler”).',
+      sticker: 'Click on a wall next to a corridor to put a QR sticker there (dashed circles are suggested spots). It faces the corridor by itself. Drag a sticker to move it.',
+      gps: 'Click the spot on the site plan whose GPS position you know.',
     };
     props.onStatus(hints[props.tool]);
   }, [props.tool]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -125,9 +155,10 @@ export default function StudioMap(props: Props) {
     const bounds = boundsOf([{ x: 0, y: 0 }, size]);
     planRef.current = L.imageOverlay(props.planUrl, bounds, { opacity: props.doc.plan.visible ? props.doc.plan.opacity : 0, interactive: false, className: 'plan-image' }).addTo(map);
     planRef.current.bringToBack();
-    if (!fitted.current) {
+    if (!planFitted.current) {
       map.fitBounds(bounds, { padding: [20, 20], animate: false });
       fitted.current = true;
+      planFitted.current = true;
     }
   }, [props.planUrl, props.doc.calibration]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -135,10 +166,19 @@ export default function StudioMap(props: Props) {
     planRef.current?.setOpacity(props.doc.plan.visible ? props.doc.plan.opacity : 0);
   }, [props.doc.plan.opacity, props.doc.plan.visible]);
 
+  // Another floor opened: show its drawing.
+  useEffect(() => {
+    // An empty new floor keeps the view, so it lines up with the floor below (onion skin).
+    const { floor } = props.doc;
+    fitted.current = !floor.rooms.length && !floor.nodes.length && !props.context.site.length;
+    planFitted.current = false;
+    cancelDraft();
+  }, [props.doc.floor.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // First open of a project without a plan: show its drawing.
   useEffect(() => {
     if (fitted.current || props.planUrl) return;
-    const pts = [...props.doc.floor.rooms.flatMap((r) => r.polygon), ...props.doc.floor.nodes];
+    const pts = [...props.doc.floor.rooms.flatMap((r) => r.polygon), ...props.doc.floor.nodes, ...props.context.site.flatMap((b) => b.outline)];
     if (pts.length) {
       mapRef.current!.fitBounds(boundsOf(pts), { padding: [40, 40], animate: false });
       fitted.current = true;
@@ -150,11 +190,39 @@ export default function StudioMap(props: Props) {
     if (props.focus) mapRef.current!.flyTo(toLatLng(props.focus.at), Math.max(mapRef.current!.getZoom(), 3), { duration: 0.6 });
   }, [props.focus]);
 
+  // ── Other floors and the site, faint and not clickable ──
+  useEffect(() => {
+    const group = contextRef.current!;
+    group.clearLayers();
+    const { ghost, site, gps } = props.context;
+    if (ghost) {
+      for (const r of ghost.rooms) L.polygon(toLatLngs(r.polygon), { color: UI.ghost, weight: 1, dashArray: '3 3', fillOpacity: 0, opacity: UI.ghostOpacity * 2, interactive: false }).addTo(group);
+      const byId = new Map(ghost.nodes.map((n) => [n.id, n]));
+      for (const e of ghost.edges) {
+        const a = byId.get(e.from);
+        const b = byId.get(e.to);
+        if (a && b) L.polyline(toLatLngs([a, b]), { color: UI.ghost, weight: 2, opacity: UI.ghostOpacity, interactive: false }).addTo(group);
+      }
+      for (const n of ghost.nodes.filter((x) => x.kind === 'stairs' || x.kind === 'elevator'))
+        L.marker(toLatLng(n), { icon: divIcon('studio-ghost-node', 18, n.kind === 'stairs' ? '⇅' : '▤'), interactive: false, keyboard: false }).addTo(group);
+    }
+    for (const b of site) {
+      if (b.outline.length < 3) continue;
+      L.polygon(toLatLngs(b.outline), { color: UI.building, weight: 2, fillColor: UI.buildingFill, fillOpacity: 0.6, interactive: false })
+        .bindTooltip(escapeHtml(b.name), { permanent: true, direction: 'center', className: 'studio-label' })
+        .addTo(group);
+      for (const e of b.entrances) L.marker(toLatLng(e), { icon: divIcon('studio-ghost-node studio-ghost-node--entrance', 16, '⇥'), interactive: false, keyboard: false }).addTo(group);
+    }
+    gps.forEach((g, i) => {
+      if (g) L.marker(toLatLng(g), { icon: divIcon('studio-gps', 22, String(i + 1)), interactive: false, keyboard: false }).addTo(group);
+    });
+  }, [props.context]);
+
   // ── Content (redrawn on every change; a floor has at most a few hundred shapes) ──
   useEffect(() => {
     const group = contentRef.current!;
     group.clearLayers();
-    const { doc, selection, tool, suggestions, routeLine } = props;
+    const { doc, selection, tool, suggestions, routeLine, stickerSpots } = props;
     const sel = (kind: Selection['kind'], id: string) => selection?.kind === kind && selection.id === id;
     const nodes = new Map(doc.floor.nodes.map((n) => [n.id, n]));
     const selectable = tool === 'select';
@@ -254,10 +322,32 @@ export default function StudioMap(props: Props) {
       }
     }
 
+    // QR stickers: a square on the wall with an arrow showing which way it faces.
+    for (const q of doc.floor.qrRecords) {
+      const m = L.marker(toLatLng(q), {
+        icon: divIcon(`studio-sticker${sel('sticker', q.shortId) ? ' is-selected' : ''}`, 20, `<span style="transform:rotate(${q.bearing}deg)">↑</span>`),
+        draggable: selectable || tool === 'sticker',
+        keyboard: false,
+        title: `Sticker ${q.shortId} (faces ${Math.round(q.bearing)}°)`,
+      }).addTo(group);
+      m.on('click', (ev: L.LeafletMouseEvent) => {
+        L.DomEvent.stop(ev);
+        props.onSelect({ kind: 'sticker', id: q.shortId });
+      });
+      m.on('dragend', () => propsRef.current.onStickerMoved(q.shortId, fromLatLng(m.getLatLng())));
+    }
+    for (const s of stickerSpots) {
+      const m = L.marker(toLatLng(s.at), { icon: divIcon('studio-sticker-spot', 22, ''), keyboard: false, title: `Suggested sticker: ${s.label}` }).addTo(group);
+      m.on('click', (ev: L.LeafletMouseEvent) => {
+        L.DomEvent.stop(ev);
+        propsRef.current.onStickerAt(s.at);
+      });
+    }
+
     if (routeLine && routeLine.length > 1) {
       L.polyline(toLatLngs(routeLine), { color: theme.route.stepColor, weight: 8, opacity: 0.85, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(group);
     }
-  }, [props.doc, props.selection, props.tool, props.suggestions, props.routeLine]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.doc, props.selection, props.tool, props.suggestions, props.routeLine, props.stickerSpots]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Corner handles for the selected room (drag a corner) and a centre handle (drag the whole room). */
   function addRoomHandles(group: L.LayerGroup, roomId: string, polygon: Point[], poly: L.Polygon) {
@@ -313,6 +403,8 @@ export default function StudioMap(props: Props) {
       propsRef.current.onEdit(r.doc);
       drawDraft();
     } else if (tool === 'landmark') propsRef.current.onLandmarkAt(at);
+    else if (tool === 'sticker') propsRef.current.onStickerAt(at);
+    else if (tool === 'gps') propsRef.current.onGpsAt(at);
   }
 
   function finishDraft() {

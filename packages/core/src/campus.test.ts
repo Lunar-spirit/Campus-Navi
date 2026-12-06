@@ -267,6 +267,27 @@ describe('sticker placement', () => {
   });
 });
 
+describe('sticker beside the stairs', () => {
+  it('leads to the corridor spot in front of it, not to the stairs a few meters away', () => {
+    const nodes = [
+      { id: 'S', x: 5.5, y: 15.35, kind: 'stairs' as const },
+      { id: 'J', x: 10, y: 15.35, kind: 'corridor' as const },
+      { id: 'E', x: 20, y: 15.35, kind: 'corridor' as const },
+    ];
+    const edges = [
+      { id: 'E1', from: 'S', to: 'J' },
+      { id: 'E2', from: 'J', to: 'E' },
+    ];
+    const floor = FloorSchema.parse({ campusId: 'c', buildingId: 'b', id: 'f', nodes, edges, walls: [{ id: 'W1', start: { x: 0, y: 17.5 }, end: { x: 30, y: 17.5 } }] });
+    const p = placeStickerOnWall(floor, { x: 7.5, y: 17.55 })!;
+    expect(p.node).toMatchObject({ kind: 'edge', edgeId: 'E1' });
+    expect(p.node.point.x).toBeCloseTo(7.5, 1);
+    expect(p.bearing).toBe(180);
+    const near = placeStickerOnWall(floor, { x: 6.2, y: 17.55 })!; // within 1 m of the stairs along the path
+    expect(near.node).toMatchObject({ kind: 'node', nodeId: 'S' });
+  });
+});
+
 describe('sticker spacing along a long corridor', () => {
   it('suggests one every 15–20 m', () => {
     const nodes = [0, 25, 50, 75].map((x, i) => ({ id: `N${i}`, x, y: 2, kind: 'corridor' as const }));

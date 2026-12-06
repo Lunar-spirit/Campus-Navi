@@ -91,3 +91,61 @@
 .studio-landmark.is-selected {
   color: var(--studio-accent);
 }
+
+.studio-map[data-tool='sticker'],
+.studio-map[data-tool='gps'] {
+  cursor: crosshair;
+}
+
+/* Onion skin and the site: stairs / lifts on the floor below, building entrances */
+.studio-ghost-node {
+  display: grid;
+  place-items: center;
+  color: var(--studio-muted);
+  font-size: 14px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+.studio-ghost-node--entrance {
+  color: var(--studio-success);
+  opacity: 1;
+}
+
+/* QR stickers: the arrow shows which way the sticker faces */
+.studio-sticker {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 2px solid var(--studio-qr);
+  border-radius: 3px;
+  color: var(--studio-qr);
+  font-weight: 800;
+  font-size: 13px;
+  cursor: move;
+}
+.studio-sticker span {
+  display: block;
+  line-height: 1;
+}
+.studio-sticker.is-selected {
+  outline: 3px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+.studio-sticker-spot {
+  border: 2px dashed var(--studio-qr);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  cursor: pointer;
+}
+
+/* GPS spots */
+.studio-gps {
+  display: grid;
+  place-items: center;
+  background: var(--studio-gps);
+  color: #fff;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 12px;
+}

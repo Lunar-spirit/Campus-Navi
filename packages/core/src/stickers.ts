@@ -49,7 +49,9 @@ export function nearestPathSpot(floor: Floor, at: Point, snapToNodeM = 1): Stick
     const c = closestPointOnSegment(at, a, b);
     if (!bestEdge || c.distance < bestEdge.d) bestEdge = { edgeId: e.id, point: c.point, d: c.distance };
   }
-  if (bestNode && (!bestEdge || distance(bestNode, at) <= bestEdge.d + snapToNodeM)) return { kind: 'node', nodeId: bestNode.id, point: { x: bestNode.x, y: bestNode.y } };
+  // A point off every line (or nearer than any line) is used as it is; otherwise the nearest spot on
+  // the nearest line, snapped to that line's end point when it is within snapToNodeM along the path.
+  if (bestNode && (!bestEdge || distance(bestNode, at) <= bestEdge.d)) return { kind: 'node', nodeId: bestNode.id, point: { x: bestNode.x, y: bestNode.y } };
   if (bestEdge) {
     // close to an end point of the line: use that point instead of splitting
     const ends = floor.edges.find((e) => e.id === bestEdge!.edgeId)!;

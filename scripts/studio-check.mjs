@@ -1,6 +1,7 @@
 // Studio end-to-end check (needs the Studio on http://localhost:5174 and the viewer on :5180):
 // trace a floor from a plan image with clicks only, check, route test, send it to the phone app and
-// route on it there; then break it (missing door, floating point, duplicate label) and see it caught.
+// route on it there; then break it (missing door, floating point, duplicate label) and see it caught;
+// then add Floor 2 (onion skin, stairs linked automatically, a sticker) and route up to it on the phone.
 import { chromium } from 'playwright';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 
@@ -126,7 +127,7 @@ await page.getByRole('button', { name: /Accept all 4 doors/ }).click();
 await page.keyboard.press('l');
 await clickPx(300, CORRIDOR_Y - 10);
 await page.getByLabel('What can people see here?').fill('notice board');
-await page.getByRole('button', { name: 'Add' }).click();
+await page.getByRole('button', { name: 'Add', exact: true }).click();
 await page.keyboard.press('v');
 await page.getByRole('tab', { name: /Check/ }).click();
 await page.getByRole('button', { name: 'Regenerate walls' }).click();
@@ -163,7 +164,7 @@ rmSync(MAPS, { recursive: true, force: true });
 await page.getByRole('tab', { name: 'Files' }).click();
 await page.getByRole('button', { name: /Send to the phone app/ }).click();
 await page.getByRole('status').filter({ hasText: 'Sent to the phone app' }).waitFor();
-check('files written for the phone app', existsSync(`${MAPS}/campus.json`) && existsSync(`${MAPS}/B1-F1.json`));
+check('files written for the phone app', existsSync(`${MAPS}/campus.json`) && existsSync(`${MAPS}/B1-F1.v1.json`));
 const download = page.waitForEvent('download');
 await page.getByRole('button', { name: 'Export for the phone app' }).click();
 check('export downloads files', (await download).suggestedFilename().endsWith('.json'));
@@ -239,6 +240,102 @@ await page.getByRole('tab', { name: /Check/ }).click();
 problems = await page.getByRole('list', { name: 'Problems' }).innerText();
 check('duplicate label is caught', problems.includes('Two rooms are labelled “101”'), problems);
 await page.screenshot({ path: 'screenshots/studio-6-duplicate.png' });
+await page.getByRole('button', { name: /Undo/ }).click(); // back to a clean floor 1
+await saved();
+
+// 8. A second floor: onion skin, stairs linked automatically, a sticker, published and routed on.
+/** Screen position of a spot in meters (floors drawn without a plan image). */
+const screenOfM = (x, y) =>
+  page.evaluate(([x, y]) => {
+    const m = window.__studioMap;
+    const pt = m.latLngToContainerPoint([y, x]);
+    const r = m.getContainer().getBoundingClientRect();
+    return { x: r.left + pt.x, y: r.top + pt.y };
+  }, [x, y]);
+const clickM = async (x, y) => {
+  const s = await screenOfM(x, y);
+  await page.mouse.click(s.x, s.y);
+  await page.waitForTimeout(60);
+};
+const nearestNode = (x, y) =>
+  page.evaluate(([x, y]) => {
+    const ns = window.__studioDoc.floor.nodes.filter((n) => n.kind !== 'door');
+    return ns.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+  }, [x, y]);
+const makeStairs = async (x, y) => {
+  const n = await nearestNode(x, y);
+  await page.keyboard.press('v');
+  await clickM(n.x, n.y);
+  await page.getByRole('tab', { name: 'Edit' }).click();
+  await page.getByLabel('What is here').selectOption('stairs');
+  return n;
+};
+await page.evaluate(() => {
+  document.activeElement?.blur();
+  window.__studioMap.fitBounds([[0, 0], [30, 50]], { animate: false }); // the whole plan in view again
+});
+const stairs1 = await makeStairs(5.5, 15.35);
+await page.getByRole('button', { name: /^Add floor to/ }).click();
+await page.getByRole('button', { name: 'Draw without a plan' }).click();
+await saved();
+doc = await page.evaluate(() => window.__studioDoc);
+check('"+ Floor" opens an empty Floor 2 above Floor 1', doc.floor.id === 'B1-F2' && doc.floorLabel === 'Floor 2' && doc.elevationM === 3.5 && doc.floor.rooms.length === 0, `${doc.floor.id} ${doc.floorLabel} ${doc.elevationM}`);
+check('onion skin shows Floor 1 (rooms and its stairs)', (await page.locator('.studio-ghost-node').count()) === 1 && (await page.locator('path.leaflet-interactive').count()) === 0 && (await page.locator('.leaflet-overlay-pane path').count()) >= 4);
+await page.keyboard.press('p');
+await clickM(stairs1.x, stairs1.y);
+await clickM(20, stairs1.y);
+await page.keyboard.press('Enter');
+await page.keyboard.press('r');
+for (const [x, y] of [[6, 17.5], [14, 17.5], [14, 24], [6, 24], [6, 17.5]]) await clickM(x, y);
+await page.getByRole('dialog', { name: 'New room' }).waitFor();
+await page.getByLabel('Label (number on the door)').fill('201');
+await page.getByLabel(/^Name/).fill('Robotics Lab');
+await page.getByRole('button', { name: 'Add room' }).click();
+await page.keyboard.press('d');
+await page.getByRole('button', { name: /Accept all/ }).click();
+await makeStairs(stairs1.x, stairs1.y);
+await page.getByRole('tab', { name: 'Campus' }).click();
+await page.getByRole('button', { name: /Link stairs, lifts & entrances automatically/ }).click();
+const linked = await page.getByRole('status').first().innerText();
+check('stairs on both floors linked automatically', /Linked 1 /.test(linked), linked);
+await page.keyboard.press('s');
+await clickM(7.5, 17.55); // on room 201's wall (beside its door), next to the corridor
+await saved();
+doc = await page.evaluate(() => window.__studioDoc);
+const sticker = doc.floor.qrRecords[0];
+check('sticker placed on the wall, facing the corridor (180°)', sticker && Math.abs(sticker.bearing - 180) < 1 && Math.abs(sticker.y - 17.5) < 0.2, JSON.stringify(sticker));
+await page.screenshot({ path: 'screenshots/studio-7-second-floor.png' });
+await page.getByRole('tab', { name: 'Files' }).click();
+await page.getByRole('button', { name: /Send to the phone app/ }).click();
+await page.getByRole('status').filter({ hasText: 'Sent to the phone app' }).waitFor();
+check('both floors written as versioned files', existsSync(`${MAPS}/campus.json`) && existsSync(`${MAPS}/B1-F1.v1.json`) && existsSync(`${MAPS}/B1-F2.v1.json`));
+{
+  const viewer = await context.newPage();
+  await viewer.addInitScript(() => localStorage.setItem('campus-nav:nav-mode', 'steps'));
+  await viewer.goto(VIEWER + 'nav?from=B1-F1-R004&to=B1-F2-R001');
+  await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
+  const walked = [];
+  for (let i = 0; i < 12; i++) {
+    walked.push((await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0]);
+    const done = viewer.getByTestId('floor-change-done');
+    if (await done.count()) await done.click();
+    else {
+      const next = viewer.getByRole('button', { name: 'Next', exact: true });
+      if (await next.isDisabled()) break;
+      await next.click();
+    }
+    await viewer.waitForTimeout(900);
+  }
+  const final = await viewer.locator('[aria-live="polite"]').first().innerText();
+  check('phone app: route up the linked stairs to Floor 2', walked.some((w) => /Take the stairs up to Floor 2/.test(w)) && /You have arrived/.test(final) && /Robotics Lab/.test(final), walked.join(' | '));
+  await viewer.screenshot({ path: 'screenshots/studio-8-floor-2-in-viewer.png' });
+  await viewer.goto(VIEWER + `nav?from=qr:${sticker?.shortId}&to=B1-F1-R004`);
+  await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
+  const first = (await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0];
+  check('scanning the new sticker: first instruction turns away from its wall', /^Turn (left|right)/.test(first), first);
+  await viewer.close();
+}
+rmSync(MAPS, { recursive: true, force: true }); // don't leave the test campus in the app
 
 await browser.close();
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : `  (${r.detail})`}`);

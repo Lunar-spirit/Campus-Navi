@@ -12,7 +12,10 @@ import {
   importMap,
   lintFloor,
   makeSteps,
+  renameBuilding,
   setEdgeFlags,
+  setFloorDetails,
+  OUTDOOR_ID,
   setNodeKind,
   updateRoomDetails,
   type LintIssue,
@@ -77,6 +80,7 @@ export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc
             </select>
           </label>
         )}
+        {['stairs', 'elevator', 'entrance'].includes(node.kind) && <p className="text-xs text-slate-500">Link it to the other floor (or outside) in the Campus tab.</p>}
         <button
           className={`${btn} text-red-700`}
           onClick={() => {
@@ -143,26 +147,30 @@ function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc)
   const counts = `${doc.floor.rooms.length} rooms · ${doc.floor.nodes.filter((n) => n.kind !== 'door').length} path points · ${doc.floor.nodes.filter((n) => n.kind === 'door').length} doors · ${doc.floor.landmarks.length} landmarks`;
   return (
     <div className="grid gap-3">
-      <h2 className="font-semibold">This floor</h2>
+      <h2 className="font-semibold">{doc.floor.id === OUTDOOR_ID ? 'Outside' : 'This floor'}</h2>
       <p className="text-xs text-slate-500">{counts}</p>
       <label className="text-sm font-medium">
         Campus name
         <input className={field} value={doc.campusName} onChange={(e) => set({ campusName: e.target.value })} />
       </label>
-      <label className="text-sm font-medium">
-        Building name
-        <input className={field} value={doc.buildingName} onChange={(e) => set({ buildingName: e.target.value })} />
-      </label>
-      <label className="text-sm font-medium">
-        Floor name
-        <input className={field} value={doc.floorLabel} onChange={(e) => set({ floorLabel: e.target.value })} />
-      </label>
-      <label className="text-sm font-medium">
-        Floor height above ground (m)
-        <input type="number" step="0.1" className={field} value={doc.elevationM} onChange={(e) => set({ elevationM: Number(e.target.value) || 0 })} />
-      </label>
+      {doc.floor.id !== OUTDOOR_ID && (
+        <>
+          <label className="text-sm font-medium">
+            Building name
+            <input className={field} value={doc.buildingName} onChange={(e) => onEdit(renameBuilding(doc, doc.floor.buildingId, e.target.value))} />
+          </label>
+          <label className="text-sm font-medium">
+            Floor name
+            <input className={field} value={doc.floorLabel} onChange={(e) => onEdit(setFloorDetails(doc, doc.floor.id, { label: e.target.value }))} />
+          </label>
+          <label className="text-sm font-medium">
+            Floor height above ground (m)
+            <input type="number" step="0.1" className={field} value={doc.elevationM} onChange={(e) => onEdit(setFloorDetails(doc, doc.floor.id, { elevationM: Number(e.target.value) || 0 }))} />
+          </label>
+        </>
+      )}
       <p className="text-xs text-slate-500">
-        IDs: campus <code>{doc.floor.campusId}</code>, building <code>{doc.floor.buildingId}</code>, floor <code>{doc.floor.id}</code>. Select something on the map to edit it.
+        IDs: campus <code>{doc.floor.campusId}</code>, building <code>{doc.floor.buildingId}</code>, floor <code>{doc.floor.id}</code>. Select something on the map to edit it. Buildings, links, GPS and stickers are in the Campus tab.
       </p>
     </div>
   );
@@ -308,15 +316,16 @@ export function FilesPanel({ doc, onLoad, onPlan }: { doc: StudioDoc; onLoad: (d
   const doExport = () => {
     if (!result.ok) return setMessage({ ok: false, lines: ['Fix these first:', ...result.errors] });
     download('campus.json', result.files.campus);
-    download(result.files.floorFile, result.files.floor);
-    setMessage({ ok: true, lines: [`Downloaded campus.json and ${result.files.floorFile}.`] });
+    for (const f of result.files.floors) download(f.file, f.floor);
+    setMessage({ ok: true, lines: [`Downloaded campus.json and ${result.files.floors.map((f) => f.file).join(', ')}.`] });
   };
   const publish = async () => {
     if (!result.ok) return setMessage({ ok: false, lines: ['Fix these first:', ...result.errors] });
     try {
       const res = await fetch('/__publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(result.files) });
       if (!res.ok) throw new Error(await res.text());
-      setMessage({ ok: true, lines: ['Sent to the phone app. Reload it to see this floor.'] });
+      const sent = (await res.json()) as { version?: number };
+      setMessage({ ok: true, lines: [`Sent to the phone app (map version ${sent.version ?? '?'}, ${result.files.floors.length} floor file${result.files.floors.length === 1 ? '' : 's'}). Reload it to see the map; phones that have it offer “New map available”.`] });
     } catch (e) {
       setMessage({ ok: false, lines: ['Could not send to the phone app (only works while running the Studio on this computer).', String((e as Error).message)] });
     }
@@ -327,12 +336,14 @@ export function FilesPanel({ doc, onLoad, onPlan }: { doc: StudioDoc; onLoad: (d
     // campus.json is recognised by its content, so a renamed copy (e.g. "my-campus.json") works too.
     const isCampus = (j: unknown) => !!j && typeof j === 'object' && 'schemaVersion' in j && 'buildings' in j;
     const campus = texts.find((t) => t.name.toLowerCase() === 'campus.json') ?? texts.find((t) => isCampus(t.json));
-    const other = texts.find((t) => t !== campus) ?? campus!;
-    const r = importMap(other.json, campus && campus !== other ? campus.json : undefined);
+    const others = texts.filter((t) => t !== campus);
+    if (!others.length) return setMessage({ ok: false, lines: ['Choose the floor files too (select campus.json and all the floor files together).'] });
+    const r = importMap(others.length === 1 ? others[0].json : others.map((t) => t.json), campus?.json);
+    const names = others.map((t) => t.name).join(', ');
     if (r.ok) {
       onLoad(r.doc);
-      setMessage({ ok: true, lines: [`Opened ${other.name}.`] });
-    } else setMessage({ ok: false, lines: [`${other.name} is not a valid map:`, ...r.errors] });
+      setMessage({ ok: true, lines: [`Opened ${names}.`] });
+    } else setMessage({ ok: false, lines: [`${names}: not a valid map:`, ...r.errors] });
   };
 
   return (
@@ -357,7 +368,7 @@ export function FilesPanel({ doc, onLoad, onPlan }: { doc: StudioDoc; onLoad: (d
         Save project file
       </button>
       <button className={btn} onClick={() => importRef.current?.click()}>
-        Open project or exported floor…
+        Open project or exported map files…
       </button>
       <input ref={importRef} type="file" accept="application/json,.json" multiple hidden aria-label="Open map files" onChange={(e) => void onImport(e.target.files)} />
       {message && (

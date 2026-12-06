@@ -1,7 +1,7 @@
 // doc.ts — the Studio's working document: one floor being traced, plus how the plan image maps to
 // meters and the counters that hand out stable IDs (numbers are never reused after a delete).
 import { z } from 'zod';
-import { FloorSchema, IdSchema, type Floor } from '../schema';
+import { ConnectionSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, type Floor } from '../schema';
 import { ThemeSchema } from '../theme';
 
 export const CalibrationSchema = z.object({
@@ -22,6 +22,34 @@ export const CountersSchema = z.object({
 export type Counters = z.infer<typeof CountersSchema>;
 export type IdKind = keyof Counters;
 
+// ─── A whole campus (see project.ts) ───
+
+export const ParkedFloorSchema = z.object({
+  floor: FloorSchema,
+  counters: CountersSchema,
+  calibration: CalibrationSchema.nullable(),
+  plan: z.object({ opacity: z.number().min(0).max(1), visible: z.boolean() }),
+  floorLabel: z.string().min(1),
+  elevationM: z.number(),
+});
+export type ParkedFloor = z.infer<typeof ParkedFloorSchema>;
+
+export const ProjectBuildingSchema = z.object({ id: z.string().min(1), name: z.string().min(1), placement: PlacementSchema });
+export type ProjectBuilding = z.infer<typeof ProjectBuildingSchema>;
+
+/** A GPS point being entered: a spot on the campus map and (once typed) its latitude/longitude. */
+export const GpsDraftSchema = z.object({ map: PointSchema.nullable(), lat: z.number().nullable(), lng: z.number().nullable() });
+export type GpsDraft = z.infer<typeof GpsDraftSchema>;
+
+export const ProjectSchema = z.object({
+  buildings: z.array(ProjectBuildingSchema).default([]),
+  floors: z.array(ParkedFloorSchema).default([]), // every floor except the one being edited
+  connections: z.array(ConnectionSchema).default([]),
+  gps: z.array(GpsDraftSchema).max(3).default([]),
+  mapVersion: z.number().int().min(0).default(0), // last version sent to the phone app
+});
+export type Project = z.infer<typeof ProjectSchema>;
+
 export const StudioDocSchema = z.object({
   version: z.literal(1),
   campusName: z.string().min(1),
@@ -33,6 +61,7 @@ export const StudioDocSchema = z.object({
   calibration: CalibrationSchema.nullable(), // null until the plan is calibrated
   plan: z.object({ opacity: z.number().min(0).max(1), visible: z.boolean() }),
   theme: ThemeSchema.optional(), // the campus look from the Design tab (missing = default look)
+  project: ProjectSchema.optional(), // other floors, buildings, links, GPS (missing = a one-floor project)
 });
 export type StudioDoc = z.infer<typeof StudioDocSchema>;
 

@@ -3,8 +3,17 @@
 These files use **made-up example values**, not a real building. Replace them with your own
 graph-paper drawing later. Keep the same IDs where you can, so tests stay meaningful.
 
-- `sample-floor.json`: one floor (Main Block, Floor 2): rooms, walls, routing nodes and edges, a landmark and a QR sticker.
-- `sample-campus.json`: the campus manifest (the "table of contents") that lists this floor. Its theme adds a campus room kind, `utility` (⚡), used by the Electrical room.
+- `sample-floor.json`: Main Block, Floor 2 (drawn below): rooms, walls, routing nodes and edges, a landmark and QR stickers.
+- `sample-b1-f1.json`: Main Block, Floor 1 (ground floor, main entrance, stairs under the Floor 2 stairs).
+- `sample-b2-f1.json`, `sample-b2-f2.json`: Science Block, Floors 1 and 2 (stairs and a lift; Robotics Lab `B2-F2-R201` upstairs).
+- `sample-outdoor.json`: the outdoor layer in campus meters (paths between the two entrances, a fountain, parking).
+- `sample-campus.json`: the campus manifest (the "table of contents"): both buildings with their floors and heights,
+  Science Block placed at (60, −10) and turned 30°, the stairs / lift / entrance links, 3 GPS points, and a theme that adds a
+  campus room kind, `utility` (⚡), used by the Electrical room.
+- `sample.ts`: all of the above checked with the schemas (`@campus-nav/core/sample`).
+
+The done-check route for step 5 is sticker `m1en` (Main Block entrance) → `B2-F2-R201` (Robotics Lab): out of Main
+Block, across the site, into Science Block and up the stairs.
 
 ## The drawing (1 square = 1 m, (0,0) = bottom-left, y goes UP)
 

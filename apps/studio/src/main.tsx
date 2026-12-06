@@ -15,6 +15,9 @@ const vars: Record<string, string> = {
   '--studio-halo': defaultTheme.labels.haloColor,
   '--studio-label-font': defaultTheme.labels.fontFamily,
   '--studio-success': defaultTheme.ui.success,
+  '--studio-muted': defaultTheme.ui.textMuted,
+  '--studio-qr': defaultTheme.ui.text,
+  '--studio-gps': defaultTheme.outdoor.gpsColor,
 };
 for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
 

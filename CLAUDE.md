@@ -51,11 +51,13 @@ Root scripts: `npm run dev:viewer`, `npm run dev:studio`, `npm test` (all worksp
 route in a real browser: marker on the line, no camera jumps), `npm run check:facing` (Facing mode with
 simulated phone sensors, permission and fallbacks), `npm run check:visitor` (links, fake-camera QR scan +
 camera release, I'm lost, search, presets, favourites, share), `npm run check:studio` (trace a floor from a
-plan image with clicks, check, route test, publish and route on it in the viewer, broken data caught; also
-needs the Studio on 5174), `npm run check:design` (every Design control reaches the live preview, presets
+plan image with clicks, check, route test, publish and route on it in the viewer, broken data caught; then add
+Floor 2 with onion skin, auto-linked stairs and a sticker, and route up to it on the phone; also needs the Studio on 5174), `npm run check:design` (every Design control reaches the live preview, presets
 photographed at phone size as `screenshots/design-preset-*.png`, warnings + "Fix for me", room kinds,
 undo, autosave, theme files, look on the phone after sending; also needs the Studio). All need the viewer
-on port 5180.
+on port 5180. `npm run check:offline` builds the viewer, serves it on 5181 with the sample campus published as versioned
+files, visits once, then in airplane mode routes Main Block Floor 1 → Science Block Floor 2 (also: Offline-ready
+badge, sticker links fast on a slow connection, "New map available" and old files removed).
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
@@ -67,7 +69,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `apps/viewer/vite.config.ts`). Room labels are HTML (no font downloads). Studio map:
   **Leaflet 1.9** with `L.CRS.Simple` + leaflet-geoman.
 - `@vitejs/plugin-basic-ssl` for HTTPS on local Wi-Fi (phone camera needs HTTPS)
-- Planned: html5-qrcode (QR), vite-plugin-pwa (offline), three.js + WebXR (AR), Supabase
+- html5-qrcode (QR), vite-plugin-pwa (offline app, Workbox). Planned: three.js + WebXR (AR), Supabase
   (step 9), qrcode (sticker PDF), Cloudflare Pages + Cloudflare Access (hosting, Studio login)
 - No custom backend. Until Supabase, published maps are static JSON + manifest.
 
@@ -96,10 +98,22 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers).
   Hosting must serve index.html for unknown paths (`apps/viewer/public/_redirects`).
 - Studio editing logic is pure and tested in `packages/core/src/editor/` (document, ops, lint, history,
-  export/import); the Studio UI only turns clicks into meters (adapter) and calls it. Autosave: project in
-  localStorage, plan image in IndexedDB. "Send to the phone app" (dev only) writes the export into
-  `apps/viewer/public/maps/`; the viewer loads `/maps/campus.json` at startup and falls back to the sample
-  (tests set `campus-nav:use-sample`).
+  export/import, project); the Studio UI only turns clicks into meters (adapter) and calls it. Autosave: project
+  in localStorage, plan images in IndexedDB (one per floor). "Send to the phone app" (dev only) writes the export
+  into `apps/viewer/public/maps/` as a new map version (`B1-F2.v3.json`…, campus.json written last, old files
+  removed); the viewer loads `/maps/campus.json` at startup and falls back to the sample (tests set
+  `campus-nav:use-sample`).
+- Campus: buildings are drawn in their own meters and placed on the site (offset + clockwise turn, `placePoint`
+  in `campus.ts`); the outdoor layer (floor/building id `outdoor`) is in campus meters. Floors are joined by
+  `connections` (stairs / elevator / entrance, with time costs). `planJourney` (`journey.ts`) routes across
+  floors (keys `floorId|nodeId`) with floor-change steps; the track pauses at each change ("Tap when you reach
+  Floor 2"). GPS (`gps.ts`) is an optional link from 3 control points; the dot shows only outdoors.
+- Studio project (`editor/project.ts`): the floor being edited stays in the document's top-level fields; other
+  floors are parked in `doc.project.floors` and `switchFloor` swaps them, so every editing op works unchanged.
+  Buildings, placement, links, GPS points and the map version live in `doc.project`. Stickers are placed on a
+  wall with `addStickerAt` (facing the corridor, leading to the path spot in front of them; ids unique campus-wide).
+- Offline: a Workbox service worker keeps the app; the viewer keeps map files itself in Cache Storage
+  `campus-nav-maps` (cache-first, update checked in the background, offered as "New map available").
 - Design tab (Studio): theme logic is pure and tested in `packages/core/src/design/` (presets, readability
   checks with fixes, one control per theme value, theme files, demo route). The theme lives in the Studio
   document (undo/autosave with the map) and is exported into campus.json as an override of the default.

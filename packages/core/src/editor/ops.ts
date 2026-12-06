@@ -160,6 +160,7 @@ export function deleteNode(doc: StudioDoc, nodeId: string): StudioDoc {
     rooms: doc.floor.rooms.map((r) => (r.doorNodes.includes(nodeId) ? { ...r, doorNodes: r.doorNodes.filter((d) => d !== nodeId) } : r)),
     landmarks: doc.floor.landmarks.filter((l) => l.nodeId !== nodeId),
     walls: doc.floor.walls.map((w) => ({ ...w, openings: w.openings.filter((o) => o.doorNodeId !== nodeId) })),
+    qrRecords: doc.floor.qrRecords.filter((q) => q.nodeId !== nodeId), // a sticker needs its path point
   });
 }
 

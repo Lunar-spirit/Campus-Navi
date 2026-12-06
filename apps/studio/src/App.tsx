@@ -23,13 +23,24 @@ import {
   setPlanImage,
   suggestDoors,
   acceptDoor,
+  addStickerAt,
+  deleteSticker,
+  ghostFloor,
+  moveSticker,
+  placedBuildings,
+  projectFloorName,
+  projectOf,
+  setGpsPoint,
+  suggestStickerSpots,
+  OUTDOOR_ID,
   type History,
   type LintIssue,
   type Point,
   type StudioDoc,
   type Theme,
 } from '@campus-nav/core';
-import StudioMap, { type Selection, type Tool } from './map/StudioMap';
+import StudioMap, { type Context, type Selection, type Tool } from './map/StudioMap';
+import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
 import { loadDoc, loadPlan, saveDoc, savePlan } from './state/storage';
@@ -56,9 +67,10 @@ const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
   { id: 'path', label: 'Path', key: 'P' },
   { id: 'door', label: 'Door', key: 'D' },
   { id: 'landmark', label: 'Landmark', key: 'L' },
+  { id: 'sticker', label: 'QR sticker', key: 'S' },
 ];
 
-type Tab = 'edit' | 'check' | 'route' | 'files';
+type Tab = 'edit' | 'campus' | 'check' | 'route' | 'files';
 type Mode = 'map' | 'design';
 const MODE_KEY = 'campus-studio:mode';
 
@@ -98,6 +110,10 @@ export default function App() {
   const [mode, setModeState] = useState<Mode>(loadMode);
   const [sendStatus, setSendStatus] = useState('');
   const planBlob = useRef<Blob | null>(null);
+  const [ghostOn, setGhostOn] = useState(true);
+  const [showSpots, setShowSpots] = useState(false);
+  const [gpsIndex, setGpsIndex] = useState(0);
+  const outdoor = doc.floor.id === OUTDOOR_ID;
 
   const edit = useCallback((next: StudioDoc) => dispatch({ type: 'edit', doc: next }), []);
   const theme = doc.theme ?? defaultTheme;
@@ -122,20 +138,28 @@ export default function App() {
     try {
       const res = await fetch('/__publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!res.ok) throw new Error(await res.text());
-      setSendStatus(out.ok ? 'Sent your floor and this look. Reload the phone app to see it.' : 'Sent this look (your floor isn’t finished yet, so the phone shows the sample floor in it). Reload the phone app.');
+      setSendStatus(out.ok ? 'Sent your map and this look. Reload the phone app to see it.' : 'Sent this look (your floor isn’t finished yet, so the phone shows the sample floor in it). Reload the phone app.');
     } catch (e) {
       setSendStatus(`Could not send to the phone app: ${(e as Error).message}`);
     }
   };
 
-  // Restore the plan image saved last time.
+  // Each floor has its own plan image: show the one saved for the floor being edited.
+  const firstFloor = useRef(doc.floor.id);
   useEffect(() => {
-    void loadPlan().then((blob) => {
-      if (!blob) return;
+    let live = true;
+    setPlanUrl(null);
+    planBlob.current = null;
+    setNoPlan(false);
+    void loadPlan(doc.floor.id, doc.floor.id === firstFloor.current).then((blob) => {
+      if (!blob || !live) return;
       planBlob.current = blob;
       setPlanUrl(URL.createObjectURL(blob));
     });
-  }, []);
+    return () => {
+      live = false;
+    };
+  }, [doc.floor.id]);
 
   // Autosave every change (a moment after editing stops).
   useEffect(() => {
@@ -162,7 +186,17 @@ export default function App() {
       } else if ((e.key === 'Delete' || (e.key === 'Backspace' && tool === 'select')) && selection) {
         e.preventDefault();
         const d = history.present;
-        edit(selection.kind === 'room' ? deleteRoom(d, selection.id) : selection.kind === 'node' ? deleteNode(d, selection.id) : selection.kind === 'edge' ? deleteEdge(d, selection.id) : deleteLandmark(d, selection.id));
+        edit(
+          selection.kind === 'room'
+            ? deleteRoom(d, selection.id)
+            : selection.kind === 'node'
+              ? deleteNode(d, selection.id)
+              : selection.kind === 'edge'
+                ? deleteEdge(d, selection.id)
+                : selection.kind === 'sticker'
+                  ? deleteSticker(d, selection.id)
+                  : deleteLandmark(d, selection.id),
+        );
         setSelection(null);
       } else if (!mod && !e.altKey) {
         const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
@@ -179,7 +213,7 @@ export default function App() {
       const size = await imageSize(url);
       planBlob.current = file;
       setPlanUrl(url);
-      void savePlan(file);
+      void savePlan(doc.floor.id, file);
       edit(setPlanImage(doc, size));
       setTool('calibrate');
       setStatus('Plan loaded. Now calibrate: click both ends of a wall you have measured.');
@@ -189,6 +223,24 @@ export default function App() {
   };
 
   const suggestions = useMemo(() => (tool === 'door' ? suggestDoors(doc) : []), [doc, tool]);
+  const stickerSpots = useMemo(() => (showSpots || tool === 'sticker' ? suggestStickerSpots(doc.floor) : []), [doc.floor, showSpots, tool]);
+  const context = useMemo<Context>(
+    () => ({
+      ghost: ghostOn ? (ghostFloor(doc)?.floor ?? null) : null,
+      site: outdoor ? placedBuildings(doc) : [],
+      gps: outdoor ? projectOf(doc).gps.map((g) => g.map) : [],
+    }),
+    [doc, ghostOn, outdoor],
+  );
+  const placeSticker = (at: Point) => {
+    const r = addStickerAt(doc, at);
+    if ('error' in r) return setStatus(r.error);
+    edit(r.doc);
+    setSelection({ kind: 'sticker', id: r.shortId });
+    setTab('campus');
+    const q = r.doc.floor.qrRecords.find((x) => x.shortId === r.shortId)!;
+    setStatus(`Sticker ${r.shortId} placed, facing ${Math.round(q.bearing)}°. Its first instruction leads away from the wall.`);
+  };
   const issues = useMemo(() => lintFloor(doc.floor, doc.theme), [doc.floor, doc.theme]);
   const errorCount = issues.filter((i) => i.severity === 'error').length;
 
@@ -223,7 +275,7 @@ export default function App() {
           ))}
         </div>
         <span className="text-sm text-slate-500">
-          {doc.campusName} · {doc.buildingName} · {doc.floorLabel}
+          {doc.campusName} · {projectFloorName(doc, doc.floor.id)}
         </span>
         <div className="ml-auto flex items-center gap-2">
           <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })} title="Undo (Ctrl+Z)">
@@ -285,7 +337,9 @@ export default function App() {
         </nav>
 
         {/* Map */}
-        <main className="relative min-h-0">
+        <main className="relative grid min-h-0 grid-rows-[auto_1fr]">
+          <FloorBar doc={doc} onEdit={(d) => (edit(d), setSelection(null), setRouteLine(null))} ghost={ghostOn} onGhost={setGhostOn} />
+          <div className="relative min-h-0">
           <StudioMap
             doc={doc}
             planUrl={planUrl}
@@ -297,20 +351,33 @@ export default function App() {
             onEdit={edit}
             onSelect={(s) => {
               setSelection(s);
-              if (s) setTab('edit');
+              if (s) setTab(s.kind === 'sticker' || (tab === 'campus' && s.kind === 'node') ? 'campus' : 'edit');
             }}
             onRoomDrawn={setRoomDraft}
             onCalibrateLine={setCalibrateLen}
             onLandmarkAt={setLandmarkAt}
             onStatus={setStatus}
+            context={context}
+            stickerSpots={stickerSpots}
+            onStickerAt={placeSticker}
+            onStickerMoved={(id, to) => edit(moveSticker(doc, id, to))}
+            onGpsAt={(at) => {
+              edit(setGpsPoint(doc, gpsIndex, { map: { x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10 } }));
+              setTool('select');
+              setStatus(`GPS spot ${gpsIndex + 1} set. Now paste its latitude, longitude in the Campus tab.`);
+            }}
           />
           {step === 'upload' && (
             <div className="absolute inset-0 z-[1000] grid place-items-center bg-slate-100/80">
               <div className="max-w-md rounded-lg bg-white p-6 text-center shadow-lg">
-                <h2 className="text-lg font-bold">Start with a floor plan</h2>
-                <p className="mt-2 text-sm text-slate-600">Upload an image of the floor: the college’s plan, a PDF screenshot, or a photo of the evacuation plan on the wall.</p>
+                <h2 className="text-lg font-bold">{outdoor ? 'Start with a site plan' : `Start ${projectFloorName(doc, doc.floor.id)} with a floor plan`}</h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  {outdoor
+                    ? 'Upload an image of the whole campus (a site plan or a screenshot of a map), then calibrate it and draw the outdoor paths and entrances.'
+                    : 'Upload an image of the floor: the college’s plan, a PDF screenshot, or a photo of the evacuation plan on the wall.'}
+                </p>
                 <label className="mt-4 inline-block cursor-pointer rounded bg-indigo-600 px-4 py-2 font-semibold text-white">
-                  Upload floor plan
+                  {outdoor ? 'Upload site plan' : 'Upload floor plan'}
                   <input type="file" accept="image/*" hidden aria-label="Upload floor plan" onChange={(e) => e.target.files?.[0] && void onPlan(e.target.files[0])} />
                 </label>
                 <p className="mt-3 text-xs text-slate-500">Or open an existing map from Files.</p>
@@ -328,6 +395,7 @@ export default function App() {
               </button>
             </div>
           )}
+          </div>
         </main>
 
         {/* Side panel */}
@@ -336,6 +404,7 @@ export default function App() {
             {(
               [
                 ['edit', 'Edit'],
+                ['campus', 'Campus'],
                 ['check', `Check${errorCount ? ` (${errorCount})` : ''}`],
                 ['route', 'Route test'],
                 ['files', 'Files'],
@@ -348,6 +417,25 @@ export default function App() {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === 'edit' && <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} />}
+            {tab === 'campus' && (
+              <CampusPanel
+                doc={doc}
+                onEdit={edit}
+                selectedNodeId={selection?.kind === 'node' ? selection.id : null}
+                showSpots={showSpots}
+                onShowSpots={setShowSpots}
+                onPickGps={(i) => {
+                  setGpsIndex(i);
+                  setTool('gps');
+                }}
+                onStickerTool={() => setTool('sticker')}
+                onShowSticker={(id) => {
+                  const q = doc.floor.qrRecords.find((x) => x.shortId === id);
+                  if (q) setFocus({ at: q, key: Date.now() });
+                  setSelection({ kind: 'sticker', id });
+                }}
+              />
+            )}
             {tab === 'check' && <CheckPanel doc={doc} onEdit={edit} onShow={showIssue} />}
             {tab === 'route' && <RoutePanel doc={doc} onRoute={setRouteLine} />}
             {tab === 'files' && <FilesPanel doc={doc} onLoad={(d) => (dispatch({ type: 'load', doc: d }), setSelection(null))} onPlan={(f) => void onPlan(f)} />}

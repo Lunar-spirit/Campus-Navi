@@ -44,6 +44,7 @@ describe('coordinate rule: [y, x] only in the Leaflet adapter', () => {
         .split('\n')
         .forEach((line, i) => {
           if (line.trim().startsWith('//')) return;
+          if (/gps/i.test(line)) return; // real GPS latitude/longitude (control points), not a Leaflet LatLng
           if (SWAP_PATTERNS.some((re) => re.test(line))) offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
         });
     }

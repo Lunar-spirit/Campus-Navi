@@ -4,3 +4,4 @@ export * from './ops';
 export * from './lint';
 export * from './history';
 export * from './exportMap';
+export * from './project';

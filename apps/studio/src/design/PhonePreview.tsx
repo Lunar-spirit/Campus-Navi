@@ -29,13 +29,13 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
-  // The floor being drawn, when it is complete enough to export; otherwise the sample floor.
+  // The campus being drawn (the demo route is on the open floor), when it is complete enough to export; otherwise the sample floor.
   const map = useMemo(() => {
     if (doc.floor.rooms.length < 2) return null;
     const out = exportMap({ ...doc, theme: undefined });
     if (!out.ok || !pickDemoRoute(out.files.floor)) return null;
-    return { campus: out.files.campus, floor: out.files.floor };
-  }, [doc.floor, doc.calibration, doc.campusName, doc.buildingName, doc.floorLabel]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { campus: out.files.campus, floor: out.files.floor, floors: out.files.floors.map((x) => x.floor) };
+  }, [doc.floor, doc.calibration, doc.campusName, doc.buildingName, doc.floorLabel, doc.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const demo = useMemo(() => pickDemoRoute(map?.floor ?? sampleFloor), [map]);
 
   const path = screen === 'nav' && demo ? `/nav?from=${encodeURIComponent(demo.from)}&to=${encodeURIComponent(demo.to)}&` : '/?';
@@ -63,7 +63,7 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
       const { map: m, theme: t } = latest.current;
       const win = frameRef.current?.contentWindow;
       if (!win) return;
-      win.postMessage({ type: 'campus-nav:preview-init', theme: t, ...(m ?? {}) }, VIEWER_ORIGIN);
+      win.postMessage({ type: 'campus-nav:preview-init', theme: t, ...(m ? { campus: m.campus, floor: m.floors } : {}) }, VIEWER_ORIGIN); // every floor, so links to other floors work
       connectPreview(win, VIEWER_ORIGIN);
       sendThemeToPreview(t);
     };
