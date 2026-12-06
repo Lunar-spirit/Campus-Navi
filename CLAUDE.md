@@ -71,7 +71,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   **Leaflet 1.9** with `L.CRS.Simple` + leaflet-geoman.
 - `@vitejs/plugin-basic-ssl` for HTTPS on local Wi-Fi (phone camera needs HTTPS)
 - html5-qrcode (QR), vite-plugin-pwa (offline app, Workbox). Planned: three.js + WebXR (AR), Supabase
-  (step 9), qrcode (sticker PDF), Cloudflare Pages + Cloudflare Access (hosting, Studio login)
+  (step 9), qrcode (sticker PDF), Cloudflare Workers static assets + Cloudflare Access (hosting, Studio login)
 - No custom backend. Until Supabase, published maps are static JSON + manifest.
 
 ## Data rules (never break these)
@@ -97,8 +97,9 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
   `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/record` (record a real walk for Auto mode).
-  `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: Cloudflare Pages from GitHub (`docs/DEPLOY.md`); no
-  `404.html`, so Pages serves index.html for deep links; caching in `public/_headers` (hashed assets and versioned maps
+  `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: two Cloudflare Workers with static assets, built from GitHub
+  (`apps/*/wrangler.jsonc`, `npm run deploy:viewer|studio`, `docs/DEPLOY.md`); `not_found_handling: single-page-application`
+  serves index.html for deep links; caching in `public/_headers` (hashed assets and versioned maps
   immutable, campus.json/sw.js/manifest always re-checked). Build-time env: `VITE_MAPS_URL` (map files folder, default
   `/maps/`), `VITE_PUBLIC_URL` (viewer), `VITE_VIEWER_URL` (Studio preview). Studio protected by Cloudflare Access only.
 - Studio editing logic is pure and tested in `packages/core/src/editor/` (document, ops, lint, history,
@@ -147,5 +148,5 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 QR stickers for indoor position (no indoor GPS) · GPS dot outdoors only · rooms as shapes, paths as
 a hand-placed node/edge graph · MapLibre in the viewer, Leaflet in the Studio · theme-driven look ·
 Steps / Walk / Auto (motion sensors) / AR navigation modes, AR only where `immersive-ar` is
-supported · static versioned map files + manifest, offline after one visit · Cloudflare Pages
+supported · static versioned map files + manifest, offline after one visit · Cloudflare Workers (static assets)
 hosting · Supabase for accounts, drafts and publishing.

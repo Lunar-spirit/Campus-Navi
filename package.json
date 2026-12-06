@@ -19,10 +19,13 @@
     "check:studio": "node scripts/studio-check.mjs",
     "check:design": "node scripts/design-check.mjs",
     "check:offline": "node scripts/offline-check.mjs",
-    "check:auto": "node scripts/auto-check.mjs"
+    "check:auto": "node scripts/auto-check.mjs",
+    "deploy:viewer": "npm run build:viewer && wrangler deploy --config apps/viewer/wrangler.jsonc",
+    "deploy:studio": "npm run build:studio && wrangler deploy --config apps/studio/wrangler.jsonc"
   },
   "devDependencies": {
-    "playwright": "^1.65.2"
+    "playwright": "^1.65.2",
+    "wrangler": "^4.171.0"
   },
   "engines": {
     "node": ">=22"

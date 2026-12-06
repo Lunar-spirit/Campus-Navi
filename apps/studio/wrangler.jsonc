@@ -1,0 +1,12 @@
+// Cloudflare Worker serving the built studio as static assets (see docs/DEPLOY.md).
+// Paths are relative to this file. Cache headers: public/_headers (copied into dist by Vite).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "campus-navi-studio",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Any path that isn't a file (/q/…, /to/…, /nav?…) gets index.html, so deep links work on refresh.
+    "not_found_handling": "single-page-application"
+  }
+}

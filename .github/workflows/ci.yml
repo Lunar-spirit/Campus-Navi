@@ -1,4 +1,4 @@
-# Runs the tests and both builds on every push and pull request. Cloudflare Pages deploys the sites
+# Runs the tests and both builds on every push and pull request. Cloudflare Workers Builds deploys the sites
 # itself from GitHub (see docs/DEPLOY.md); a red check here means: don't trust that deploy.
 name: CI
 
@@ -31,4 +31,6 @@ jobs:
         run: |
           test -f apps/viewer/dist/_headers
           test -f apps/studio/dist/_headers
-          test ! -f apps/viewer/dist/404.html # a 404.html would turn off deep links on Cloudflare Pages
+          test ! -f apps/viewer/dist/404.html # a 404.html would be served instead of index.html for deep links
+      - run: npx wrangler deploy --config apps/viewer/wrangler.jsonc --dry-run
+      - run: npx wrangler deploy --config apps/studio/wrangler.jsonc --dry-run

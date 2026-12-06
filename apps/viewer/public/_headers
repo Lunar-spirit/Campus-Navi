@@ -1,7 +1,7 @@
-# Cloudflare Pages response headers for the viewer (see docs/DEPLOY.md).
-# Deep links (/q/…, /to/…, /nav?…) need no rule: with no 404.html, Pages serves index.html for any
-# path that isn't a file. Pages' default for everything else is "max-age=0, must-revalidate"
-# (always checked, cheap 304s): right for index.html, sw.js, the web manifest and campus.json.
+# Response headers for the viewer Worker's static assets (wrangler.jsonc; see docs/DEPLOY.md).
+# Vite copies this file into dist/. Deep links (/q/…, /to/…, /nav?…) get index.html through
+# assets.not_found_handling = "single-page-application"; they must never be cached, or a new app
+# version wouldn't show up.
 
 /*
   X-Content-Type-Options: nosniff
@@ -14,8 +14,27 @@
 /workbox-*.js
   Cache-Control: public, max-age=31536000, immutable
 
-# The service worker and the app manifest must always be fresh, or updates get stuck.
+# The page itself (and every deep link, which is the same page), the service worker and the app
+# manifest must always be fresh, or updates get stuck.
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/q/*
+  Cache-Control: no-cache
+
+/to/*
+  Cache-Control: no-cache
+
+/nav
+  Cache-Control: no-cache
+
 /sw.js
+  Cache-Control: no-cache
+
+/manifest.json
   Cache-Control: no-cache
 
 /manifest.webmanifest
