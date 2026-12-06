@@ -137,6 +137,7 @@ describe('trackSlice', () => {
       { x: 25, y: 5 }, // 1 m to the corridor + 19 m along it from x = 6
       { x: 28, y: 5 },
       { x: 30, y: 5 },
+      { x: 30, y: 8 }, // corridor point by the canteen door
       { x: 30, y: 10 },
     ]);
   });

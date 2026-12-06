@@ -49,7 +49,29 @@ export function classifyTurn(angleDeg: number): Turn {
 }
 
 /** Splits a route into steps that end at decision points. */
-export function makeSteps(route: Route, floor: Floor): Step[] {
+export interface MakeStepsOptions {
+  /** Which way the walker faces at the start (e.g. facing a scanned sticker), in map degrees. */
+  startFacingDeg?: number;
+}
+
+/** Splits a route into steps; with startFacingDeg the first instruction starts with the turn to make from there. */
+export function makeSteps(route: Route, floor: Floor, options: MakeStepsOptions = {}): Step[] {
+  const steps = makeRouteSteps(route, floor);
+  if (options.startFacingDeg === undefined || route.nodeIds.length < 2) return steps;
+  const nodeById = new Map(floor.nodes.map((n) => [n.id, n]));
+  const a = nodeById.get(route.nodeIds[0])!;
+  const b = nodeById.get(route.nodeIds[1])!;
+  const firstBearing = (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI; // clockwise from up
+  const clockwise = ((((firstBearing - options.startFacingDeg) % 360) + 540) % 360) - 180; // + = to the right
+  const turn = classifyTurn(-clockwise); // classifyTurn: + = left
+  const lead =
+    turn === 'left' ? 'Turn left' : turn === 'right' ? 'Turn right' : turn === 'uturn' ? 'Turn around, so the sticker is behind you' : 'Go straight ahead';
+  const first = steps[0];
+  const rest = first.text.charAt(0).toLowerCase() + first.text.slice(1);
+  return [{ ...first, text: `${lead}, then ${rest}` }, ...steps.slice(1)];
+}
+
+function makeRouteSteps(route: Route, floor: Floor): Step[] {
   const ids = route.nodeIds; // the route's node IDs in walking order
   const nodeById = new Map(floor.nodes.map((n) => [n.id, n])); // quick "ID → node" lookup
   const node = (id: string): Node => nodeById.get(id)!; // small helper to fetch a node by ID

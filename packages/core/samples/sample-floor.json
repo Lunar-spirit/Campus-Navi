@@ -4,129 +4,765 @@
   "id": "B1-F2",
   "rooms": [
     {
-      "id": "B1-F2-R201", "label": "201", "type": "classroom",
-      "polygon": [{ "x": 4, "y": 0 }, { "x": 10, "y": 0 }, { "x": 10, "y": 4 }, { "x": 4, "y": 4 }],
-      "doorNodes": ["B1-F2-N004"]
+      "id": "B1-F2-R201",
+      "label": "201",
+      "type": "classroom",
+      "polygon": [
+        {
+          "x": 4,
+          "y": 0
+        },
+        {
+          "x": 10,
+          "y": 0
+        },
+        {
+          "x": 10,
+          "y": 4
+        },
+        {
+          "x": 4,
+          "y": 4
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N004"
+      ]
     },
     {
-      "id": "B1-F2-R202", "label": "202", "type": "classroom",
-      "polygon": [{ "x": 4, "y": 6 }, { "x": 12, "y": 6 }, { "x": 12, "y": 14 }, { "x": 4, "y": 14 }],
-      "doorNodes": ["B1-F2-N006"]
+      "id": "B1-F2-R202",
+      "label": "202",
+      "type": "classroom",
+      "polygon": [
+        {
+          "x": 4,
+          "y": 6
+        },
+        {
+          "x": 12,
+          "y": 6
+        },
+        {
+          "x": 12,
+          "y": 14
+        },
+        {
+          "x": 4,
+          "y": 14
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N006"
+      ]
     },
     {
-      "id": "B1-F2-R203", "label": "203", "type": "classroom",
-      "polygon": [{ "x": 10, "y": 0 }, { "x": 18, "y": 0 }, { "x": 18, "y": 4 }, { "x": 10, "y": 4 }],
-      "doorNodes": ["B1-F2-N008"]
+      "id": "B1-F2-R203",
+      "label": "203",
+      "type": "classroom",
+      "polygon": [
+        {
+          "x": 10,
+          "y": 0
+        },
+        {
+          "x": 18,
+          "y": 0
+        },
+        {
+          "x": 18,
+          "y": 4
+        },
+        {
+          "x": 10,
+          "y": 4
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N008"
+      ]
     },
     {
-      "id": "B1-F2-R204", "label": "204", "name": "Staff Room", "type": "office",
-      "polygon": [{ "x": 12, "y": 6 }, { "x": 20, "y": 6 }, { "x": 20, "y": 14 }, { "x": 12, "y": 14 }],
-      "doorNodes": ["B1-F2-N010"],
-      "aliases": ["staff room", "faculty room"]
+      "id": "B1-F2-R204",
+      "label": "204",
+      "name": "Staff Room",
+      "type": "office",
+      "polygon": [
+        {
+          "x": 12,
+          "y": 6
+        },
+        {
+          "x": 20,
+          "y": 6
+        },
+        {
+          "x": 20,
+          "y": 14
+        },
+        {
+          "x": 12,
+          "y": 14
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N010"
+      ],
+      "aliases": [
+        "staff room",
+        "faculty room"
+      ]
     },
     {
-      "id": "B1-F2-R205", "label": "205", "name": "Chemistry Lab", "type": "lab",
-      "polygon": [{ "x": 18, "y": 0 }, { "x": 26, "y": 0 }, { "x": 26, "y": 4 }, { "x": 18, "y": 4 }],
-      "doorNodes": ["B1-F2-N012"],
-      "aliases": ["chem lab"]
+      "id": "B1-F2-R205",
+      "label": "205",
+      "name": "Chemistry Lab",
+      "type": "lab",
+      "polygon": [
+        {
+          "x": 18,
+          "y": 0
+        },
+        {
+          "x": 26,
+          "y": 0
+        },
+        {
+          "x": 26,
+          "y": 4
+        },
+        {
+          "x": 18,
+          "y": 4
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N012"
+      ],
+      "aliases": [
+        "chem lab"
+      ]
     },
     {
-      "id": "B1-F2-RWC1", "label": "WC", "name": "Restroom", "type": "restroom",
-      "polygon": [{ "x": 20, "y": 6 }, { "x": 26, "y": 6 }, { "x": 26, "y": 10 }, { "x": 20, "y": 10 }],
-      "doorNodes": ["B1-F2-N014"],
-      "aliases": ["toilet", "washroom"]
+      "id": "B1-F2-RWC1",
+      "label": "WC",
+      "name": "Restroom",
+      "type": "restroom",
+      "polygon": [
+        {
+          "x": 20,
+          "y": 6
+        },
+        {
+          "x": 26,
+          "y": 6
+        },
+        {
+          "x": 26,
+          "y": 10
+        },
+        {
+          "x": 20,
+          "y": 10
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N014"
+      ],
+      "aliases": [
+        "toilet",
+        "washroom"
+      ]
     },
     {
-      "id": "B1-F2-REL1", "label": "EL", "name": "Electrical", "type": "other",
-      "polygon": [{ "x": 26, "y": 0 }, { "x": 31, "y": 0 }, { "x": 31, "y": 4 }, { "x": 26, "y": 4 }],
-      "doorNodes": ["B1-F2-N020"],
+      "id": "B1-F2-REL1",
+      "label": "EL",
+      "name": "Electrical",
+      "type": "other",
+      "polygon": [
+        {
+          "x": 26,
+          "y": 0
+        },
+        {
+          "x": 31,
+          "y": 0
+        },
+        {
+          "x": 31,
+          "y": 4
+        },
+        {
+          "x": 26,
+          "y": 4
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N020"
+      ],
       "hidden": true
     },
     {
-      "id": "B1-F2-R214", "label": "214", "name": "Physics Lab", "type": "lab",
-      "polygon": [{ "x": 31, "y": 12 }, { "x": 39, "y": 12 }, { "x": 39, "y": 20 }, { "x": 31, "y": 20 }],
-      "doorNodes": ["B1-F2-N017"],
-      "aliases": ["physics lab"]
+      "id": "B1-F2-R214",
+      "label": "214",
+      "name": "Physics Lab",
+      "type": "lab",
+      "polygon": [
+        {
+          "x": 31,
+          "y": 12
+        },
+        {
+          "x": 39,
+          "y": 12
+        },
+        {
+          "x": 39,
+          "y": 20
+        },
+        {
+          "x": 31,
+          "y": 20
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N017"
+      ],
+      "aliases": [
+        "physics lab"
+      ]
     },
     {
-      "id": "B1-F2-RST1", "label": "Stairs", "type": "stairs",
-      "polygon": [{ "x": 0, "y": 3 }, { "x": 4, "y": 3 }, { "x": 4, "y": 7 }, { "x": 0, "y": 7 }],
-      "doorNodes": ["B1-F2-N001"]
+      "id": "B1-F2-RST1",
+      "label": "Stairs",
+      "type": "stairs",
+      "polygon": [
+        {
+          "x": 0,
+          "y": 3
+        },
+        {
+          "x": 4,
+          "y": 3
+        },
+        {
+          "x": 4,
+          "y": 7
+        },
+        {
+          "x": 0,
+          "y": 7
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N001"
+      ]
+    },
+    {
+      "id": "B1-F2-R210",
+      "label": "210",
+      "name": "Admissions Office",
+      "type": "office",
+      "polygon": [
+        {
+          "x": 21,
+          "y": 14
+        },
+        {
+          "x": 29,
+          "y": 14
+        },
+        {
+          "x": 29,
+          "y": 20
+        },
+        {
+          "x": 21,
+          "y": 20
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N021"
+      ],
+      "aliases": [
+        "admissions",
+        "admission",
+        "enquiry",
+        "reception"
+      ]
+    },
+    {
+      "id": "B1-F2-RWC2",
+      "label": "WC2",
+      "name": "Restroom",
+      "type": "restroom",
+      "polygon": [
+        {
+          "x": 21,
+          "y": 10
+        },
+        {
+          "x": 29,
+          "y": 10
+        },
+        {
+          "x": 29,
+          "y": 14
+        },
+        {
+          "x": 21,
+          "y": 14
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N025"
+      ],
+      "aliases": [
+        "toilet",
+        "washroom"
+      ]
+    },
+    {
+      "id": "B1-F2-R216",
+      "label": "216",
+      "name": "Principal's Office",
+      "type": "office",
+      "polygon": [
+        {
+          "x": 27,
+          "y": 21
+        },
+        {
+          "x": 34,
+          "y": 21
+        },
+        {
+          "x": 34,
+          "y": 26
+        },
+        {
+          "x": 27,
+          "y": 26
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N022"
+      ],
+      "aliases": [
+        "principal",
+        "principal office"
+      ]
+    },
+    {
+      "id": "B1-F2-RCN1",
+      "label": "C1",
+      "name": "Canteen",
+      "type": "canteen",
+      "polygon": [
+        {
+          "x": 31,
+          "y": 1
+        },
+        {
+          "x": 39,
+          "y": 1
+        },
+        {
+          "x": 39,
+          "y": 11
+        },
+        {
+          "x": 31,
+          "y": 11
+        }
+      ],
+      "doorNodes": [
+        "B1-F2-N024"
+      ],
+      "aliases": [
+        "cafeteria",
+        "mess",
+        "food court"
+      ]
     }
   ],
   "walls": [
     {
       "id": "B1-F2-W001",
-      "start": { "x": 4, "y": 4 }, "end": { "x": 31, "y": 4 },
+      "start": {
+        "x": 4,
+        "y": 4
+      },
+      "end": {
+        "x": 31,
+        "y": 4
+      },
       "openings": [
-        { "doorNodeId": "B1-F2-N004", "startM": 1.5, "endM": 2.5 },
-        { "doorNodeId": "B1-F2-N008", "startM": 9.5, "endM": 10.5 },
-        { "doorNodeId": "B1-F2-N012", "startM": 17.5, "endM": 18.5 },
-        { "doorNodeId": "B1-F2-N020", "startM": 23.5, "endM": 24.5 }
+        {
+          "doorNodeId": "B1-F2-N004",
+          "startM": 1.5,
+          "endM": 2.5
+        },
+        {
+          "doorNodeId": "B1-F2-N008",
+          "startM": 9.5,
+          "endM": 10.5
+        },
+        {
+          "doorNodeId": "B1-F2-N012",
+          "startM": 17.5,
+          "endM": 18.5
+        },
+        {
+          "doorNodeId": "B1-F2-N020",
+          "startM": 23.5,
+          "endM": 24.5
+        }
       ]
     },
     {
       "id": "B1-F2-W002",
-      "start": { "x": 4, "y": 6 }, "end": { "x": 29, "y": 6 },
+      "start": {
+        "x": 4,
+        "y": 6
+      },
+      "end": {
+        "x": 29,
+        "y": 6
+      },
       "openings": [
-        { "doorNodeId": "B1-F2-N006", "startM": 3.5, "endM": 4.5 },
-        { "doorNodeId": "B1-F2-N010", "startM": 11.5, "endM": 12.5 },
-        { "doorNodeId": "B1-F2-N014", "startM": 18.5, "endM": 19.5 }
+        {
+          "doorNodeId": "B1-F2-N006",
+          "startM": 3.5,
+          "endM": 4.5
+        },
+        {
+          "doorNodeId": "B1-F2-N010",
+          "startM": 11.5,
+          "endM": 12.5
+        },
+        {
+          "doorNodeId": "B1-F2-N014",
+          "startM": 18.5,
+          "endM": 19.5
+        }
       ]
     },
     {
       "id": "B1-F2-W003",
-      "start": { "x": 31, "y": 4 }, "end": { "x": 31, "y": 20 },
+      "start": {
+        "x": 31,
+        "y": 4
+      },
+      "end": {
+        "x": 31,
+        "y": 20
+      },
       "openings": [
-        { "doorNodeId": "B1-F2-N017", "startM": 11.5, "endM": 12.5 }
+        {
+          "doorNodeId": "B1-F2-N024",
+          "startM": 3.5,
+          "endM": 4.5
+        },
+        {
+          "doorNodeId": "B1-F2-N017",
+          "startM": 11.5,
+          "endM": 12.5
+        }
       ]
     }
   ],
   "nodes": [
-    { "id": "B1-F2-N001", "x": 2,  "y": 5,  "kind": "stairs" },
-    { "id": "B1-F2-N002", "x": 4,  "y": 5,  "kind": "qr" },
-    { "id": "B1-F2-N003", "x": 6,  "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N004", "x": 6,  "y": 4,  "kind": "door" },
-    { "id": "B1-F2-N005", "x": 8,  "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N006", "x": 8,  "y": 6,  "kind": "door" },
-    { "id": "B1-F2-N007", "x": 14, "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N008", "x": 14, "y": 4,  "kind": "door" },
-    { "id": "B1-F2-N009", "x": 16, "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N010", "x": 16, "y": 6,  "kind": "door" },
-    { "id": "B1-F2-N011", "x": 22, "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N012", "x": 22, "y": 4,  "kind": "door" },
-    { "id": "B1-F2-N013", "x": 23, "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N014", "x": 23, "y": 6,  "kind": "door" },
-    { "id": "B1-F2-N019", "x": 28, "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N020", "x": 28, "y": 4,  "kind": "door" },
-    { "id": "B1-F2-N015", "x": 30, "y": 5,  "kind": "corridor" },
-    { "id": "B1-F2-N016", "x": 30, "y": 16, "kind": "corridor" },
-    { "id": "B1-F2-N017", "x": 31, "y": 16, "kind": "door" },
-    { "id": "B1-F2-N018", "x": 30, "y": 20, "kind": "corridor" }
+    {
+      "id": "B1-F2-N001",
+      "x": 2,
+      "y": 5,
+      "kind": "stairs"
+    },
+    {
+      "id": "B1-F2-N002",
+      "x": 4,
+      "y": 5,
+      "kind": "qr"
+    },
+    {
+      "id": "B1-F2-N003",
+      "x": 6,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N004",
+      "x": 6,
+      "y": 4,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N005",
+      "x": 8,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N006",
+      "x": 8,
+      "y": 6,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N007",
+      "x": 14,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N008",
+      "x": 14,
+      "y": 4,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N009",
+      "x": 16,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N010",
+      "x": 16,
+      "y": 6,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N011",
+      "x": 22,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N012",
+      "x": 22,
+      "y": 4,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N013",
+      "x": 23,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N014",
+      "x": 23,
+      "y": 6,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N019",
+      "x": 28,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N020",
+      "x": 28,
+      "y": 4,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N015",
+      "x": 30,
+      "y": 5,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N016",
+      "x": 30,
+      "y": 16,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N017",
+      "x": 31,
+      "y": 16,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N018",
+      "x": 30,
+      "y": 20,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N023",
+      "x": 30,
+      "y": 8,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N026",
+      "x": 30,
+      "y": 12,
+      "kind": "corridor"
+    },
+    {
+      "id": "B1-F2-N021",
+      "x": 29,
+      "y": 16,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N022",
+      "x": 30,
+      "y": 21,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N024",
+      "x": 31,
+      "y": 8,
+      "kind": "door"
+    },
+    {
+      "id": "B1-F2-N025",
+      "x": 29,
+      "y": 12,
+      "kind": "door"
+    }
   ],
   "edges": [
-    { "id": "B1-F2-E001", "from": "B1-F2-N001", "to": "B1-F2-N002", "stepFree": false },
-    { "id": "B1-F2-E002", "from": "B1-F2-N002", "to": "B1-F2-N003" },
-    { "id": "B1-F2-E003", "from": "B1-F2-N003", "to": "B1-F2-N005" },
-    { "id": "B1-F2-E004", "from": "B1-F2-N005", "to": "B1-F2-N007" },
-    { "id": "B1-F2-E005", "from": "B1-F2-N007", "to": "B1-F2-N009" },
-    { "id": "B1-F2-E006", "from": "B1-F2-N009", "to": "B1-F2-N011" },
-    { "id": "B1-F2-E007", "from": "B1-F2-N011", "to": "B1-F2-N013" },
-    { "id": "B1-F2-E008", "from": "B1-F2-N013", "to": "B1-F2-N019" },
-    { "id": "B1-F2-E009", "from": "B1-F2-N019", "to": "B1-F2-N015" },
-    { "id": "B1-F2-E010", "from": "B1-F2-N015", "to": "B1-F2-N016" },
-    { "id": "B1-F2-E011", "from": "B1-F2-N016", "to": "B1-F2-N018" },
-    { "id": "B1-F2-E012", "from": "B1-F2-N003", "to": "B1-F2-N004" },
-    { "id": "B1-F2-E013", "from": "B1-F2-N005", "to": "B1-F2-N006" },
-    { "id": "B1-F2-E014", "from": "B1-F2-N007", "to": "B1-F2-N008" },
-    { "id": "B1-F2-E015", "from": "B1-F2-N009", "to": "B1-F2-N010" },
-    { "id": "B1-F2-E016", "from": "B1-F2-N011", "to": "B1-F2-N012" },
-    { "id": "B1-F2-E017", "from": "B1-F2-N013", "to": "B1-F2-N014" },
-    { "id": "B1-F2-E018", "from": "B1-F2-N019", "to": "B1-F2-N020" },
-    { "id": "B1-F2-E019", "from": "B1-F2-N016", "to": "B1-F2-N017" }
+    {
+      "id": "B1-F2-E001",
+      "from": "B1-F2-N001",
+      "to": "B1-F2-N002",
+      "stepFree": false
+    },
+    {
+      "id": "B1-F2-E002",
+      "from": "B1-F2-N002",
+      "to": "B1-F2-N003"
+    },
+    {
+      "id": "B1-F2-E003",
+      "from": "B1-F2-N003",
+      "to": "B1-F2-N005"
+    },
+    {
+      "id": "B1-F2-E004",
+      "from": "B1-F2-N005",
+      "to": "B1-F2-N007"
+    },
+    {
+      "id": "B1-F2-E005",
+      "from": "B1-F2-N007",
+      "to": "B1-F2-N009"
+    },
+    {
+      "id": "B1-F2-E006",
+      "from": "B1-F2-N009",
+      "to": "B1-F2-N011"
+    },
+    {
+      "id": "B1-F2-E007",
+      "from": "B1-F2-N011",
+      "to": "B1-F2-N013"
+    },
+    {
+      "id": "B1-F2-E008",
+      "from": "B1-F2-N013",
+      "to": "B1-F2-N019"
+    },
+    {
+      "id": "B1-F2-E009",
+      "from": "B1-F2-N019",
+      "to": "B1-F2-N015"
+    },
+    {
+      "id": "B1-F2-E010",
+      "from": "B1-F2-N015",
+      "to": "B1-F2-N023"
+    },
+    {
+      "id": "B1-F2-E011",
+      "from": "B1-F2-N016",
+      "to": "B1-F2-N018"
+    },
+    {
+      "id": "B1-F2-E012",
+      "from": "B1-F2-N003",
+      "to": "B1-F2-N004"
+    },
+    {
+      "id": "B1-F2-E013",
+      "from": "B1-F2-N005",
+      "to": "B1-F2-N006"
+    },
+    {
+      "id": "B1-F2-E014",
+      "from": "B1-F2-N007",
+      "to": "B1-F2-N008"
+    },
+    {
+      "id": "B1-F2-E015",
+      "from": "B1-F2-N009",
+      "to": "B1-F2-N010"
+    },
+    {
+      "id": "B1-F2-E016",
+      "from": "B1-F2-N011",
+      "to": "B1-F2-N012"
+    },
+    {
+      "id": "B1-F2-E017",
+      "from": "B1-F2-N013",
+      "to": "B1-F2-N014"
+    },
+    {
+      "id": "B1-F2-E018",
+      "from": "B1-F2-N019",
+      "to": "B1-F2-N020"
+    },
+    {
+      "id": "B1-F2-E019",
+      "from": "B1-F2-N016",
+      "to": "B1-F2-N017"
+    },
+    {
+      "id": "B1-F2-E020",
+      "from": "B1-F2-N023",
+      "to": "B1-F2-N026"
+    },
+    {
+      "id": "B1-F2-E021",
+      "from": "B1-F2-N026",
+      "to": "B1-F2-N016"
+    },
+    {
+      "id": "B1-F2-E022",
+      "from": "B1-F2-N016",
+      "to": "B1-F2-N021"
+    },
+    {
+      "id": "B1-F2-E023",
+      "from": "B1-F2-N018",
+      "to": "B1-F2-N022"
+    },
+    {
+      "id": "B1-F2-E024",
+      "from": "B1-F2-N023",
+      "to": "B1-F2-N024"
+    },
+    {
+      "id": "B1-F2-E025",
+      "from": "B1-F2-N026",
+      "to": "B1-F2-N025"
+    }
   ],
   "landmarks": [
-    { "id": "B1-F2-L001", "nodeId": "B1-F2-N015", "name": "water cooler" }
+    {
+      "id": "B1-F2-L001",
+      "nodeId": "B1-F2-N015",
+      "name": "water cooler"
+    }
   ],
   "qrRecords": [
     {
@@ -134,11 +770,36 @@
       "campusId": "demo-campus",
       "nodeId": "B1-F2-N002",
       "floorId": "B1-F2",
-      "x": 4, "y": 6,
+      "x": 4,
+      "y": 6,
       "heightM": 1.4,
       "bearing": 180,
       "sizeMm": 60,
       "label": "Main Block, Floor 2, by the stairs"
+    },
+    {
+      "shortId": "k7m2",
+      "campusId": "demo-campus",
+      "nodeId": "B1-F2-N015",
+      "floorId": "B1-F2",
+      "x": 31,
+      "y": 5,
+      "heightM": 1.4,
+      "bearing": 270,
+      "sizeMm": 60,
+      "label": "Main Block, Floor 2, corner by the water cooler"
+    },
+    {
+      "shortId": "p4x8",
+      "campusId": "demo-campus",
+      "nodeId": "B1-F2-N026",
+      "floorId": "B1-F2",
+      "x": 29,
+      "y": 13,
+      "heightM": 1.4,
+      "bearing": 90,
+      "sizeMm": 60,
+      "label": "Main Block, Floor 2, by Admissions"
     }
   ]
 }

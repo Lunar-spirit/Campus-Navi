@@ -220,6 +220,17 @@ export const GpsControlPointSchema = z.object({
 });
 export type GpsControlPoint = z.infer<typeof GpsControlPointSchema>;
 
+/** A visitor shortcut button ("Restrooms", "Admissions"): rooms of a type, or rooms whose name/alias has a word. */
+export const PresetSchema = z
+  .object({
+    id: IdSchema, // stable ID, e.g. "restrooms"
+    label: z.string().min(1), // button text
+    roomType: RoomTypeSchema.optional(), // every room of this type...
+    match: z.string().min(1).optional(), // ...or rooms whose name or alias contains this word
+  })
+  .refine((p) => p.roomType !== undefined || p.match !== undefined, { message: 'A preset needs roomType or match' });
+export type Preset = z.infer<typeof PresetSchema>;
+
 export const CampusManifestSchema = z.object({
   schemaVersion: z.literal(1), // version of THIS data format (bump only if the format changes)
   mapVersion: z.number().int().min(1), // goes up by 1 on every publish
@@ -236,5 +247,6 @@ export const CampusManifestSchema = z.object({
   // Optional look for this campus: any part of the theme (see theme.ts); missing values use the
   // default. Checked in full by resolveTheme(), so a typo gives a clear error.
   theme: z.record(z.string(), z.unknown()).optional(),
+  presets: z.array(PresetSchema).optional(), // visitor shortcuts; a sensible default set is used when missing
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;

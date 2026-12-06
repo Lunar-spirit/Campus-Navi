@@ -34,3 +34,7 @@ export * from './colors';
 
 // Phone facing direction for the Facing camera mode (sticker + gyro + corridor + light compass).
 export * from './heading';
+
+// Visitor search and shortcut buttons.
+export * from './search';
+export * from './presets';

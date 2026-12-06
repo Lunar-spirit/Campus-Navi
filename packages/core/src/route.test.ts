@@ -78,6 +78,8 @@ describe('findRoute (A*)', () => {
     'B1-F2-N013',
     'B1-F2-N019',
     'B1-F2-N015', // corner (water cooler)
+    'B1-F2-N023', // corridor point by the canteen door
+    'B1-F2-N026', // corridor point by the second restroom
     'B1-F2-N016',
     'B1-F2-N017', // door of 214
   ];

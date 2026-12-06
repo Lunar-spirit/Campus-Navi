@@ -27,5 +27,27 @@
   "connections": [],
   "theme": {
     "name": "Demo campus"
-  }
+  },
+  "presets": [
+    {
+      "id": "admissions",
+      "label": "Admissions",
+      "match": "admissions"
+    },
+    {
+      "id": "principal",
+      "label": "Principal",
+      "match": "principal"
+    },
+    {
+      "id": "restrooms",
+      "label": "Restrooms",
+      "roomType": "restroom"
+    },
+    {
+      "id": "canteen",
+      "label": "Canteen",
+      "roomType": "canteen"
+    }
+  ]
 }
