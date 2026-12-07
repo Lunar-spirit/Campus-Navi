@@ -155,6 +155,8 @@ export function importExamCsv(text: string): CsvImport<ExamSeat> {
     lineOf.set(usn, r.line);
     rows.push({ usn, pin, hall, seat, exam });
   }
+  const short = rows.filter((r) => r.pin.length < 6).length;
+  if (short) warnings.push({ line: 1, message: `${short} PIN${short === 1 ? ' is' : 's are'} shorter than 6 characters: easier to guess. Prefer 6+ digit PINs.` });
   return { rows, errors, warnings };
 }
 

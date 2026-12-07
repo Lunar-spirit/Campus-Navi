@@ -218,12 +218,12 @@ describe('exam lookup', () => {
     expect((await lookup('1AB21CS001', '482913', '198.51.100.99')).status).toBe('ok');
   });
 
-  it('unknown USNs count as wrong tries, and one address is locked after 20', async () => {
+  it('unknown USNs count as wrong tries, and one address is locked after 60', async () => {
     const ip = '192.0.2.50';
     const statuses = [];
-    for (let i = 0; i < 20; i++) statuses.push((await lookup(`9XX99XX${String(i).padStart(3, '0')}`, '1111', ip)).status);
-    expect(statuses.slice(0, 19).every((s) => s === 'wrong')).toBe(true);
-    expect(statuses[19]).toBe('locked');
+    for (let i = 0; i < 60; i++) statuses.push((await lookup(`9XX99XX${String(i).padStart(3, '0')}`, '1111', ip)).status);
+    expect(statuses.slice(0, 59).every((s) => s === 'wrong')).toBe(true);
+    expect(statuses[59]).toBe('locked');
     expect((await lookup('1AB21CS002', '771204', ip)).status).toBe('locked');
     expect((await lookup('1AB21CS002', '771204', '192.0.2.51')).status).toBe('ok'); // other phones are fine
     const keys = await as<{ key: string }>(null, `select key from public.lookup_limits`);

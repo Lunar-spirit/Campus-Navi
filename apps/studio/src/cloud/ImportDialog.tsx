@@ -154,6 +154,23 @@ export default function ImportDialog({ kind, doc, campus, onEdit, onClose }: Pro
         </div>
 
         <footer className="flex flex-wrap items-center gap-2">
+          {kind === 'exam' && !!seatCount && (
+            <button
+              className={btn}
+              onClick={async () => {
+                if (!confirm(`Delete all ${seatCount} stored exam seats? Students can’t look them up afterwards.`)) return;
+                try {
+                  await cloud.clearExamSeats(campus.id);
+                  setSeatCount(await cloud.examSeatCount(campus.id));
+                  setDone('All stored exam seats were deleted.');
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              Clear stored seats
+            </button>
+          )}
           {kind === 'exam' && (
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace all stored seats

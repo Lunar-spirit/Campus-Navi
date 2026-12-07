@@ -338,7 +338,8 @@ begin
 end $$;
 
 -- Exam hall and seat for ONE student: USN + college PIN. 5 wrong tries for a USN lock it for 15
--- minutes (also with the right PIN); 20 wrong tries from one address lock that address for an hour.
+-- minutes (also with the right PIN); 60 wrong tries from one address (a whole campus Wi-Fi can share
+-- one) lock that address for an hour.
 -- Returns { status: ok | wrong | locked | off, hall?, seat?, exam?, triesLeft?, retryAfter? }.
 create function public.exam_lookup(p_campus text, p_usn text, p_pin text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -364,7 +365,7 @@ begin
   end if;
   if rec.pin_hash is null then perform extensions.crypt(coalesce(p_pin, ''), extensions.gen_salt('bf', 6)); end if; -- same time for unknown USNs
   left_usn := public.note_failure(k_usn, 5, interval '15 minutes');
-  left_ip := public.note_failure(k_ip, 20, interval '1 hour');
+  left_ip := public.note_failure(k_ip, 60, interval '1 hour');
   if least(left_usn, left_ip) = 0 then
     return jsonb_build_object('status', 'locked', 'retryAfter', greatest(public.locked_for(k_usn), public.locked_for(k_ip)));
   end if;

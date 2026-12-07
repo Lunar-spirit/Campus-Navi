@@ -170,5 +170,8 @@ push. To pause automatic deploys: the Worker → **Settings → Build** → disc
 | `VITE_MAPS_URL` | viewer | Folder address of the published map files | `/maps/` on the viewer site |
 | `VITE_PUBLIC_URL` | viewer | Live address the test QR page encodes | the address it is opened on |
 | `VITE_VIEWER_URL` | studio | Viewer address for the Design tab's phone preview | `http://127.0.0.1:5180` (local) |
+| `VITE_SUPABASE_URL` | both | Supabase project URL (docs/SUPABASE.md) | none: Online tab and student features off |
+| `VITE_SUPABASE_ANON_KEY` | both | Supabase anon / publishable key (public by design) | none |
+| `VITE_CAMPUS_ID` | viewer | Campus whose published map phones load from the Supabase `published` bucket | none: `/maps/` |
 
 No secrets are needed: Cloudflare builds from GitHub itself, and the Studio login is handled by Access.

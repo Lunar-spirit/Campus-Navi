@@ -61,7 +61,11 @@ WebXR phone, `scripts/xr-mock.js`: no AR button without immersive-ar, line up at
 floor, walls as boxes, walking moves the route, poor tracking hides arrows, drift logged, exit → same step in 2D, stairs
 pause + line up upstairs, /survey file, AR files not precached; screenshots `screenshots/ar-*.png`). `npm run check:offline` builds the viewer, serves it on 5181 with the sample campus published as versioned
 files, visits once, then in airplane mode routes Main Block Floor 1 → Science Block Floor 2 (also: Offline-ready
-badge, sticker links fast on a slow connection, "New map available" and old files removed).
+badge, sticker links fast on a slow connection, "New map available" and old files removed). `npm run check:student` and
+`npm run check:cloud` start their own viewer (5182) / Studio (5183) against a stand-in Supabase: timetable, exam lookup
+lockout, report, rollback on the phone; Studio sign-in, draft conflict, CSV imports, publish order, rollback, inbox
+(screenshots `student-*.png`, `cloud-*.png`). `npm run check:supabase` checks the real project with the public key
+(private tables refused, exam lookup locks after 5 wrong tries); setup steps in `docs/SUPABASE.md`.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
 ## Stack
@@ -99,6 +103,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Map layers are created once per floor/route; per-frame work only moves the marker/camera.
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
+  `/timetable`, `/exam`, `/report?room=` (student features, shown only when published / turned on),
   `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/record` (record a real walk for Auto mode),
   `/survey` (AR phones: mark real positions for the Studio).
   `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: two Cloudflare Workers with static assets, built from GitHub
@@ -148,8 +153,17 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run
   only while Facing is chosen; heading fusion lives in `packages/core/src/heading.ts`.
 - Security (from Supabase on): browser checks are never protection; only Row Level Security,
-  default deny on every table. All database code in one `storage.ts` per app. Secrets only in
-  `.env.local` (never committed).
+  default deny on every table. All database code in one `storage.ts` per app (`apps/studio/src/state/storage.ts`,
+  `apps/viewer/src/data/storage.ts`; `repo-rules.test.ts` enforces it). Secrets only in `.env.local` (never committed).
+- Supabase: SQL in `supabase/migrations/` (run in the SQL editor), tested in a real Postgres (PGlite) by
+  `packages/core/src/db/rls.test.ts`. Roles viewer < editor < publisher < owner in `campus_members` (`has_role()` in every
+  policy). Visitors (anon) have no table rights, only the functions `exam_lookup` (5 wrong tries lock a USN for 15 min, 60 an
+  address for 1 h; PINs bcrypt-hashed; `exam_seats` has no policies) and `submit_report`. `save_draft(campus, doc, expected)`
+  refuses a stale version (`draft_conflict`). Publish = versioned files in the public bucket `published/<campusId>/`, then
+  `record_publish`, then campus.json (manifest with `themeFile`, `timetableFile`, `features`); rollback = `set_live_version`
+  + re-upload that campus.json. Plan images: private bucket `blueprints/<campusId>/<floorId>`. Pure parts in
+  `packages/core/src/cloud/` (CSV + imports with row errors, timetable + highlighted class, `buildPublication`). The viewer
+  reads maps from `VITE_MAPS_URL`, else Supabase `published/<VITE_CAMPUS_ID>/`, else `/maps/`.
 - Store only data a feature needs. Student data (timetables are public; exam seating is private)
   only with written college approval, server-side and rate-limited.
 
