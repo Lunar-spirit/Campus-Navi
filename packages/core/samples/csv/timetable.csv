@@ -1,0 +1,57 @@
+section,day,start,end,subject,room,teacher
+CSE 3A,Mon,09:00,09:55,Data Structures,201,Prof. Rao
+CSE 3A,Mon,10:00,10:55,Physics Lab,214,Dr. Iyer
+CSE 3A,Mon,11:15,12:10,Maths III,202,Prof. Khan
+CSE 3A,Mon,13:00,13:55,Library hour,103,
+CSE 3A,Mon,14:00,15:50,Chemistry Lab,S101,Dr. Menon
+ECE 5B,Mon,09:00,09:55,Signals,S201,Prof. Das
+ECE 5B,Mon,10:00,10:55,Electronics Lab,S202,Dr. Pillai
+ECE 5B,Mon,11:15,12:10,Networks,203,Prof. Shah
+ECE 5B,Mon,13:00,13:55,Seminar,S102,
+ECE 5B,Mon,14:00,15:50,Project work,Main Lab 2,
+CSE 3A,Tue,09:00,09:55,Physics Lab,214,Dr. Iyer
+CSE 3A,Tue,10:00,10:55,Maths III,202,Prof. Khan
+CSE 3A,Tue,11:15,12:10,Library hour,103,
+CSE 3A,Tue,13:00,13:55,Chemistry Lab,S101,Dr. Menon
+CSE 3A,Tue,14:00,15:50,Data Structures,201,Prof. Rao
+ECE 5B,Tue,09:00,09:55,Electronics Lab,S202,Dr. Pillai
+ECE 5B,Tue,10:00,10:55,Networks,203,Prof. Shah
+ECE 5B,Tue,11:15,12:10,Seminar,S102,
+ECE 5B,Tue,13:00,13:55,Project work,Main Lab 2,
+ECE 5B,Tue,14:00,15:50,Signals,S201,Prof. Das
+CSE 3A,Wed,09:00,09:55,Maths III,202,Prof. Khan
+CSE 3A,Wed,10:00,10:55,Library hour,103,
+CSE 3A,Wed,11:15,12:10,Chemistry Lab,S101,Dr. Menon
+CSE 3A,Wed,13:00,13:55,Data Structures,201,Prof. Rao
+CSE 3A,Wed,14:00,15:50,Physics Lab,214,Dr. Iyer
+ECE 5B,Wed,09:00,09:55,Networks,203,Prof. Shah
+ECE 5B,Wed,10:00,10:55,Seminar,S102,
+ECE 5B,Wed,11:15,12:10,Project work,Main Lab 2,
+ECE 5B,Wed,13:00,13:55,Signals,S201,Prof. Das
+ECE 5B,Wed,14:00,15:50,Electronics Lab,S202,Dr. Pillai
+CSE 3A,Thu,09:00,09:55,Library hour,103,
+CSE 3A,Thu,10:00,10:55,Chemistry Lab,S101,Dr. Menon
+CSE 3A,Thu,11:15,12:10,Data Structures,201,Prof. Rao
+CSE 3A,Thu,13:00,13:55,Physics Lab,214,Dr. Iyer
+CSE 3A,Thu,14:00,15:50,Maths III,202,Prof. Khan
+ECE 5B,Thu,09:00,09:55,Seminar,S102,
+ECE 5B,Thu,10:00,10:55,Project work,Main Lab 2,
+ECE 5B,Thu,11:15,12:10,Signals,S201,Prof. Das
+ECE 5B,Thu,13:00,13:55,Electronics Lab,S202,Dr. Pillai
+ECE 5B,Thu,14:00,15:50,Networks,203,Prof. Shah
+CSE 3A,Fri,09:00,09:55,Chemistry Lab,S101,Dr. Menon
+CSE 3A,Fri,10:00,10:55,Data Structures,201,Prof. Rao
+CSE 3A,Fri,11:15,12:10,Physics Lab,214,Dr. Iyer
+CSE 3A,Fri,13:00,13:55,Maths III,202,Prof. Khan
+CSE 3A,Fri,14:00,15:50,Library hour,103,
+ECE 5B,Fri,09:00,09:55,Project work,Main Lab 2,
+ECE 5B,Fri,10:00,10:55,Signals,S201,Prof. Das
+ECE 5B,Fri,11:15,12:10,Electronics Lab,S202,Dr. Pillai
+ECE 5B,Fri,13:00,13:55,Networks,203,Prof. Shah
+ECE 5B,Fri,14:00,15:50,Seminar,S102,
+CSE 3A,Sat,09:00,09:55,Data Structures,201,Prof. Rao
+CSE 3A,Sat,10:00,10:55,Physics Lab,214,Dr. Iyer
+CSE 3A,Sat,11:15,12:10,Maths III,202,Prof. Khan
+ECE 5B,Sat,09:00,09:55,Signals,S201,Prof. Das
+ECE 5B,Sat,10:00,10:55,Electronics Lab,S202,Dr. Pillai
+ECE 5B,Sat,11:15,12:10,Networks,203,Prof. Shah

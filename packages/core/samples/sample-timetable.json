@@ -1,0 +1,502 @@
+{
+  "schemaVersion": 1,
+  "campusId": "demo-campus",
+  "sections": [
+    {
+      "id": "cse-3a",
+      "name": "CSE 3A",
+      "classes": [
+        {
+          "day": "mon",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Data Structures",
+          "roomId": "B1-F2-R201",
+          "room": "201",
+          "teacher": "Prof. Rao"
+        },
+        {
+          "day": "mon",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Physics Lab",
+          "roomId": "B1-F2-R214",
+          "room": "214",
+          "teacher": "Dr. Iyer"
+        },
+        {
+          "day": "mon",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Maths III",
+          "roomId": "B1-F2-R202",
+          "room": "202",
+          "teacher": "Prof. Khan"
+        },
+        {
+          "day": "mon",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Library hour",
+          "roomId": "B1-F1-R103",
+          "room": "103"
+        },
+        {
+          "day": "mon",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Chemistry Lab",
+          "roomId": "B2-F1-R101",
+          "room": "S101",
+          "teacher": "Dr. Menon"
+        },
+        {
+          "day": "tue",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Physics Lab",
+          "roomId": "B1-F2-R214",
+          "room": "214",
+          "teacher": "Dr. Iyer"
+        },
+        {
+          "day": "tue",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Maths III",
+          "roomId": "B1-F2-R202",
+          "room": "202",
+          "teacher": "Prof. Khan"
+        },
+        {
+          "day": "tue",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Library hour",
+          "roomId": "B1-F1-R103",
+          "room": "103"
+        },
+        {
+          "day": "tue",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Chemistry Lab",
+          "roomId": "B2-F1-R101",
+          "room": "S101",
+          "teacher": "Dr. Menon"
+        },
+        {
+          "day": "tue",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Data Structures",
+          "roomId": "B1-F2-R201",
+          "room": "201",
+          "teacher": "Prof. Rao"
+        },
+        {
+          "day": "wed",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Maths III",
+          "roomId": "B1-F2-R202",
+          "room": "202",
+          "teacher": "Prof. Khan"
+        },
+        {
+          "day": "wed",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Library hour",
+          "roomId": "B1-F1-R103",
+          "room": "103"
+        },
+        {
+          "day": "wed",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Chemistry Lab",
+          "roomId": "B2-F1-R101",
+          "room": "S101",
+          "teacher": "Dr. Menon"
+        },
+        {
+          "day": "wed",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Data Structures",
+          "roomId": "B1-F2-R201",
+          "room": "201",
+          "teacher": "Prof. Rao"
+        },
+        {
+          "day": "wed",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Physics Lab",
+          "roomId": "B1-F2-R214",
+          "room": "214",
+          "teacher": "Dr. Iyer"
+        },
+        {
+          "day": "thu",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Library hour",
+          "roomId": "B1-F1-R103",
+          "room": "103"
+        },
+        {
+          "day": "thu",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Chemistry Lab",
+          "roomId": "B2-F1-R101",
+          "room": "S101",
+          "teacher": "Dr. Menon"
+        },
+        {
+          "day": "thu",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Data Structures",
+          "roomId": "B1-F2-R201",
+          "room": "201",
+          "teacher": "Prof. Rao"
+        },
+        {
+          "day": "thu",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Physics Lab",
+          "roomId": "B1-F2-R214",
+          "room": "214",
+          "teacher": "Dr. Iyer"
+        },
+        {
+          "day": "thu",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Maths III",
+          "roomId": "B1-F2-R202",
+          "room": "202",
+          "teacher": "Prof. Khan"
+        },
+        {
+          "day": "fri",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Chemistry Lab",
+          "roomId": "B2-F1-R101",
+          "room": "S101",
+          "teacher": "Dr. Menon"
+        },
+        {
+          "day": "fri",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Data Structures",
+          "roomId": "B1-F2-R201",
+          "room": "201",
+          "teacher": "Prof. Rao"
+        },
+        {
+          "day": "fri",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Physics Lab",
+          "roomId": "B1-F2-R214",
+          "room": "214",
+          "teacher": "Dr. Iyer"
+        },
+        {
+          "day": "fri",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Maths III",
+          "roomId": "B1-F2-R202",
+          "room": "202",
+          "teacher": "Prof. Khan"
+        },
+        {
+          "day": "fri",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Library hour",
+          "roomId": "B1-F1-R103",
+          "room": "103"
+        },
+        {
+          "day": "sat",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Data Structures",
+          "roomId": "B1-F2-R201",
+          "room": "201",
+          "teacher": "Prof. Rao"
+        },
+        {
+          "day": "sat",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Physics Lab",
+          "roomId": "B1-F2-R214",
+          "room": "214",
+          "teacher": "Dr. Iyer"
+        },
+        {
+          "day": "sat",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Maths III",
+          "roomId": "B1-F2-R202",
+          "room": "202",
+          "teacher": "Prof. Khan"
+        }
+      ]
+    },
+    {
+      "id": "ece-5b",
+      "name": "ECE 5B",
+      "classes": [
+        {
+          "day": "mon",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Signals",
+          "roomId": "B2-F2-R201",
+          "room": "S201",
+          "teacher": "Prof. Das"
+        },
+        {
+          "day": "mon",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Electronics Lab",
+          "roomId": "B2-F2-R202",
+          "room": "S202",
+          "teacher": "Dr. Pillai"
+        },
+        {
+          "day": "mon",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Networks",
+          "roomId": "B1-F2-R203",
+          "room": "203",
+          "teacher": "Prof. Shah"
+        },
+        {
+          "day": "mon",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Seminar",
+          "roomId": "B2-F1-R102",
+          "room": "S102"
+        },
+        {
+          "day": "mon",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Project work",
+          "room": "Main Lab 2"
+        },
+        {
+          "day": "tue",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Electronics Lab",
+          "roomId": "B2-F2-R202",
+          "room": "S202",
+          "teacher": "Dr. Pillai"
+        },
+        {
+          "day": "tue",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Networks",
+          "roomId": "B1-F2-R203",
+          "room": "203",
+          "teacher": "Prof. Shah"
+        },
+        {
+          "day": "tue",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Seminar",
+          "roomId": "B2-F1-R102",
+          "room": "S102"
+        },
+        {
+          "day": "tue",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Project work",
+          "room": "Main Lab 2"
+        },
+        {
+          "day": "tue",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Signals",
+          "roomId": "B2-F2-R201",
+          "room": "S201",
+          "teacher": "Prof. Das"
+        },
+        {
+          "day": "wed",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Networks",
+          "roomId": "B1-F2-R203",
+          "room": "203",
+          "teacher": "Prof. Shah"
+        },
+        {
+          "day": "wed",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Seminar",
+          "roomId": "B2-F1-R102",
+          "room": "S102"
+        },
+        {
+          "day": "wed",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Project work",
+          "room": "Main Lab 2"
+        },
+        {
+          "day": "wed",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Signals",
+          "roomId": "B2-F2-R201",
+          "room": "S201",
+          "teacher": "Prof. Das"
+        },
+        {
+          "day": "wed",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Electronics Lab",
+          "roomId": "B2-F2-R202",
+          "room": "S202",
+          "teacher": "Dr. Pillai"
+        },
+        {
+          "day": "thu",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Seminar",
+          "roomId": "B2-F1-R102",
+          "room": "S102"
+        },
+        {
+          "day": "thu",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Project work",
+          "room": "Main Lab 2"
+        },
+        {
+          "day": "thu",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Signals",
+          "roomId": "B2-F2-R201",
+          "room": "S201",
+          "teacher": "Prof. Das"
+        },
+        {
+          "day": "thu",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Electronics Lab",
+          "roomId": "B2-F2-R202",
+          "room": "S202",
+          "teacher": "Dr. Pillai"
+        },
+        {
+          "day": "thu",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Networks",
+          "roomId": "B1-F2-R203",
+          "room": "203",
+          "teacher": "Prof. Shah"
+        },
+        {
+          "day": "fri",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Project work",
+          "room": "Main Lab 2"
+        },
+        {
+          "day": "fri",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Signals",
+          "roomId": "B2-F2-R201",
+          "room": "S201",
+          "teacher": "Prof. Das"
+        },
+        {
+          "day": "fri",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Electronics Lab",
+          "roomId": "B2-F2-R202",
+          "room": "S202",
+          "teacher": "Dr. Pillai"
+        },
+        {
+          "day": "fri",
+          "start": "13:00",
+          "end": "13:55",
+          "subject": "Networks",
+          "roomId": "B1-F2-R203",
+          "room": "203",
+          "teacher": "Prof. Shah"
+        },
+        {
+          "day": "fri",
+          "start": "14:00",
+          "end": "15:50",
+          "subject": "Seminar",
+          "roomId": "B2-F1-R102",
+          "room": "S102"
+        },
+        {
+          "day": "sat",
+          "start": "09:00",
+          "end": "09:55",
+          "subject": "Signals",
+          "roomId": "B2-F2-R201",
+          "room": "S201",
+          "teacher": "Prof. Das"
+        },
+        {
+          "day": "sat",
+          "start": "10:00",
+          "end": "10:55",
+          "subject": "Electronics Lab",
+          "roomId": "B2-F2-R202",
+          "room": "S202",
+          "teacher": "Dr. Pillai"
+        },
+        {
+          "day": "sat",
+          "start": "11:15",
+          "end": "12:10",
+          "subject": "Networks",
+          "roomId": "B1-F2-R203",
+          "room": "203",
+          "teacher": "Prof. Shah"
+        }
+      ]
+    }
+  ]
+}

@@ -57,3 +57,6 @@ export * from './campus';
 export * from './journey';
 export * from './gps';
 export * from './stickers';
+
+// Section timetables, CSV imports (rooms, timetables, exam seating) and the files a publish uploads.
+export * from './cloud';

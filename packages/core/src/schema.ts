@@ -258,5 +258,15 @@ export const CampusManifestSchema = z.object({
   // default. Checked in full by resolveTheme(), so a typo gives a clear error.
   theme: z.record(z.string(), z.unknown()).optional(),
   presets: z.array(PresetSchema).optional(), // visitor shortcuts; a sensible default set is used when missing
+  // Published from the Studio (Supabase): the look and the section timetables as their own versioned
+  // files next to the floor files, and which student features phones should offer.
+  themeFile: z.string().min(1).optional(), // e.g. "theme.v7.json" (wins over an inline theme)
+  timetableFile: z.string().min(1).optional(), // e.g. "timetable.v7.json" (see cloud/timetable.ts)
+  features: z
+    .object({
+      examLookup: z.boolean().default(false), // exam hall + seat lookup (the server also checks its own flag)
+      reports: z.boolean().default(false), // "Report wrong info"
+    })
+    .optional(),
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;
