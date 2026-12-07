@@ -20,6 +20,7 @@
     "check:design": "node scripts/design-check.mjs",
     "check:offline": "node scripts/offline-check.mjs",
     "check:auto": "node scripts/auto-check.mjs",
+    "check:ar": "node scripts/ar-check.mjs",
     "deploy:viewer": "npm run build:viewer && wrangler deploy --config apps/viewer/wrangler.jsonc",
     "deploy:studio": "npm run build:studio && wrangler deploy --config apps/studio/wrangler.jsonc"
   },

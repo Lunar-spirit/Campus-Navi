@@ -1,6 +1,6 @@
 // App.tsx — the viewer: reads the URL (scanned sticker, shared link, navigation), keeps the
 // (lazy-loaded) map underneath, and shows the right sheet on top of it.
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   allStickers,
   defaultPresets,
@@ -13,6 +13,7 @@ import {
   presetRooms,
   stepAtDistance,
   type Preset,
+  type QrRecord,
   type Room,
 } from '@campus-nav/core';
 import type { CameraMode, MapViewHandle } from './map/MapView';
@@ -35,12 +36,17 @@ import { useNavEngine } from './nav/useNavEngine';
 import { useDeviceHeading } from './nav/useDeviceHeading';
 import { motionNeedsPermission, requestMotionPermission, useAutoTracking } from './nav/useAutoTracking';
 import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
+import { loadArView, startArSession, type XRSessionLike } from './nav/ar';
 import { navigate, pathFor, useScreen } from './router';
 
 const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
 const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is only downloaded when scanning
 const DevStickers = lazy(() => import('./screens/DevStickers'));
 const DevRecord = lazy(() => import('./screens/DevRecord'));
+const Survey = lazy(() => import('./ar/Survey')); // AR + three.js: only downloaded when opened
+
+/** AR lines up at the sticker you scanned while you're still this close to it (meters along the route). */
+const AR_AT_STICKER_M = 3;
 
 const CAMERA_KEY = 'campus-nav:camera';
 const STEP_FREE_KEY = 'campus-nav:step-free';
@@ -119,6 +125,13 @@ export default function App() {
       </Suspense>
     );
   }
+  if (screen.name === 'survey') {
+    return (
+      <Suspense fallback={null}>
+        <Survey />
+      </Suspense>
+    );
+  }
   if (screen.name === 'dev-record') {
     return (
       <Suspense fallback={null}>
@@ -141,7 +154,12 @@ function Viewer() {
   const [ui, setUi] = useState<NavUi>({ stepIndex: 0, toStepEnd: 0, remaining: 0, arrived: false, atStart: true });
   const [favourites, setFavourites] = useState(() => loadFavourites());
   const [recents, setRecents] = useState(() => loadRecents());
-  const [scanFor, setScanFor] = useState<null | 'start' | 'lost'>(null);
+  const [scanFor, setScanFor] = useState<null | 'start' | 'lost' | 'ar'>(null);
+  const [ar, setAr] = useState<{ session: XRSessionLike; anchor: QrRecord } | null>(null);
+  const [ArView, setArView] = useState<ComponentType<Parameters<typeof import('./ar/ArExperience').default>[0]> | null>(null);
+  const [arStarting, setArStarting] = useState(false);
+  const arRootRef = useRef<HTMLDivElement>(null);
+  const scanAfterAr = useRef(false);
   const [toast, setToast] = useState<string | null>(null);
   const [stepFree, setStepFree] = useState(loadStepFree);
   const [viewFloor, setViewFloor] = useState<string | null>(null); // a floor picked by hand
@@ -289,8 +307,46 @@ function Viewer() {
   // AR remembered from a phone that supports it, opened on one that doesn't → Walk.
   const activeMode: NavMode = mode === 'ar' && !arSupported ? 'walk' : mode;
 
+  // AR: download the AR view (three.js) as soon as AR is chosen, so it's ready by the tap on Start.
+  useEffect(() => {
+    if (activeMode === 'ar' && !PREVIEW) void loadArView().catch(() => {});
+  }, [activeMode]);
+
+  // Start AR from the tap. It lines up at the sticker you scanned; walked on since? Scan one first.
+  const startAr = () => {
+    const anchor = start?.kind === 'qr' && engine.state.distance < AR_AT_STICKER_M ? start.qr : null;
+    const root = arRootRef.current;
+    if (!anchor) return setScanFor('ar');
+    if (!root || !track) return;
+    engine.state.stopHold();
+    root.style.display = 'block';
+    setArStarting(true);
+    const sessionP = startArSession(root);
+    Promise.all([sessionP, loadArView()])
+      .then(([session, mod]) => {
+        const onEnd = () => {
+          session.removeEventListener('end', onEnd);
+          root.style.display = 'none';
+          setAr(null);
+          if (scanAfterAr.current) {
+            scanAfterAr.current = false;
+            setScanFor('lost');
+          }
+        };
+        session.addEventListener('end', onEnd);
+        setArView(() => mod.default);
+        setAr({ session, anchor });
+      })
+      .catch((e: unknown) => {
+        sessionP.then((x) => x.end()).catch(() => {});
+        root.style.display = 'none';
+        setToast(navigator.onLine === false ? 'AR needs an internet connection' : `AR couldn’t start: ${e instanceof Error ? e.message : String(e)}`);
+      })
+      .finally(() => setArStarting(false));
+  };
+
   // Auto: the motion sensors move the marker (only while Auto is chosen; AR would track itself).
-  const auto = useAutoTracking(activeMode === 'auto' && !PREVIEW, engine, track);
+  const auto = useAutoTracking(activeMode === 'auto' && !PREVIEW && !ar, engine, track);
 
   const changeMode = (m: NavMode) => {
     engine.state.stopHold();
@@ -470,7 +526,7 @@ function Viewer() {
     if (activeMode === 'auto' && track && at >= 0) auto.scannedAt(track.cumulative[at]);
     if (known && toId && dest) {
       // "I'm lost" mid-route, or scanning from a shared link: keep the destination.
-      navigate({ name: 'nav', from: `qr:${shortId}`, to: toId }, purpose === 'lost');
+      navigate({ name: 'nav', from: `qr:${shortId}`, to: toId }, purpose === 'lost' || purpose === 'ar');
     } else navigate({ name: 'sticker', shortId });
   };
 
@@ -536,6 +592,7 @@ function Viewer() {
         }}
         stepFree={stepFree}
         onStepFree={hasSteps ? changeStepFree : undefined}
+        ar={{ stickerLabel: start?.kind === 'qr' && ui.atStart ? start.qr.label : null, starting: arStarting, onStart: startAr }}
       />
     );
   } else if (noStepFreeRoute) {
@@ -722,10 +779,27 @@ function Viewer() {
         </p>
       )}
 
+      {/* AR: the camera view with this on top (WebXR DOM overlay); hidden until a session runs */}
+      <div ref={arRootRef} style={{ display: 'none' }} className="fixed inset-0 z-[3000]" data-testid="ar-root">
+        {ar && ArView && track && (
+          <ArView
+            session={ar.session}
+            campus={campus}
+            theme={theme}
+            reducedMotion={reducedMotion}
+            anchor={ar.anchor}
+            nav={{ track, engine }}
+            onScan={() => {
+              scanAfterAr.current = true;
+            }}
+          />
+        )}
+      </div>
+
       {scanFor && (
         <Suspense fallback={<div className="fixed inset-0 z-[2000] bg-black" />}>
           <Scanner
-            title={scanFor === 'lost' ? 'Scan the nearest sticker' : 'Scan a sticker'}
+            title={scanFor === 'lost' ? 'Scan the nearest sticker' : scanFor === 'ar' ? 'Scan the sticker next to you' : 'Scan a sticker'}
             onScanned={onScanned}
             onClose={() => setScanFor(null)}
             onSearchInstead={() => {

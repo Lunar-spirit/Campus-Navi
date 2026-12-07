@@ -14,6 +14,8 @@ describe('router', () => {
     expect(parseLocation('/dev/qr', '')).toEqual({ name: 'dev-qr' });
     expect(parseLocation('/test-qr', '')).toEqual({ name: 'dev-qr' });
     expect(parseLocation('/dev/record', '')).toEqual({ name: 'dev-record' });
+    expect(parseLocation('/survey', '')).toEqual({ name: 'survey' });
+    expect(pathFor({ name: 'survey' })).toBe('/survey');
   });
 
   it('map files come from VITE_MAPS_URL, or /maps/ on the site', () => {

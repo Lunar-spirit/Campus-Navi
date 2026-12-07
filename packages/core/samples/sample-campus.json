@@ -155,6 +155,7 @@
   },
   "theme": {
     "name": "Demo campus",
+    "ar": { "turnColor": "#f97316" },
     "rooms": {
       "types": {
         "utility": {

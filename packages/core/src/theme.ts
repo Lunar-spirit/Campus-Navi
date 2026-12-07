@@ -128,6 +128,21 @@ export const ThemeSchema = z.object({
     overviewPaddingPx: Px,
     transitionMs: z.number().min(0), // Overview / Recenter / mode-change moves
   }),
+  ar: z.object({
+    arrowColor: Colour, // the arrows painted on the real floor
+    arrowOpacity: Fraction,
+    arrowSizeM: z.number().positive(), // arrow length on the floor
+    arrowSpacingM: z.number().min(0.3), // one arrow every…
+    aheadM: z.number().min(3).max(40), // how far ahead the arrows run (15–20 m reads best)
+    fadeShare: Fraction, // the far end of the arrows fades out over this share of the look-ahead
+    turnColor: Colour, // the marker at each corner
+    turnSizeM: z.number().positive(),
+    destinationColor: Colour, // the pin at the destination
+    destinationHeightM: Meters, // how high the pin floats
+    floorLiftM: Meters, // arrows float this far above the floor (stops flicker)
+    wallHeightM: Meters, // invisible walls hide arrows up to this height
+    pulseSpeed: z.number().min(0), // arrows ripple forward this many times per second (0 = still)
+  }),
   ui: z.object({
     fontFamily: z.string().min(1),
     sheet: Colour,
@@ -261,6 +276,21 @@ export const defaultTheme: Theme = {
     threeDPitchDeg: 45,
     overviewPaddingPx: 32,
     transitionMs: 700,
+  },
+  ar: {
+    arrowColor: '#4f46e5',
+    arrowOpacity: 0.9,
+    arrowSizeM: 0.7,
+    arrowSpacingM: 1.5,
+    aheadM: 18,
+    fadeShare: 0.35,
+    turnColor: '#f59e0b',
+    turnSizeM: 1.1,
+    destinationColor: '#ef4444',
+    destinationHeightM: 1.5,
+    floorLiftM: 0.02,
+    wallHeightM: 2.6,
+    pulseSpeed: 0.8,
   },
   ui: {
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',

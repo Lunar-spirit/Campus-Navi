@@ -9,6 +9,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const WORKER_FILE = 'maplibre-gl-worker.mjs';
 
+/** AR code and three.js: their own folder, so the service worker can leave them out (no AR offline). */
+const AR_DIR = 'assets/ar';
+const isArModule = (id: string) => /[\/]node_modules[\/]three[\/]/.test(id) || /[\/]src[\/]ar[\/]/.test(id);
+
 /**
  * MapLibre's map worker must be served exactly as published: Vite's dev transforms add browser-only
  * code that breaks inside a worker. Serve it untouched in dev and copy it into the build.
@@ -53,7 +57,7 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
-        globIgnores: ['maps/**'],
+        globIgnores: ['maps/**', `${AR_DIR}/**`], // AR is online-only: three.js is big and AR needs a fresh camera session anyway
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // the map engine chunk is ~1.1 MB
         navigateFallback: 'index.html', // /q/…, /to/…, /nav?… open offline too
         navigateFallbackDenylist: [/^\/maps\//],
@@ -64,5 +68,13 @@ export default defineConfig(({ mode }) => ({
     ...(mode === 'http' ? [] : [basicSsl()]),
   ],
   server: { port: 5173 },
-  build: { chunkSizeWarningLimit: 1200 }, // the lazy MapLibre chunk is ~1.1 MB (300 kB gzipped)
+  build: {
+    chunkSizeWarningLimit: 1200, // the lazy MapLibre chunk is ~1.1 MB (300 kB gzipped)
+    rollupOptions: {
+      output: {
+        // Lazy AR chunks (the AR view, the survey tool, three.js) go to assets/ar/ (not precached).
+        chunkFileNames: (chunk) => (chunk.moduleIds.some(isArModule) ? `${AR_DIR}/[name]-[hash].js` : 'assets/[name]-[hash].js'),
+      },
+    },
+  },
 }));

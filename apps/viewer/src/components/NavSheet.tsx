@@ -49,6 +49,11 @@ interface Props {
     onAllow: () => void; // iPhone: ask for motion access from a tap
     onScan: () => void; // "Scan a sticker" to find your place again
   };
+  ar?: {
+    stickerLabel: string | null; // the sticker you're standing at (AR lines up there), or null: scan one first
+    starting: boolean;
+    onStart: () => void; // from the tap: AR sessions can only start from one
+  };
 }
 
 /** The button text for confirming a floor change: "I'm on Floor 2", "I'm outside", "I'm in Science Block". */
@@ -199,6 +204,23 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
         <div className="mt-2 flex min-h-16 items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary-soft)] px-4 py-3 text-sm text-[var(--ui-text)]">
           <span className="rounded-full bg-[var(--ui-primary)] px-2 py-0.5 text-xs font-bold text-[var(--ui-primary-text)]">Soon</span>
           {comingSoon}
+        </div>
+      ) : p.mode === 'ar' && p.ar ? (
+        <div className="mt-2 grid gap-2" data-testid="ar-controls">
+          <p className="text-center text-sm text-[var(--ui-muted)]">
+            {p.ar.stickerLabel ? `Stand at the sticker “${p.ar.stickerLabel}”, then start AR.` : 'AR lines up at a sticker: scan the one next to you.'}
+          </p>
+          <button type="button" onClick={p.ar.onStart} disabled={p.ar.starting} className={primaryBtn} data-testid="ar-start">
+            {p.ar.starting ? 'Starting AR…' : p.ar.stickerLabel ? 'Start AR' : 'Scan sticker to start AR'}
+          </button>
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={p.onBack} disabled={p.ui.atStart} className={secondaryBtn}>
+              Back
+            </button>
+            <button type="button" onClick={p.onNext} disabled={p.ui.arrived} className={secondaryBtn}>
+              Next
+            </button>
+          </div>
         </div>
       ) : p.mode === 'auto' && p.auto ? (
         <AutoControls auto={p.auto} ui={p.ui} onNext={p.onNext} onBack={p.onBack} />

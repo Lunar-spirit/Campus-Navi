@@ -38,6 +38,9 @@ export * from './heading';
 // Auto mode: steps and turns from the motion sensors move the marker along the route.
 export * from './motion';
 
+// AR view: lining AR space up at a sticker, following the route, arrows on the floor (pure maths).
+export * from './ar';
+
 // Visitor search and shortcut buttons.
 export * from './search';
 export * from './presets';

@@ -40,6 +40,15 @@ describe('theme', () => {
     expect(campus.theme).toBeDefined();
     const t = resolveTheme(campus.theme);
     expect(t.name).toBe((campus.theme as { name: string }).name);
+    expect(t.ar.turnColor).toBe('#f97316'); // its own AR turn markers…
+    expect(t.ar.arrowColor).toBe(defaultTheme.ar.arrowColor); // …the rest from the default
+  });
+
+  it('AR values: arrows look 15–20 m ahead by default; nonsense is refused', () => {
+    expect(defaultTheme.ar.aheadM).toBeGreaterThanOrEqual(15);
+    expect(defaultTheme.ar.aheadM).toBeLessThanOrEqual(20);
+    expect(() => resolveTheme({ ar: { arrowOpacity: 2 } })).toThrow(/arrowOpacity/);
+    expect(() => resolveTheme({ ar: { arrowSpacingM: 0 } })).toThrow(/arrowSpacingM/);
   });
 });
 

@@ -13,7 +13,7 @@ export const NAV_MODES: NavModeInfo[] = [
   { id: 'steps', label: 'Steps' },
   { id: 'walk', label: 'Walk' },
   { id: 'auto', label: 'Auto' }, // motion sensors move the marker (useAutoTracking)
-  { id: 'ar', label: 'AR', comingSoon: 'AR view will draw the route on the floor through your camera. Coming soon.' },
+  { id: 'ar', label: 'AR' }, // arrows on the real floor through the camera (only where immersive-ar works)
 ];
 
 /** True only on phones/browsers that can start an immersive AR session (WebXR). */

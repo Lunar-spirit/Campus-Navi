@@ -4,6 +4,7 @@
 //   /to/:roomId            a shared link: destination known, find out where you are
 //   /nav?from=…&to=…       navigating
 //   /dev/record            record a real walk (motion sensors + taps) for Auto mode's replay tests
+//   /survey                AR phones: walk and record real positions for the Studio
 //   /test-qr (or /dev/qr)  test QR codes for this site: open the app, and printable stickers
 // A start is "qr:<shortId>" (a sticker) or a room id ("I'm at room 201").
 import { useEffect, useState } from 'react';
@@ -14,7 +15,8 @@ export type Screen =
   | { name: 'to'; roomId: string }
   | { name: 'nav'; from: string; to: string }
   | { name: 'dev-qr' }
-  | { name: 'dev-record' };
+  | { name: 'dev-record' }
+  | { name: 'survey' };
 
 export function parseLocation(pathname: string, search: string): Screen {
   const params = new URLSearchParams(search);
@@ -24,6 +26,7 @@ export function parseLocation(pathname: string, search: string): Screen {
   if (parts[0] === 'nav' && params.get('from') && params.get('to')) return { name: 'nav', from: params.get('from')!, to: params.get('to')! };
   if ((parts[0] === 'dev' && parts[1] === 'qr') || parts[0] === 'test-qr') return { name: 'dev-qr' };
   if (parts[0] === 'dev' && parts[1] === 'record') return { name: 'dev-record' };
+  if (parts[0] === 'survey') return { name: 'survey' };
   return { name: 'home', from: params.get('from') };
 }
 
@@ -41,6 +44,8 @@ export function pathFor(screen: Screen): string {
       return '/test-qr';
     case 'dev-record':
       return '/dev/record';
+    case 'survey':
+      return '/survey';
   }
 }
 
