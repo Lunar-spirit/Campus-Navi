@@ -56,7 +56,10 @@ Floor 2 with onion skin, auto-linked stairs and a sticker, and route up to it on
 photographed at phone size as `screenshots/design-preset-*.png`, warnings + "Fix for me", room kinds,
 undo, autosave, theme files, look on the phone after sending; also needs the Studio). All need the viewer
 on port 5180. `npm run check:auto` (simulated motion sensors walk a 2-corner route: snaps at corners, arrives, halo,
-wrong-turn warning + scan, Next correction, floor tap, iPhone refusal / no sensors → Steps). `npm run check:offline` builds the viewer, serves it on 5181 with the sample campus published as versioned
+wrong-turn warning + scan, Next correction, floor tap, iPhone refusal / no sensors → Steps). `npm run check:ar` (pretend
+WebXR phone, `scripts/xr-mock.js`: no AR button without immersive-ar, line up at a sticker, arrows on the route and on the
+floor, walls as boxes, walking moves the route, poor tracking hides arrows, drift logged, exit → same step in 2D, stairs
+pause + line up upstairs, /survey file, AR files not precached; screenshots `screenshots/ar-*.png`). `npm run check:offline` builds the viewer, serves it on 5181 with the sample campus published as versioned
 files, visits once, then in airplane mode routes Main Block Floor 1 → Science Block Floor 2 (also: Offline-ready
 badge, sticker links fast on a slow connection, "New map available" and old files removed).
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
@@ -96,7 +99,8 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Map layers are created once per floor/route; per-frame work only moves the marker/camera.
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
-  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/record` (record a real walk for Auto mode).
+  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/record` (record a real walk for Auto mode),
+  `/survey` (AR phones: mark real positions for the Studio).
   `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: two Cloudflare Workers with static assets, built from GitHub
   (`apps/*/wrangler.jsonc`, `npm run deploy:viewer|studio`, `docs/DEPLOY.md`); `not_found_handling: single-page-application`
   serves index.html for deep links; caching in `public/_headers` (hashed assets and versioned maps
@@ -133,6 +137,12 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   unexpected turn warnings) are pure in `packages/core/src/motion.ts`; the viewer hook `nav/useAutoTracking.ts` only feeds
   sensor events in and eases the distance. Walk recordings in `packages/core/samples/walks/` are replayed by the tests
   (steps within 5%, every marked turn found); record real ones with `/dev/record`.
+- AR mode: alignment (tap the floor below a sticker, face it), route following, tracking trust, floor arrows / turn
+  markers / pin, wall boxes, drift and QR-size refinement are pure in `packages/core/src/ar.ts` (AR space seen from above
+  = (x, −z) as a drawing). The viewer starts the WebXR session from the tap (`nav/ar.ts`: hit-test + DOM overlay, optional
+  camera-access); three.js and the AR view live in `src/ar/` (lazy, built into `assets/ar/`, left out of the precache).
+  `ArExperience` sets the nav engine distance from the AR position; at stairs it pauses, then lines up at a sticker
+  upstairs; drift goes to localStorage `campus-nav:ar-drift`. Desktop testing: Immersive Web Emulator (`docs/AR.md`).
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run
