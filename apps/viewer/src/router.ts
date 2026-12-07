@@ -6,6 +6,9 @@
 //   /dev/record            record a real walk (motion sensors + taps) for Auto mode's replay tests
 //   /survey                AR phones: walk and record real positions for the Studio
 //   /test-qr (or /dev/qr)  test QR codes for this site: open the app, and printable stickers
+//   /timetable             my section's classes today, with Navigate (no login)
+//   /exam                  exam hall and seat lookup (when the campus turned it on)
+//   /report?room=…         report wrong info (anonymous)
 // A start is "qr:<shortId>" (a sticker) or a room id ("I'm at room 201").
 import { useEffect, useState } from 'react';
 
@@ -16,7 +19,10 @@ export type Screen =
   | { name: 'nav'; from: string; to: string }
   | { name: 'dev-qr' }
   | { name: 'dev-record' }
-  | { name: 'survey' };
+  | { name: 'survey' }
+  | { name: 'timetable' }
+  | { name: 'exam' }
+  | { name: 'report'; room: string | null };
 
 export function parseLocation(pathname: string, search: string): Screen {
   const params = new URLSearchParams(search);
@@ -27,6 +33,9 @@ export function parseLocation(pathname: string, search: string): Screen {
   if ((parts[0] === 'dev' && parts[1] === 'qr') || parts[0] === 'test-qr') return { name: 'dev-qr' };
   if (parts[0] === 'dev' && parts[1] === 'record') return { name: 'dev-record' };
   if (parts[0] === 'survey') return { name: 'survey' };
+  if (parts[0] === 'timetable') return { name: 'timetable' };
+  if (parts[0] === 'exam') return { name: 'exam' };
+  if (parts[0] === 'report') return { name: 'report', room: params.get('room') };
   return { name: 'home', from: params.get('from') };
 }
 
@@ -46,6 +55,12 @@ export function pathFor(screen: Screen): string {
       return '/dev/record';
     case 'survey':
       return '/survey';
+    case 'timetable':
+      return '/timetable';
+    case 'exam':
+      return '/exam';
+    case 'report':
+      return screen.room ? `/report?room=${encodeURIComponent(screen.room)}` : '/report';
   }
 }
 

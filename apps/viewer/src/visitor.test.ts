@@ -16,6 +16,11 @@ describe('router', () => {
     expect(parseLocation('/dev/record', '')).toEqual({ name: 'dev-record' });
     expect(parseLocation('/survey', '')).toEqual({ name: 'survey' });
     expect(pathFor({ name: 'survey' })).toBe('/survey');
+    expect(parseLocation('/timetable', '')).toEqual({ name: 'timetable' });
+    expect(parseLocation('/exam/', '')).toEqual({ name: 'exam' });
+    expect(parseLocation('/report', '?room=B1-F2-R214')).toEqual({ name: 'report', room: 'B1-F2-R214' });
+    expect(pathFor({ name: 'report', room: 'B1-F2-R214' })).toBe('/report?room=B1-F2-R214');
+    expect(pathFor({ name: 'report', room: null })).toBe('/report');
   });
 
   it('map files come from VITE_MAPS_URL, or /maps/ on the site', () => {
@@ -23,6 +28,10 @@ describe('router', () => {
     expect(mapsBase('  ', '/')).toBe('/maps/');
     expect(mapsBase('https://maps.example.edu/campus', '/')).toBe('https://maps.example.edu/campus/');
     expect(mapsBase('/published/', '/')).toBe('/published/');
+    // Supabase: the campus's folder in the public bucket, unless VITE_MAPS_URL says otherwise
+    expect(mapsBase(undefined, '/', { url: 'https://abc.supabase.co/', campusId: 'city-college' })).toBe('https://abc.supabase.co/storage/v1/object/public/published/city-college/');
+    expect(mapsBase(undefined, '/', { url: 'https://abc.supabase.co' })).toBe('/maps/');
+    expect(mapsBase('/mine/', '/', { url: 'https://abc.supabase.co', campusId: 'x' })).toBe('/mine/');
   });
 
   it('unknown paths and incomplete nav links fall back to home', () => {

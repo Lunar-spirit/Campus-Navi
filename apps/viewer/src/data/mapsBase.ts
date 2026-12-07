@@ -1,8 +1,13 @@
-// mapsBase.ts — where the published map files (campus.json + versioned floor files) are read from.
-// Set VITE_MAPS_URL at build time (e.g. https://maps.example.edu/campus/) to keep maps elsewhere;
-// otherwise they are the /maps/ folder of the site itself.
-export function mapsBase(setting: string | undefined, appBase: string): string {
+// mapsBase.ts — where the published map files (campus.json + versioned floor files) are read from:
+//   1. VITE_MAPS_URL, when set (e.g. https://maps.example.edu/campus/);
+//   2. else, with Supabase set up (VITE_SUPABASE_URL + VITE_CAMPUS_ID), the campus's folder in the
+//      public "published" storage bucket the Studio publishes to;
+//   3. else the /maps/ folder of the site itself (development: "Send to the phone app").
+export function mapsBase(setting: string | undefined, appBase: string, supabase?: { url?: string; campusId?: string }): string {
   const v = setting?.trim();
-  if (!v) return `${appBase}maps/`;
-  return v.endsWith('/') ? v : `${v}/`;
+  if (v) return v.endsWith('/') ? v : `${v}/`;
+  const url = supabase?.url?.trim().replace(/\/+$/, '');
+  const campus = supabase?.campusId?.trim();
+  if (url && campus) return `${url}/storage/v1/object/public/published/${encodeURIComponent(campus)}/`;
+  return `${appBase}maps/`;
 }

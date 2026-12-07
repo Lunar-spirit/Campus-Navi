@@ -11,6 +11,7 @@ interface Props {
   favourite: boolean;
   onToggleFavourite: () => void;
   onShare: () => void;
+  onReport?: () => void; // "Report wrong info" about this room (when the campus turned it on)
   onScan: () => void;
   onPickStart: (room: Room) => void;
 }
@@ -39,6 +40,11 @@ const PickStart = forwardRef<HTMLElement, Props>(function PickStart(p, ref) {
       </button>
       <p className="mb-2 mt-4 shrink-0 text-sm text-[var(--ui-muted)]">No sticker nearby? Pick the room you’re next to:</p>
       <RoomSearch rooms={p.rooms.filter((r) => r.id !== p.destination.id)} placeholder="Room you're next to" onPick={p.onPickStart} />
+      {p.onReport && (
+        <button type="button" onClick={p.onReport} className="mt-2 min-h-10 shrink-0 self-center text-sm font-semibold text-[var(--ui-primary)]">
+          Something wrong about this room? Report it
+        </button>
+      )}
     </Sheet>
   );
 });

@@ -16,6 +16,7 @@ interface Props {
   onToggleFavourite: (room: Room) => void;
   onScan: () => void;
   offlineReady: boolean; // the app and map work without a connection now
+  links?: Array<{ label: string; onClick: () => void }>; // student features: timetable, exam seat, report
 }
 
 /** "✓ Offline-ready": this phone can open the app and the map with no signal. */
@@ -88,6 +89,15 @@ const PickDestination = forwardRef<HTMLElement, Props>(function PickDestination(
       <button type="button" onClick={p.onScan} className={`mt-3 shrink-0 ${p.hereLabel ? secondaryButton : primaryButton}`}>
         {p.hereLabel ? 'Scan a different sticker' : 'Scan a sticker to start'}
       </button>
+      {!!p.links?.length && (
+        <nav className="mt-2 flex shrink-0 flex-wrap justify-center gap-x-5 gap-y-1" aria-label="Student">
+          {p.links.map((l) => (
+            <button key={l.label} type="button" onClick={l.onClick} className="min-h-10 text-sm font-semibold text-[var(--ui-primary)] underline-offset-2 active:underline">
+              {l.label}
+            </button>
+          ))}
+        </nav>
+      )}
     </Sheet>
   );
 });

@@ -46,6 +46,7 @@ import StudioMap, { type Context, type Selection, type Tool } from './map/Studio
 import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
+import CloudPanel from './cloud/CloudPanel';
 import { loadDoc, loadPlan, saveDoc, savePlan } from './state/storage';
 
 type Action = { type: 'edit'; doc: StudioDoc; merge?: { key: string; now: number } } | { type: 'undo' } | { type: 'redo' } | { type: 'load'; doc: StudioDoc };
@@ -73,7 +74,7 @@ const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
   { id: 'sticker', label: 'QR sticker', key: 'S' },
 ];
 
-type Tab = 'edit' | 'campus' | 'check' | 'route' | 'files';
+type Tab = 'edit' | 'campus' | 'check' | 'route' | 'files' | 'online';
 type Mode = 'map' | 'design';
 const MODE_KEY = 'campus-studio:mode';
 
@@ -149,6 +150,7 @@ export default function App() {
 
   // Each floor has its own plan image: show the one saved for the floor being edited.
   const firstFloor = useRef(doc.floor.id);
+  const [planReload, setPlanReload] = useState(0); // a draft opened from the cloud brought new plan images
   useEffect(() => {
     let live = true;
     setPlanUrl(null);
@@ -162,7 +164,7 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [doc.floor.id]);
+  }, [doc.floor.id, planReload]);
 
   // Autosave every change (a moment after editing stops).
   useEffect(() => {
@@ -311,7 +313,7 @@ export default function App() {
           </aside>
         </div>
       ) : (
-      <div className="grid min-h-0 grid-cols-[auto_1fr_340px]">
+      <div className="grid min-h-0 grid-cols-[auto_1fr_380px]">
         {/* Tools */}
         <nav className="flex flex-col gap-1 border-r border-slate-200 bg-white p-2" aria-label="Tools">
           {TOOLS.map((t) => (
@@ -412,6 +414,7 @@ export default function App() {
                 ['check', `Check${errorCount ? ` (${errorCount})` : ''}`],
                 ['route', 'Route test'],
                 ['files', 'Files'],
+                ['online', 'Online'],
               ] as Array<[Tab, string]>
             ).map(([id, label]) => (
               <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 px-2 py-2 text-sm ${tab === id ? 'border-b-2 border-indigo-600 font-semibold' : 'text-slate-600'}`}>
@@ -449,6 +452,7 @@ export default function App() {
             )}
             {tab === 'check' && <CheckPanel doc={doc} onEdit={edit} onShow={showIssue} />}
             {tab === 'route' && <RoutePanel doc={doc} onRoute={setRouteLine} />}
+            {tab === 'online' && <CloudPanel doc={doc} onEdit={edit} onOpen={(d) => (dispatch({ type: 'load', doc: d }), setSelection(null), setPlanReload((n) => n + 1))} />}
             {tab === 'files' && <FilesPanel doc={doc} onLoad={(d) => (dispatch({ type: 'load', doc: d }), setSelection(null))} onPlan={(f) => void onPlan(f)} />}
           </div>
         </aside>

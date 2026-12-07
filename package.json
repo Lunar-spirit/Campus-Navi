@@ -22,7 +22,9 @@
     "check:auto": "node scripts/auto-check.mjs",
     "check:ar": "node scripts/ar-check.mjs",
     "deploy:viewer": "npm run build:viewer && wrangler deploy --config apps/viewer/wrangler.jsonc",
-    "deploy:studio": "npm run build:studio && wrangler deploy --config apps/studio/wrangler.jsonc"
+    "deploy:studio": "npm run build:studio && wrangler deploy --config apps/studio/wrangler.jsonc",
+    "check:student": "node scripts/student-check.mjs",
+    "check:cloud": "node scripts/cloud-check.mjs"
   },
   "devDependencies": {
     "playwright": "^1.65.2",

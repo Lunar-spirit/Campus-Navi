@@ -10,6 +10,9 @@ import { mapsBase } from './mapsBase';
 import {
   CampusManifestSchema,
   FloorSchema,
+  TimetableSchema,
+  manifestFiles,
+  type Timetable,
   buildCampus,
   floorName,
   resolveTheme,
@@ -20,6 +23,7 @@ import {
   type Theme,
 } from '@campus-nav/core';
 import { sampleFloors, sampleManifest } from '@campus-nav/core/sample';
+import sampleTimetableJson from '@campus-nav/core/samples/sample-timetable.json';
 
 export let campus: Campus;
 export let theme: Theme; // default theme + this campus's override
@@ -28,12 +32,24 @@ export let pickableRooms: Room[];
 /** Room id → the floor it's on. */
 export let roomFloor: Map<string, string>;
 export let mapSource: 'published' | 'sample' = 'sample';
+/** Section timetables published with this map (the sample campus has a demo one). */
+export let timetable: Timetable | null = null;
+/** Student features the campus turned on (published with the map). */
+export let features = { examLookup: false, reports: false };
 
 const themeListeners = new Set<() => void>();
 
-function use(manifest: CampusManifest, floors: Map<string, Floor>): void {
+/** Published extras that are not floors: the look and the timetables (their own versioned files). */
+interface Extras {
+  theme?: unknown;
+  timetable?: Timetable | null;
+}
+
+function use(manifest: CampusManifest, floors: Map<string, Floor>, extras: Extras = {}): void {
   campus = buildCampus(manifest, floors);
-  theme = resolveTheme(manifest.theme);
+  theme = resolveTheme(extras.theme ?? manifest.theme);
+  timetable = extras.timetable ?? null;
+  features = { examLookup: !!manifest.features?.examLookup, reports: !!manifest.features?.reports };
   themeListeners.forEach((l) => l());
   pickableRooms = [];
   roomFloor = new Map();
@@ -45,7 +61,8 @@ function use(manifest: CampusManifest, floors: Map<string, Floor>): void {
   }
 }
 
-use(sampleManifest, sampleFloors);
+const sampleExtras: Extras = { timetable: TimetableSchema.parse(sampleTimetableJson) };
+use(sampleManifest, sampleFloors, sampleExtras);
 
 /** Restyles the viewer while it runs (the Design Studio preview). */
 export function setTheme(next: Theme): void {
@@ -77,19 +94,15 @@ export function roomTitle(room: Room): string {
 const USE_SAMPLE_KEY = 'campus-nav:use-sample'; // set by tests to ignore published maps
 export const MAP_CACHE = 'campus-nav-maps';
 const base = import.meta.env.BASE_URL;
-export const MAPS_BASE = mapsBase(import.meta.env.VITE_MAPS_URL, base); // VITE_MAPS_URL, or /maps/ on this site
+export const MAPS_BASE = mapsBase(import.meta.env.VITE_MAPS_URL, base, { url: import.meta.env.VITE_SUPABASE_URL, campusId: import.meta.env.VITE_CAMPUS_ID }); // see mapsBase.ts
 const mapUrl = (file: string) => new URL(`${MAPS_BASE}${encodeURIComponent(file)}`, location.href).href;
 /** Development reads the newest files first (the Studio publishes into public/maps while you work). */
 const CACHE_FIRST = !import.meta.env.DEV;
 
-/** Every file a manifest needs: the floor files and the outdoor file. */
-function filesOf(m: CampusManifest): string[] {
-  return [...m.buildings.flatMap((b) => b.floors.map((f) => f.file)), ...(m.outdoor ? [m.outdoor.file] : [])];
-}
-
 interface Loaded {
   manifest: CampusManifest;
   floors: Map<string, Floor>;
+  extras: Extras;
   responses: Map<string, Response>; // file → a copy to keep in the cache
 }
 
@@ -100,20 +113,30 @@ async function loadAll(get: (file: string) => Promise<Response | undefined>): Pr
   const responses = new Map<string, Response>([['campus.json', res.clone()]]);
   const manifest = CampusManifestSchema.parse(await res.json());
   const floors = new Map<string, Floor>();
+  const extras: Extras = {};
   await Promise.all(
-    filesOf(manifest).map(async (file) => {
+    manifestFiles(manifest).map(async (file) => {
       const r = await get(file);
       if (!r?.ok) throw new Error(`missing ${file}`);
       responses.set(file, r.clone());
-      const f = FloorSchema.parse(await r.json());
-      floors.set(f.id, f);
+      const json: unknown = await r.json();
+      if (file === manifest.themeFile) extras.theme = json;
+      else if (file === manifest.timetableFile) extras.timetable = TimetableSchema.parse(json);
+      else {
+        const f = FloorSchema.parse(json);
+        floors.set(f.id, f);
+      }
     }),
   );
   if (!floors.size) throw new Error('no floors');
-  return { manifest, floors, responses };
+  return { manifest, floors, extras, responses };
 }
 
-const fromNetwork = (file: string) => fetch(mapUrl(file), { cache: 'no-cache' });
+/**
+ * campus.json must never come from a cache between here and the map files (a CDN in front of the
+ * storage bucket may keep it a while): it gets a throwaway query. Versioned files never change.
+ */
+const fromNetwork = (file: string) => fetch(file === 'campus.json' ? `${mapUrl(file)}?t=${Date.now()}` : mapUrl(file), { cache: 'no-cache' });
 
 async function openCache(): Promise<Cache | null> {
   try {
@@ -186,7 +209,7 @@ export async function loadPublishedMap(): Promise<'published' | 'sample'> {
   }
   const cached = CACHE_FIRST ? await fromCache() : null;
   if (cached) {
-    use(cached.manifest, cached.floors);
+    use(cached.manifest, cached.floors, cached.extras);
     mapSource = 'published';
     mapCached = true;
     refreshOffline();
@@ -195,7 +218,7 @@ export async function loadPublishedMap(): Promise<'published' | 'sample'> {
   }
   try {
     const loaded = await loadAll(fromNetwork);
-    use(loaded.manifest, loaded.floors);
+    use(loaded.manifest, loaded.floors, loaded.extras);
     mapSource = 'published';
     void saveToCache(loaded).then(() => {
       mapCached = true;
@@ -205,7 +228,7 @@ export async function loadPublishedMap(): Promise<'published' | 'sample'> {
   } catch (e) {
     const offlineCopy = await fromCache(); // network down in development: the saved copy still works
     if (offlineCopy) {
-      use(offlineCopy.manifest, offlineCopy.floors);
+      use(offlineCopy.manifest, offlineCopy.floors, offlineCopy.extras);
       mapSource = 'published';
       mapCached = true;
       refreshOffline();

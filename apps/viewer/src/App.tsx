@@ -24,7 +24,9 @@ import PickDestination from './screens/PickDestination';
 import PickStart from './screens/PickStart';
 import Message from './screens/Message';
 import { ScanIcon } from './screens/icons';
-import { campus, getMapStatus, pickableRooms, roomFloor, roomTitle, subscribeMapStatus } from './data/floor';
+import { campus, features, getMapStatus, pickableRooms, roomFloor, roomTitle, subscribeMapStatus, timetable } from './data/floor';
+import { cloudConfigured } from './data/storage';
+import { ExamScreen, ReportScreen, TimetableScreen } from './screens/Student';
 import { sceneFor } from './map/scene';
 import FloorPicker from './components/FloorPicker';
 import { useGpsDot } from './nav/gpsDot';
@@ -489,6 +491,14 @@ function Viewer() {
     [toId, nav, scene],
   );
 
+  // --- Student features (shown only when published / turned on) ---
+  const allRoomsById = useMemo(() => new Map(pickableRooms.map((r) => [r.id, r])), [campus]); // eslint-disable-line react-hooks/exhaustive-deps
+  const studentLinks = [
+    ...(timetable?.sections.length ? [{ label: 'My timetable', onClick: () => navigate({ name: 'timetable' }) }] : []),
+    ...(features.examLookup && cloudConfigured() ? [{ label: 'Exam seat', onClick: () => navigate({ name: 'exam' }) }] : []),
+    ...(features.reports && cloudConfigured() ? [{ label: 'Report wrong info', onClick: () => navigate({ name: 'report', room: null }) }] : []),
+  ];
+
   // --- Actions ---
   const goTo = (room: Room) => {
     if (start && fromRef) {
@@ -555,6 +565,13 @@ function Viewer() {
         primary={{ label: 'Search rooms', onClick: () => navigate({ name: 'home', from: fromRef }, true) }}
       />
     );
+  } else if (screen.name === 'timetable') {
+    sheet = <TimetableScreen ref={sheetRef} timetable={timetable} rooms={allRoomsById} onNavigate={goTo} onBack={() => navigate({ name: 'home', from: null })} />;
+  } else if (screen.name === 'exam' && features.examLookup && cloudConfigured()) {
+    sheet = <ExamScreen ref={sheetRef} campusId={campus.manifest.campusId} rooms={pickableRooms} onNavigate={goTo} onBack={() => navigate({ name: 'home', from: null })} />;
+  } else if (screen.name === 'report' && features.reports && cloudConfigured()) {
+    const room = screen.room ? (allRoomsById.get(screen.room) ?? null) : null;
+    sheet = <ReportScreen ref={sheetRef} campusId={campus.manifest.campusId} room={room} floorId={room ? (roomFloor.get(room.id) ?? null) : null} onBack={() => history.back()} />;
   } else if (screen.name === 'nav' && nav && dest) {
     sheet = (
       <NavSheet
@@ -623,6 +640,7 @@ function Viewer() {
         favourite={favourites.includes(dest.id)}
         onToggleFavourite={() => flipFavourite(dest)}
         onShare={() => void share(dest)}
+        onReport={features.reports && cloudConfigured() ? () => navigate({ name: 'report', room: dest.id }) : undefined}
         onScan={() => setScanFor('start')}
         onPickStart={(room) => {
           setRecents(addRecent(dest.id));
@@ -645,6 +663,7 @@ function Viewer() {
         onPreset={goToPreset}
         onToggleFavourite={flipFavourite}
         onScan={() => setScanFor('start')}
+        links={studentLinks}
       />
     );
   }
