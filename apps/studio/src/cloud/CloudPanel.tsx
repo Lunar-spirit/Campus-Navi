@@ -120,6 +120,10 @@ function SignIn() {
     <form className="grid gap-2 text-sm" onSubmit={(e) => (e.preventDefault(), void go(false))}>
       <h2 className="font-semibold">Sign in to save and publish</h2>
       <p className="text-slate-600">Only people the campus owner has invited can sign in.</p>
+      <p className="rounded bg-slate-50 p-2 text-xs text-slate-600">
+        After signing in, this tab is where you create your campus (its id is your VITE_CAMPUS_ID), save drafts, publish, and
+        import exam seating and timetables. First time? Invite yourself in Supabase: Authentication → Users → Invite user.
+      </p>
       <label className="grid gap-1">
         Email
         <input className={input} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -157,8 +161,14 @@ function CampusPicker({ campuses, campus, onCreated, run }: { campuses: cloud.Cl
           </select>
         </label>
       )}
-      {campuses.length === 0 && <p>You aren’t on any campus yet. Create one, or ask its owner to add you.</p>}
-      {adding ? (
+      {campus && (
+        <p className="text-xs text-slate-600">
+          Campus id: <code className="select-all rounded bg-slate-100 px-1 font-semibold text-slate-900">{campus.id}</code> — for the phone app put{' '}
+          <code className="select-all">VITE_CAMPUS_ID={campus.id}</code> in apps/viewer/.env.local
+        </p>
+      )}
+      {campuses.length === 0 && <p>You aren’t on any campus yet. Create one below, or ask its owner to add you.</p>}
+      {adding || campuses.length === 0 ? (
         <form
           className="grid gap-2"
           onSubmit={(e) => {
