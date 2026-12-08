@@ -76,6 +76,11 @@ export default defineConfig(({ mode }) => ({
         navigateFallback: 'index.html', // /q/…, /to/…, /nav?… open offline too
         navigateFallbackDenylist: [/^\/maps\//],
         cleanupOutdatedCaches: true,
+        // A new deploy takes over at once. The plugin only sets these itself when it injects the
+        // register script; we register in main.tsx, so without them a new build waited until every
+        // tab of the app was closed (phones kept an old build, e.g. an old VITE_CAMPUS_ID, for days).
+        skipWaiting: true,
+        clientsClaim: true,
       },
     }),
     // Self-signed HTTPS so phones allow the camera; skipped in "http" mode (laptop checks only).

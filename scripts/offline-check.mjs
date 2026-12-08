@@ -61,6 +61,21 @@ try {
   const cached = await page.evaluate(async () => (await (await caches.open('campus-nav-maps')).keys()).map((r) => new URL(r.url).pathname));
   check(cached.length === 6, 'map files saved for offline use', cached.join(', '));
 
+  // A new deploy (a changed service worker) takes over at once instead of waiting for every tab to close.
+  const swFile = join(DIST, "sw.js");
+  const swBefore = readFileSync(swFile, "utf8");
+  writeFileSync(swFile, `${swBefore}\n// new deploy\n`);
+  const swState = await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    await reg.update();
+    for (let i = 0; i < 50 && (reg.installing || reg.waiting); i++) await new Promise((r) => setTimeout(r, 100));
+    return { waiting: !!reg.waiting, active: !!reg.active, controlled: !!navigator.serviceWorker.controller };
+  });
+  writeFileSync(swFile, swBefore);
+  check(!swState.waiting && swState.active && swState.controlled, "a new deploy takes over at once (no service worker left waiting)", JSON.stringify(swState));
+  await page.reload();
+  await page.waitForTimeout(500);
+
   // 2. Airplane mode: open the route link and walk it with Steps / the floor-change buttons.
   await context.setOffline(true);
   await page.goto(BASE + 'nav?from=qr:m1en&to=B2-F2-R201');
