@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseLocation, pathFor, stickerIdFromScan, type Screen } from './router';
-import { mapsBase } from './data/mapsBase';
+import { mapsBase, mapsConfigured } from './data/mapsBase';
 import { MAX_RECENTS, addRecent, loadFavourites, loadRecents, toggleFavourite, type KeyValueStore } from './data/saved';
 
 describe('router', () => {
@@ -13,6 +13,7 @@ describe('router', () => {
     expect(parseLocation('/nav', '?from=qr:a3f9&to=B1-F2-R214')).toEqual({ name: 'nav', from: 'qr:a3f9', to: 'B1-F2-R214' });
     expect(parseLocation('/dev/qr', '')).toEqual({ name: 'dev-qr' });
     expect(parseLocation('/test-qr', '')).toEqual({ name: 'dev-qr' });
+    expect(parseLocation('/dev/info', '')).toEqual({ name: 'dev-info' });
     expect(parseLocation('/dev/record', '')).toEqual({ name: 'dev-record' });
     expect(parseLocation('/survey', '')).toEqual({ name: 'survey' });
     expect(pathFor({ name: 'survey' })).toBe('/survey');
@@ -32,6 +33,11 @@ describe('router', () => {
     expect(mapsBase(undefined, '/', { url: 'https://abc.supabase.co/', campusId: 'city-college' })).toBe('https://abc.supabase.co/storage/v1/object/public/published/city-college/');
     expect(mapsBase(undefined, '/', { url: 'https://abc.supabase.co' })).toBe('/maps/');
     expect(mapsBase('/mine/', '/', { url: 'https://abc.supabase.co', campusId: 'x' })).toBe('/mine/');
+    // a configured campus never falls back to the sample
+    expect(mapsConfigured(undefined, { url: 'https://abc.supabase.co', campusId: 'city-college' })).toBe(true);
+    expect(mapsConfigured('https://maps.example.edu/')).toBe(true);
+    expect(mapsConfigured(undefined, { url: 'https://abc.supabase.co', campusId: ' ' })).toBe(false);
+    expect(mapsConfigured('', {})).toBe(false);
   });
 
   it('unknown paths and incomplete nav links fall back to home', () => {
@@ -47,6 +53,7 @@ describe('router', () => {
       { name: 'to', roomId: 'B1-F2-R214' },
       { name: 'nav', from: 'qr:a3f9', to: 'B1-F2-R214' },
       { name: 'dev-qr' },
+      { name: 'dev-info' },
     ];
     for (const s of screens) {
       const url = new URL(pathFor(s), 'https://x');

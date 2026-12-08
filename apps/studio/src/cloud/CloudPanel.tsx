@@ -312,7 +312,7 @@ function PublishSection({ doc, campus, run, onChanged }: { doc: StudioDoc; campu
         setNote('');
         load();
         await onChanged();
-        return `Published version ${version}. Phones get it on their next visit (“New map available”).`;
+        return `Published version ${version}, and checked: phones with VITE_CAMPUS_ID=${campus.id} read it at ${cloud.liveManifestUrl(campus.id)} on their next visit.`;
       } finally {
         setProgress('');
       }
@@ -324,7 +324,7 @@ function PublishSection({ doc, campus, run, onChanged }: { doc: StudioDoc; campu
       await cloud.rollback(campus.id, v);
       load();
       await onChanged();
-      return `Version ${v} is live again. Phones switch on their next visit.`;
+      return `Version ${v} is live again (checked). Phones switch on their next visit.`;
     });
 
   return (

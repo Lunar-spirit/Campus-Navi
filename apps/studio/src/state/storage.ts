@@ -1,7 +1,7 @@
 // storage.ts — autosave. The project (JSON) goes to localStorage; the plan image (too big for that)
 // goes to IndexedDB, one per floor. Everything is wrapped so a blocked or full storage never breaks the Studio.
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { StudioDocSchema, batches, publishedPath, type CampusManifest, type ExamSeat, type PublishFile, type StudioDoc, type Timetable } from '@campus-nav/core';
+import { StudioDocSchema, batches, publishedBaseUrl, publishedPath, type CampusManifest, type ExamSeat, type PublishFile, type StudioDoc, type Timetable } from '@campus-nav/core';
 
 const DOC_KEY = 'campus-studio:doc';
 const DB = 'campus-studio';
@@ -279,12 +279,26 @@ export async function publish(campus: string, version: number, manifest: CampusM
   fail((await (await client()).rpc('record_publish', { p_campus: campus, p_version: version, p_manifest: manifest, p_note: note })).error);
   progress('Switching phones to it…');
   await upload(campus, { name: 'campus.json', json: manifest, immutable: false });
+  progress('Checking what phones read…');
+  await checkLive(campus, version);
+}
+
+/** The public campus.json phones read (exactly the viewer's URL for VITE_CAMPUS_ID = this campus). */
+export const liveManifestUrl = (campus: string) => `${publishedBaseUrl(SUPABASE_URL, campus)}campus.json`;
+
+/** Reads campus.json the way a phone does (public URL, no cache) and fails unless it is `version`. */
+export async function checkLive(campus: string, version: number): Promise<void> {
+  const url = liveManifestUrl(campus);
+  const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+  const live = res.ok ? ((await res.json()) as { mapVersion?: number }).mapVersion : undefined;
+  if (live !== version) throw new Error(`Uploaded, but phones read ${res.ok ? `version ${live}` : `HTTP ${res.status}`} at ${url} (expected version ${version}). Is the “published” bucket public?`);
 }
 /** Makes an older version live again: its files are still there, so only campus.json changes. */
 export async function rollback(campus: string, version: number): Promise<void> {
   const { data, error } = await (await client()).rpc('set_live_version', { p_campus: campus, p_version: version });
   fail(error);
   await upload(campus, { name: 'campus.json', json: data, immutable: false });
+  await checkLive(campus, version);
 }
 
 // --- Timetable (draft for members; phones get the published copy) ---

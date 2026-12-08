@@ -24,7 +24,7 @@ import PickDestination from './screens/PickDestination';
 import PickStart from './screens/PickStart';
 import Message from './screens/Message';
 import { ScanIcon } from './screens/icons';
-import { campus, features, getMapStatus, pickableRooms, roomFloor, roomTitle, subscribeMapStatus, timetable } from './data/floor';
+import { campus, features, getMapStatus, mapSource, pickableRooms, roomFloor, roomTitle, subscribeMapStatus, timetable } from './data/floor';
 import { cloudConfigured } from './data/storage';
 import { ExamScreen, ReportScreen, TimetableScreen } from './screens/Student';
 import { sceneFor } from './map/scene';
@@ -45,6 +45,8 @@ const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloa
 const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is only downloaded when scanning
 const DevStickers = lazy(() => import('./screens/DevStickers'));
 const DevRecord = lazy(() => import('./screens/DevRecord'));
+const DevInfo = lazy(() => import('./screens/DevInfo'));
+const MapMissing = lazy(() => import('./screens/MapMissing')); // a campus is set but its map is not published / not reachable
 const Survey = lazy(() => import('./ar/Survey')); // AR + three.js: only downloaded when opened
 
 /** AR lines up at the sticker you scanned while you're still this close to it (meters along the route). */
@@ -120,6 +122,20 @@ function loadStepFree(): boolean {
 
 export default function App() {
   const screen = useScreen();
+  if (screen.name === 'dev-info') {
+    return (
+      <Suspense fallback={null}>
+        <DevInfo />
+      </Suspense>
+    );
+  }
+  if (mapSource === 'missing' && screen.name !== 'dev-qr') {
+    return (
+      <Suspense fallback={null}>
+        <MapMissing />
+      </Suspense>
+    );
+  }
   if (screen.name === 'dev-qr') {
     return (
       <Suspense fallback={null}>

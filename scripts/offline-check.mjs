@@ -1,7 +1,8 @@
 // Offline check (PLAN step 5): builds the viewer, publishes the two-building sample as real map
 // files, visits once, then turns the network OFF ("airplane mode") and walks a route from Main Block
 // Floor 1 to Science Block Floor 2. Also: the Offline-ready badge, a sticker link opening fast on a
-// very slow connection, and "New map available" after a new map is published.
+// very slow connection, a new publish shown on the next visit (network first), "New map available" when
+// it arrives late, /dev/info, and the "map isn't available" screen instead of the sample.
 // Usage: node scripts/offline-check.mjs [--no-build]   (serves the build itself on port 5181)
 import { spawn, execSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,8 @@ const check = (ok, what, detail = '') => {
   if (!ok) failed = true;
 };
 
-if (!process.argv.includes('--no-build')) execSync('npm run build -w @campus-nav/viewer', { stdio: 'inherit' });
+// Maps come from this build's own /maps/ folder (not the Supabase campus in apps/viewer/.env.local).
+if (!process.argv.includes('--no-build')) execSync('npm run build -w @campus-nav/viewer', { stdio: 'inherit', env: { ...process.env, VITE_MAPS_URL: '/maps/' } });
 
 // Publish the sample campus into the build, the way the Studio does (versioned floor files).
 function publish(version) {
@@ -108,22 +110,73 @@ try {
   check(slowMs < 2500, 'sticker link fast on a very slow connection (saved copy first)', `${slowMs} ms`);
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
 
-  // 5. A new map is published: downloaded in the background, then offered.
+  // 5. A new map is published: the next visit shows it at once (campus.json is network first).
   publish(2);
+  await page.goto(BASE + 'dev/info');
+  await page.getByTestId('info-version').waitFor();
+  const info = Object.fromEntries(
+    await Promise.all(['info-manifest-url', 'info-version', 'info-source', 'info-live', 'info-build', 'info-worker'].map(async (id) => [id, await page.getByTestId(id).innerText()])),
+  );
+  await page.waitForFunction(() => !document.querySelector('[data-testid=info-live]').textContent.includes('checking'));
+  info['info-live'] = await page.getByTestId('info-live').innerText();
+  console.log('  ' + Object.entries(info).map(([k, v]) => `${k}: ${v}`).join('\n  '));
+  check(/version 2/.test(info['info-version']) && /fresh from the network/.test(info['info-source']), 'next visit shows the new publish (version 2, from the network)');
+  check(info['info-manifest-url'] === new URL('/maps/campus.json', BASE).href && /map version 2/.test(info['info-live']), '/dev/info names the manifest URL and what is there');
+  check(/UTC/.test(info['info-build']) && /active/.test(info['info-worker']), '/dev/info shows the app build and service worker');
+  await page.screenshot({ path: 'screenshots/dev-info.png', fullPage: true });
+  console.log('  screenshot: screenshots/dev-info.png');
+  await page.waitForTimeout(800); // saved in the background
+  const saved = async () =>
+    page.evaluate(async () => {
+      const cache = await caches.open('campus-nav-maps');
+      const res = await cache.match(new URL('/maps/campus.json', location.href).href);
+      return { version: res ? (await res.json()).mapVersion : null, files: (await cache.keys()).map((r) => new URL(r.url).pathname) };
+    });
+  let now = await saved();
+  check(now.version === 2 && now.files.every((p) => !p.includes('.v1.')), 'version 2 saved for offline, old map files removed', now.files.join(', '));
+  const swCached = await page.evaluate(async () => {
+    const hits = [];
+    for (const name of await caches.keys()) if (name !== 'campus-nav-maps') for (const r of await (await caches.open(name)).keys()) if (/campus\.json/.test(r.url)) hits.push(r.url);
+    return hits;
+  });
+  check(swCached.length === 0, 'the service worker never keeps campus.json', swCached.join(', '));
+
+  // 6. Published while the signal is very weak: the saved copy opens, the new map is offered when it arrives.
+  publish(3);
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 2000, downloadThroughput: 50 * 1024, uploadThroughput: 20 * 1024 });
   await page.goto(BASE);
-  await page.getByTestId('new-map-banner').waitFor({ timeout: 15000 });
-  check(true, '"New map available" after publishing version 2');
+  await page.getByTestId('new-map-banner').waitFor({ timeout: 40000 });
+  check(true, '"New map available" when version 3 arrives late');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await page.getByRole('button', { name: 'Update' }).click();
   await page.waitForLoadState('load');
-  const version = await page.evaluate(async () => {
-    const res = await (await caches.open('campus-nav-maps')).match(new URL('/maps/campus.json', location.href).href);
-    return (await res.json()).mapVersion;
-  });
-  check(version === 2, 'the update is the saved map now', `mapVersion ${version}`);
-  const left = await page.evaluate(async () => (await (await caches.open('campus-nav-maps')).keys()).map((r) => new URL(r.url).pathname));
-  check(left.every((p) => !p.includes('.v1.')), 'old map files removed from the phone', left.join(', '));
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(800);
+  now = await saved();
+  check(now.version === 3, 'the update is the saved map now', `mapVersion ${now.version}`);
   check((await page.getByTestId('new-map-banner').count()) === 0, 'banner gone after updating');
+
+  // 7. Nothing published (and nothing saved on a new phone): say so, never the sample.
+  rmSync(join(DIST, 'maps'), { recursive: true, force: true });
+  const fresh = await browser.newContext({ viewport: { width: 375, height: 812 } });
+  const p2 = await fresh.newPage();
+  await p2.goto(BASE);
+  await p2.getByText('The campus map isn’t available').waitFor({ timeout: 10000 });
+  check((await p2.getByText('Main Block').count()) === 0, 'a configured campus with nothing published shows “map isn’t available”, not the sample');
+  await p2.screenshot({ path: 'screenshots/map-missing.png' });
+  await p2.getByRole('button', { name: 'Details' }).click();
+  await p2.waitForFunction(() => { const el = document.querySelector('[data-testid=info-live]'); return el && !el.textContent.includes('checking'); });
+  const why = await p2.getByTestId('info-live').innerText();
+  check(/nothing is published/.test(why), '/dev/info explains it', why);
+  await fresh.close();
+
+  // 8. "Clear cache and reload" empties the map store and the app caches.
+  await page.goto(BASE + 'dev/info');
+  await page.getByRole('button', { name: 'Clear cache and reload' }).click();
+  await page.waitForLoadState('load');
+  await page.getByTestId('info-saved').waitFor();
+  await page.waitForTimeout(300);
+  const leftAfterClear = await page.evaluate(async () => (await (await caches.open('campus-nav-maps')).keys()).length);
+  check(leftAfterClear === 0, '“Clear cache and reload” empties the saved maps', `${leftAfterClear} files left`);
 } finally {
   await browser.close();
   rmSync(join(DIST, 'maps'), { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -34,8 +35,21 @@ function maplibreWorker(): Plugin {
   };
 }
 
+/** When and from which commit this app was built (shown on /dev/info, so you can tell which build a phone runs). */
+function buildId(): string {
+  let sha = process.env.WORKERS_CI_COMMIT_SHA ?? ''; // Cloudflare Workers Builds
+  if (!sha)
+    try {
+      sha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    } catch {
+      /* not a git checkout */
+    }
+  return `${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC${sha ? ` · ${sha.slice(0, 7)}` : ''}`;
+}
+
 // Vite settings for the viewer app.
 export default defineConfig(({ mode }) => ({
+  define: { __APP_BUILD__: JSON.stringify(buildId()) },
   plugins: [
     react(),
     tailwindcss(),

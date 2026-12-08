@@ -11,3 +11,8 @@ export function mapsBase(setting: string | undefined, appBase: string, supabase?
   if (url && campus) return `${url}/storage/v1/object/public/published/${encodeURIComponent(campus)}/`;
   return `${appBase}maps/`;
 }
+
+/** True when a real campus is configured (a maps address, or Supabase with a campus id): then the sample is never shown in its place. */
+export function mapsConfigured(setting: string | undefined, supabase?: { url?: string; campusId?: string }): boolean {
+  return !!(setting?.trim() || (supabase?.url?.trim() && supabase?.campusId?.trim()));
+}

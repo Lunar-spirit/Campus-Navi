@@ -3,6 +3,7 @@
 //   /q/:shortId            a scanned sticker: "you are here", pick a destination
 //   /to/:roomId            a shared link: destination known, find out where you are
 //   /nav?from=…&to=…       navigating
+//   /dev/info              what this build loads: campus id, manifest URL, map version and source, app build
 //   /dev/record            record a real walk (motion sensors + taps) for Auto mode's replay tests
 //   /survey                AR phones: walk and record real positions for the Studio
 //   /test-qr (or /dev/qr)  test QR codes for this site: open the app, and printable stickers
@@ -18,6 +19,7 @@ export type Screen =
   | { name: 'to'; roomId: string }
   | { name: 'nav'; from: string; to: string }
   | { name: 'dev-qr' }
+  | { name: 'dev-info' }
   | { name: 'dev-record' }
   | { name: 'survey' }
   | { name: 'timetable' }
@@ -31,6 +33,7 @@ export function parseLocation(pathname: string, search: string): Screen {
   if (parts[0] === 'to' && parts[1]) return { name: 'to', roomId: parts[1] };
   if (parts[0] === 'nav' && params.get('from') && params.get('to')) return { name: 'nav', from: params.get('from')!, to: params.get('to')! };
   if ((parts[0] === 'dev' && parts[1] === 'qr') || parts[0] === 'test-qr') return { name: 'dev-qr' };
+  if (parts[0] === 'dev' && parts[1] === 'info') return { name: 'dev-info' };
   if (parts[0] === 'dev' && parts[1] === 'record') return { name: 'dev-record' };
   if (parts[0] === 'survey') return { name: 'survey' };
   if (parts[0] === 'timetable') return { name: 'timetable' };
@@ -51,6 +54,8 @@ export function pathFor(screen: Screen): string {
       return `/nav?from=${encodeURIComponent(screen.from)}&to=${encodeURIComponent(screen.to)}`;
     case 'dev-qr':
       return '/test-qr';
+    case 'dev-info':
+      return '/dev/info';
     case 'dev-record':
       return '/dev/record';
     case 'survey':

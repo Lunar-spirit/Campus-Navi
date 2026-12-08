@@ -2,6 +2,8 @@
 // sign in, pick the campus, save the draft and get a conflict when someone else saved in between,
 // CSV import previews with row errors (rooms, timetable, exam seating), publish uploads the versioned
 // files first and campus.json last, rollback re-uploads the old campus.json, the inbox lists reports.
+// Then the phone side: a viewer (5184) built with VITE_CAMPUS_ID=city-college reads exactly what the Studio
+// uploaded (the stand-in bucket keeps it), and a new publish shows on its next visit.
 // The real database rules are tested in packages/core/src/db/rls.test.ts.
 // Screenshots: screenshots/cloud-*.png
 import { spawn } from 'node:child_process';
@@ -18,7 +20,9 @@ const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
 mkdirSync('screenshots', { recursive: true });
 
-const portOpen = () => new Promise((r) => createConnection(PORT, '127.0.0.1').on('connect', function () { this.end(); r(true); }).on('error', () => r(false)));
+const VIEWER_PORT = 5184;
+const VIEWER = `http://localhost:${VIEWER_PORT}/`;
+const portOpen = (port = PORT) => new Promise((r) => createConnection(port, '127.0.0.1').on('connect', function () { this.end(); r(true); }).on('error', () => r(false)));
 let server = null;
 if (!(await portOpen())) {
   server = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], {
@@ -28,6 +32,16 @@ if (!(await portOpen())) {
     env: { ...process.env, VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: 'stand-in-key' },
   });
   for (let i = 0; i < 160 && !(await portOpen()); i++) await new Promise((r) => setTimeout(r, 250));
+}
+let viewer = null;
+if (!(await portOpen(VIEWER_PORT))) {
+  viewer = spawn('npx', ['vite', '--mode', 'http', '--port', String(VIEWER_PORT), '--strictPort', '--bypass-lock'], {
+    cwd: resolve('apps/viewer'),
+    shell: true,
+    stdio: 'ignore',
+    env: { ...process.env, VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: 'stand-in-key', VITE_CAMPUS_ID: 'city-college', VITE_MAPS_URL: '' },
+  });
+  for (let i = 0; i < 160 && !(await portOpen(VIEWER_PORT)); i++) await new Promise((r) => setTimeout(r, 250));
 }
 
 // --- Stand-in Supabase state ---
@@ -41,6 +55,7 @@ const db = {
   reports: [{ id: 1, floor_id: 'B1-F2', room_id: 'B1-F2-R214', message: 'Room 214 is now the staff room', status: 'new', created_at: '2026-12-07T09:00:00Z' }],
 };
 const log = []; // storage writes + publish records, in order
+const bucket = new Map(); // "published/<campus>/<file>" → { body, cacheControl }: what phones can read
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
 
 async function handle(route) {
@@ -93,10 +108,28 @@ async function handle(route) {
     if (fn === 'exam_seat_count') return json(route, db.examRows);
     if (fn === 'import_exam_seats') return (db.examRows = (a.p_replace ? 0 : db.examRows) + a.p_rows.length, json(route, a.p_rows.length));
   }
+  if (path.startsWith('/storage/v1/object/public/')) {
+    // What phones read: the public URL of a published file, exactly as uploaded.
+    const file = decodeURIComponent(path.replace('/storage/v1/object/public/', ''));
+    const stored = bucket.get(file);
+    if (req.method() === 'GET' && stored) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'cache-control': `max-age=${stored.cacheControl}` }, body: stored.body });
+    return json(route, { statusCode: '404', error: 'not_found', message: 'Object not found' }, 400); // what Supabase answers for a missing file
+  }
   if (path.startsWith('/storage/v1/object/')) {
     if (req.method() === 'GET') return json(route, { error: 'not_found', message: 'Object not found' }, 404);
     const file = decodeURIComponent(path.replace('/storage/v1/object/', ''));
     log.push(`upload ${file}`);
+    // supabase-js sends a Blob as multipart form data: cacheControl, then the file.
+    const boundary = /boundary=(.+)$/.exec(req.headers()['content-type'] ?? '')?.[1];
+    const raw = req.postDataBuffer()?.toString('utf8') ?? '';
+    const parts = {};
+    if (boundary)
+      for (const part of raw.split(`--${boundary}`)) {
+        const at = part.indexOf('\r\n\r\n');
+        const name = /name="([^"]*)"/.exec(part.slice(0, at))?.[1];
+        if (at >= 0 && name !== undefined) parts[name] = part.slice(at + 4).replace(/\r\n$/, '');
+      }
+    if (file.startsWith('published/')) bucket.set(file,{ body: boundary ? parts[''] : raw, cacheControl: parts.cacheControl ?? '3600' });
     return json(route, { Key: file });
   }
   return json(route, { message: `stand-in has no ${req.method()} ${path}` }, 404);
@@ -196,6 +229,41 @@ try {
   await page.getByRole('region', { name: 'Publish' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'screenshots/cloud-publish.png' });
 
+  // Publish → phone: a viewer built with VITE_CAMPUS_ID=city-college reads what the Studio uploaded.
+  const cc = bucket.get('published/city-college/campus.json');
+  check(
+    'campus.json uploaded uncached (cacheControl 0), versioned files cached for a year',
+    cc?.cacheControl === '0' && bucket.get('published/city-college/B1-F2.v1.json')?.cacheControl === '31536000',
+    `campus.json ${cc?.cacheControl}, B1-F2.v1.json ${bucket.get('published/city-college/B1-F2.v1.json')?.cacheControl}`,
+  );
+  const phone = await context.newPage();
+  await phone.setViewportSize({ width: 375, height: 812 });
+  phone.on('pageerror', (e) => errors.push(`viewer: ${e.message}`));
+  const phoneInfo = async () => {
+    await phone.goto(VIEWER + 'dev/info');
+    await phone.waitForFunction(() => document.querySelector('[data-testid=info-live]') && !document.querySelector('[data-testid=info-live]').textContent.includes('checking'), null, { timeout: 60000 });
+    const out = {};
+    for (const id of ['info-campus', 'info-manifest-url', 'info-live', 'info-version', 'info-source']) out[id] = await phone.getByTestId(id).innerText();
+    return out;
+  };
+  let info = await phoneInfo();
+  check(
+    'phone reads the Studio’s published folder for its campus',
+    info['info-manifest-url'] === `${SB}/storage/v1/object/public/published/city-college/campus.json` && /city-college/.test(info['info-campus']),
+    info['info-manifest-url'],
+  );
+  check('phone shows the live version (1, after the rollback) from the Supabase bucket', /version 1 .*city-college/.test(info['info-version']) && /Supabase published bucket/.test(info['info-source']), `${info['info-version']} · ${info['info-source']}`);
+  await page.getByLabel('Publish note').fill('Third map');
+  await page.getByRole('button', { name: 'Publish map, look and timetables' }).click();
+  await page.getByText(/Published version 3, and checked/).waitFor();
+  info = await phoneInfo();
+  check('a new publish shows on the phone’s next visit', /version 3 .*city-college/.test(info['info-version']) && /map version 3/.test(info['info-live']), `${info['info-version']} · ${info['info-live']}`);
+  await phone.screenshot({ path: 'screenshots/cloud-phone-info.png', fullPage: true });
+  await phone.goto(VIEWER);
+  await phone.locator('input[type=search], input[placeholder]').first().waitFor({ timeout: 30000 });
+  await phone.screenshot({ path: 'screenshots/cloud-phone-published.png' });
+  await phone.close();
+
   // Inbox
   const inbox = page.getByRole('region', { name: 'Inbox' });
   await inbox.scrollIntoViewIfNeeded();
@@ -212,8 +280,10 @@ try {
 check('no page errors', errors.length === 0, errors.join(' | '));
 
 await browser.close();
-server?.kill();
-if (server && process.platform === 'win32') spawn('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+for (const proc of [server, viewer]) {
+  proc?.kill();
+  if (proc && process.platform === 'win32') spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
+}
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 const failed = results.filter((r) => !r.ok).length;
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll Studio online checks passed');

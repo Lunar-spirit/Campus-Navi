@@ -59,7 +59,13 @@ for (const bucket of ['blueprints', 'published']) {
 if (CAMPUS) {
   const r = await fetch(`${URL_}/storage/v1/object/public/published/${CAMPUS}/campus.json?t=${Date.now()}`);
   const m = r.ok ? await r.json() : null;
-  check('published campus.json is public', r.ok ? true : null, r.ok ? `map version ${m.mapVersion}, features ${JSON.stringify(m.features ?? {})}` : `HTTP ${r.status}: publish from the Studio first`);
+  // The phone app built with this VITE_CAMPUS_ID reads exactly this file: missing means phones can't get the map.
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(CAMPUS) ? ' This UUID looks like a user id, not a campus id: compare it with Studio → Online → “Campus id”.' : '';
+  check(
+    `published campus.json for VITE_CAMPUS_ID=${CAMPUS}`,
+    r.ok && m?.campusId === CAMPUS,
+    r.ok ? `map version ${m.mapVersion}, campus ${m.campusId}, features ${JSON.stringify(m.features ?? {})}` : `HTTP ${r.status}: nothing is published at published/${CAMPUS}/campus.json — publish from Studio → Online to this campus, or set VITE_CAMPUS_ID to the campus you publish to.${uuid}`,
+  );
 } else check('VITE_CAMPUS_ID set', null, 'add VITE_CAMPUS_ID=<your campus id> to apps/viewer/.env.local to check the published map and exam lookup');
 // 5. Exam lookup lockout (a made-up USN, so no real student is locked)
 if (CAMPUS && migrated) {

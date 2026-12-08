@@ -104,7 +104,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
   `/timetable`, `/exam`, `/report?room=` (student features, shown only when published / turned on),
-  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/record` (record a real walk for Auto mode),
+  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/info` (build settings, manifest URL, map version + source, app build, clear cache), `/dev/record` (record a real walk for Auto mode),
   `/survey` (AR phones: mark real positions for the Studio).
   `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: two Cloudflare Workers with static assets, built from GitHub
   (`apps/*/wrangler.jsonc`, `npm run deploy:viewer|studio`, `docs/DEPLOY.md`); `not_found_handling: single-page-application`
@@ -127,7 +127,8 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   Buildings, placement, links, GPS points and the map version live in `doc.project`. Stickers are placed on a
   wall with `addStickerAt` (facing the corridor, leading to the path spot in front of them; ids unique campus-wide).
 - Offline: a Workbox service worker keeps the app; the viewer keeps map files itself in Cache Storage
-  `campus-nav-maps` (cache-first, update checked in the background, offered as "New map available").
+  `campus-nav-maps`: campus.json network first (no-store; the saved copy only when offline or no answer in 1.5 s, a late
+  newer map offered as "New map available"), versioned files from the cache. The service worker never caches maps.
 - Design tab (Studio): theme logic is pure and tested in `packages/core/src/design/` (presets, readability
   checks with fixes, one control per theme value, theme files, demo route). The theme lives in the Studio
   document (undo/autosave with the map) and is exported into campus.json as an override of the default.
@@ -163,7 +164,9 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `record_publish`, then campus.json (manifest with `themeFile`, `timetableFile`, `features`); rollback = `set_live_version`
   + re-upload that campus.json. Plan images: private bucket `blueprints/<campusId>/<floorId>`. Pure parts in
   `packages/core/src/cloud/` (CSV + imports with row errors, timetable + highlighted class, `buildPublication`). The viewer
-  reads maps from `VITE_MAPS_URL`, else Supabase `published/<VITE_CAMPUS_ID>/`, else `/maps/`.
+  reads maps from `VITE_MAPS_URL`, else Supabase `published/<VITE_CAMPUS_ID>/`, else `/maps/`; the bundled sample only when
+  no campus is configured (a configured campus that can't load says so; production). Studio publish/rollback re-read the
+  public campus.json to confirm phones see the new version.
 - Store only data a feature needs. Student data (timetables are public; exam seating is private)
   only with written college approval, server-side and rate-limited.
 

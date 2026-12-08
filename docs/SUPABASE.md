@@ -78,6 +78,17 @@ Student features), and the server checks that flag itself.
    `VITE_MAPS_URL` empty (it would win over Supabase).
 4. Live Studio (`campus-navi-studio` Worker): add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`,
    redeploy. The Studio stays behind Cloudflare Access too.
+5. `VITE_CAMPUS_ID` is the short id shown in **Studio → Online → “Campus id”** (e.g. `city-college`), the
+   one you typed when creating the campus — not your user id or a project id (those are UUIDs). After
+   publishing, the Studio says “Published version N, and checked” only once phones can read it.
+
+**Phone still shows the old or sample map?** Open `<viewer>/dev/info` on the phone. It shows whether
+`VITE_SUPABASE_URL` / `VITE_CAMPUS_ID` were set when the app was built, the exact manifest URL, what is
+there right now, the map version on screen and where it came from (Supabase bucket / offline cache /
+bundled sample), and the app build. “HTTP 400 — nothing is published” means the campus id the viewer
+was built with is not the one you publish to: fix `VITE_CAMPUS_ID` in Cloudflare and redeploy (or
+publish to that campus). An old app build means the redeploy hasn't reached the phone: tap **Clear
+cache and reload**. `npm run check:supabase` checks the same URL from your computer.
 
 ### 6. Student data (only with the college's written approval)
 - Timetables: **Online → Import → Section timetables…**, then publish. They are public files.
