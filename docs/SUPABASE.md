@@ -17,8 +17,8 @@ What lives where:
 The public ("anon" / publishable) key is inside both apps and is **not** a secret. Every table has Row
 Level Security on with no policy for visitors, and visitors have no table rights at all: the only
 things the public key can do are `exam_lookup` and `submit_report`, both rate limited. All of this is
-in one file, `supabase/migrations/20261207000000_campus_nav.sql`, and is tested against a real
-Postgres in `packages/core/src/db/rls.test.ts` (part of `npm test`).
+in `supabase/migrations/` (`20261207000000_campus_nav.sql`, then `20261208000000_table_grants.sql`), tested against a real
+Postgres with no automatic table grants (like a new Supabase project) in `packages/core/src/db/rls.test.ts` (part of `npm test`).
 
 Exam lookup: USN + a college-issued PIN. 5 wrong tries for a USN lock it for 15 minutes (even with the
 right PIN); 60 wrong tries from one address (a campus Wi-Fi is one address) lock that address for an
@@ -44,6 +44,9 @@ Student features), and the server checks that flag itself.
 1. **SQL Editor → New query**. Paste the whole of `supabase/migrations/20261207000000_campus_nav.sql`, press
    **Run**. It should say "Success. No rows returned". (Run it once; a second run fails with "already
    exists", which is harmless.)
+   Then **New query** again: paste the whole of `supabase/migrations/20261208000000_table_grants.sql`, **Run**
+   (safe to run again). New Supabase projects give signed-in users no table rights by default; without it
+   the Studio says "permission denied for table campus_members".
 2. **Storage**: you should now see two buckets, `published` (Public) and `blueprints` (Private). If
    `published` isn't marked Public, open it → **Edit bucket** → turn on **Public bucket**.
 3. **Table Editor**: every table shows the green **RLS enabled** badge. Don't add policies here.
@@ -88,7 +91,9 @@ there right now, the map version on screen and where it came from (Supabase buck
 bundled sample), and the app build. “HTTP 400 — nothing is published” means the campus id the viewer
 was built with is not the one you publish to: fix `VITE_CAMPUS_ID` in Cloudflare and redeploy (or
 publish to that campus). An old app build means the redeploy hasn't reached the phone: tap **Clear
-cache and reload**. `npm run check:supabase` checks the same URL from your computer.
+cache and reload**. `npm run check:supabase` checks the same URL from your computer. With `SUPABASE_TEST_EMAIL` +
+`SUPABASE_TEST_PASSWORD` (or `SUPABASE_TEST_TOKEN`) in `apps/viewer/.env.local` it also signs in as an owner:
+reads their membership and every table the Studio uses, and uploads `published/<campus>/publish-check.json`.
 
 ### 6. Student data (only with the college's written approval)
 - Timetables: **Online → Import → Section timetables…**, then publish. They are public files.

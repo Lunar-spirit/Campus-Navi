@@ -25,9 +25,10 @@ alter table storage.objects enable row level security;
 grant all on storage.objects to anon, authenticated; grant usage on sequence storage.objects_id_seq to anon, authenticated;
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
--- Supabase grants every new table and function to these roles; RLS is what protects them.
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+-- New Supabase projects do NOT grant new tables to anon / authenticated any more: the migrations must
+-- grant what the Studio needs (20261208000000_table_grants.sql), RLS then picks the rows.
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 `;
 
@@ -127,6 +128,48 @@ describe('the public (anon) key', () => {
     await as(EDITOR, `insert into storage.objects (bucket_id, name) values ('blueprints', 'city-college/B1-F1.png')`);
     expect(await as('anon', `select * from storage.objects`)).toEqual([]);
     expect(await refused('anon', `insert into storage.objects (bucket_id, name) values ('published', 'city-college/campus.json')`)).toMatch(/row-level security/);
+  });
+});
+
+// A new Supabase project grants no table rights by default: each of these needs a GRANT as well as a
+// policy (missing grants showed up as "permission denied for table campus_members" in the Studio).
+describe('every query the Studio makes works for a signed-in member (table grants)', () => {
+  it('my campuses: membership joined with the campus (Online tab)', async () => {
+    const rows = await as<{ role: string; id: string }>(OWNER, `select m.role, c.id from public.campus_members m join public.campuses c on c.id = m.campus_id where m.user_id = $1`, [OWNER]);
+    expect(rows).toEqual([{ role: 'owner', id: 'city-college' }]);
+  });
+
+  it('owners switch student features, but cannot rewrite other campus fields directly', async () => {
+    expect(await as(OWNER, `update public.campuses set reports_enabled = true where id = 'city-college' returning id`)).toEqual([{ id: 'city-college' }]);
+    expect(await refused(OWNER, `update public.campuses set live_version = 99 where id = 'city-college'`)).toMatch(/permission denied/);
+    expect(await refused(OWNER, `update public.campuses set name = 'X' where id = 'city-college'`)).toMatch(/permission denied/);
+  });
+
+  it('draft, versions, timetable and reports read and write as the Studio does', async () => {
+    expect(await as(EDITOR, `select doc, version, updated_at from public.drafts where campus_id = 'city-college'`)).toHaveLength(1);
+    expect((await as(OWNER, `select version, note, published_at, manifest from public.map_versions where campus_id = 'city-college' order by version desc`)).length).toBeGreaterThan(0);
+    await as(EDITOR, `insert into public.timetables (campus_id, data, updated_at) values ('city-college', '{"sections":[]}', now())
+      on conflict (campus_id) do update set data = excluded.data, updated_at = excluded.updated_at`); // supabase-js upsert
+    expect(await as(EDITOR, `select data from public.timetables where campus_id = 'city-college'`)).toHaveLength(1);
+    expect(await as(EDITOR, `select id, floor_id, room_id, message, status, created_at from public.reports where campus_id = 'city-college'`)).not.toHaveLength(0);
+    expect(await as(EDITOR, `update public.reports set status = 'done' where campus_id = 'city-college' returning id`)).not.toHaveLength(0);
+    expect(await refused(EDITOR, `update public.reports set message = 'changed' where campus_id = 'city-college'`)).toMatch(/permission denied/);
+    expect(await as(EDITOR, `update public.reports set status = 'new' where campus_id = 'city-college' returning id`)).not.toHaveLength(0);
+  });
+
+  it('publishers and owners publish into their campus folder; nobody reads exam seats', async () => {
+    await as(OWNER, `insert into storage.objects (bucket_id, name) values ('published', 'city-college/owner-check.json')`);
+    await as(PUBLISHER, `insert into storage.objects (bucket_id, name) values ('published', 'city-college/pub-check.json')`);
+    expect(await refused(EDITOR, `insert into storage.objects (bucket_id, name) values ('published', 'city-college/x.json')`)).toMatch(/row-level security/);
+    expect(await refused(OWNER, `insert into storage.objects (bucket_id, name) values ('published', 'other-college/x.json')`)).toMatch(/row-level security/);
+    expect(await refused(OWNER, `select * from public.exam_seats`)).toMatch(/permission denied/);
+    expect(await refused(OWNER, `select * from public.lookup_limits`)).toMatch(/permission denied/);
+  });
+
+  it('RLS is on for every table', async () => {
+    const rows = await as<{ relname: string; relrowsecurity: boolean }>(null, `select relname, relrowsecurity from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`);
+    expect(rows.map((r) => r.relname).sort()).toEqual([...PRIVATE_TABLES].sort());
+    expect(rows.every((r) => r.relrowsecurity)).toBe(true);
   });
 });
 

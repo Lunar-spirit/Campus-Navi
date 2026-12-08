@@ -156,8 +156,9 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Security (from Supabase on): browser checks are never protection; only Row Level Security,
   default deny on every table. All database code in one `storage.ts` per app (`apps/studio/src/state/storage.ts`,
   `apps/viewer/src/data/storage.ts`; `repo-rules.test.ts` enforces it). Secrets only in `.env.local` (never committed).
-- Supabase: SQL in `supabase/migrations/` (run in the SQL editor), tested in a real Postgres (PGlite) by
-  `packages/core/src/db/rls.test.ts`. Roles viewer < editor < publisher < owner in `campus_members` (`has_role()` in every
+- Supabase: SQL in `supabase/migrations/` (run in the SQL editor, in order), tested in a real Postgres (PGlite) by
+  `packages/core/src/db/rls.test.ts` with no automatic table grants: every table needs an explicit GRANT matching its
+  policies (`20261208000000_table_grants.sql`), as on new Supabase projects. Roles viewer < editor < publisher < owner in `campus_members` (`has_role()` in every
   policy). Visitors (anon) have no table rights, only the functions `exam_lookup` (5 wrong tries lock a USN for 15 min, 60 an
   address for 1 h; PINs bcrypt-hashed; `exam_seats` has no policies) and `submit_report`. `save_draft(campus, doc, expected)`
   refuses a stale version (`draft_conflict`). Publish = versioned files in the public bucket `published/<campusId>/`, then

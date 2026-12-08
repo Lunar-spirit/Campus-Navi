@@ -1,6 +1,7 @@
 // Live check of YOUR Supabase project with the public (anon) key, exactly as a stranger with the
 // key from the app would use it: every private table refused, no storage listing, and exam lookup
-// locking after 5 wrong tries. Reads VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY / VITE_CAMPUS_ID from
+// locking after 5 wrong tries. Optionally also as a signed-in owner (SUPABASE_TEST_* below): their
+// membership, every table the Studio reads, and a publish write into their campus folder. Reads VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY / VITE_CAMPUS_ID from
 // apps/viewer/.env.local (or the environment). Never prints the key.
 //   npm run check:supabase
 import { existsSync, readFileSync } from 'node:fs';
@@ -77,6 +78,59 @@ if (CAMPUS && migrated) {
   }
   if (answers[0] === 'off') check('exam lookup locks after 5 wrong tries', null, 'exam lookup is off for this campus (turn it on in Studio → Online → Student features, then run again)');
   else check('exam lookup locks after 5 wrong tries', answers.join() === 'wrong,wrong,wrong,wrong,locked,locked', answers.join(', '));
+}
+
+// 6. Signed in as a campus owner/publisher (optional): every table the Studio reads, and a publish write.
+//    Put SUPABASE_TEST_EMAIL + SUPABASE_TEST_PASSWORD (a Studio user with a password) or SUPABASE_TEST_TOKEN
+//    (an access token, valid 1 hour) in apps/viewer/.env.local or the environment. Never printed.
+let token = env.SUPABASE_TEST_TOKEN;
+if (!token && env.SUPABASE_TEST_EMAIL && env.SUPABASE_TEST_PASSWORD) {
+  const r = await fetch(`${URL_}/auth/v1/token?grant_type=password`, { method: 'POST', headers, body: JSON.stringify({ email: env.SUPABASE_TEST_EMAIL, password: env.SUPABASE_TEST_PASSWORD }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) token = j.access_token;
+  else check('owner signs in', false, `HTTP ${r.status} ${j.error_description ?? j.msg ?? ''}`.trim());
+}
+if (!token) {
+  check('signed-in owner can read and publish', null, 'add SUPABASE_TEST_EMAIL + SUPABASE_TEST_PASSWORD (or SUPABASE_TEST_TOKEN) to apps/viewer/.env.local to check as an owner');
+} else {
+  const auth = { ...headers, Authorization: `Bearer ${token}` };
+  const me = await (await fetch(`${URL_}/auth/v1/user`, { headers: auth })).json();
+  // Exactly the Studio's "my campuses" query.
+  const r = await fetch(`${URL_}/rest/v1/campus_members?select=role,campuses(id,name,live_version)&user_id=eq.${me.id}`, { headers: auth });
+  const body = await r.text();
+  const mine = r.ok ? JSON.parse(body) : [];
+  check('owner can read their membership (Studio campus list)', r.ok, r.ok ? mine.map((m) => `${m.campuses?.id} (${m.role})`).join(', ') || 'no campuses yet' : `HTTP ${r.status} ${body.slice(0, 160)}`);
+  const target = mine.find((m) => m.campuses?.id === CAMPUS) ?? mine.find((m) => ['owner', 'publisher'].includes(m.role));
+  if (CAMPUS && r.ok) check(`owner is a member of VITE_CAMPUS_ID=${CAMPUS}`, mine.some((m) => m.campuses?.id === CAMPUS), `their campuses: ${mine.map((m) => m.campuses?.id).join(', ') || 'none'} — set VITE_CAMPUS_ID to one of these`);
+  if (target) {
+    const c = target.campuses.id;
+    for (const [what, path] of [
+      ['campus', `campuses?select=id,name,live_version,exam_lookup_enabled,reports_enabled&id=eq.${c}`],
+      ['draft', `drafts?select=version,updated_at&campus_id=eq.${c}`],
+      ['map versions', `map_versions?select=version,note,published_at&campus_id=eq.${c}&order=version.desc&limit=3`],
+      ['timetable', `timetables?select=updated_at&campus_id=eq.${c}`],
+      ['reports', `reports?select=id,status&campus_id=eq.${c}&limit=5`],
+    ]) {
+      const q = await fetch(`${URL_}/rest/v1/${path}`, { headers: auth });
+      check(`owner can read ${what} of ${c}`, q.ok, q.ok ? `${(await q.json()).length} rows` : `HTTP ${q.status} ${(await q.text()).slice(0, 160)}`);
+    }
+    const seats = await fetch(`${URL_}/rest/v1/exam_seats?select=*&limit=1`, { headers: auth });
+    const seatRows = seats.ok ? await seats.json() : null;
+    check("owner can't read exam seats directly", !seats.ok || seatRows.length === 0, `HTTP ${seats.status}`);
+    // A publish write into their folder, the way the Studio uploads (a check file phones never look at).
+    if (['owner', 'publisher'].includes(target.role)) {
+      const stamp = new Date().toISOString();
+      const up = await fetch(`${URL_}/storage/v1/object/published/${c}/publish-check.json`, {
+        method: 'POST',
+        headers: { apikey: KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'x-upsert': 'true', 'cache-control': 'max-age=0' },
+        body: JSON.stringify({ check: stamp }),
+      });
+      const upText = await up.text();
+      const back = up.ok ? await fetch(`${URL_}/storage/v1/object/public/published/${c}/publish-check.json?t=${Date.now()}`) : null;
+      const read = back?.ok ? await back.json() : null;
+      check(`owner can publish into published/${c}/ and anyone can read it`, up.ok && read?.check === stamp, up.ok ? `public read HTTP ${back.status}` : `upload HTTP ${up.status} ${upText.slice(0, 160)}`);
+    } else check('owner can publish', null, `role on ${c} is ${target.role}: publishing needs publisher or owner`);
+  }
 }
 
 for (const r of results) console.log(`${r.ok === null ? 'SKIP' : r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
