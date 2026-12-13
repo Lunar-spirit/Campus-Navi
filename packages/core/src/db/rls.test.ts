@@ -2,90 +2,37 @@
 // stand-in for Supabase's auth and storage schemas and its anon / authenticated roles, then checks
 // what each kind of caller can and can't do. This is the proof that the public key reads no private
 // table and that exam lookup locks after 5 wrong tries.
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { beforeAll, describe, expect, it } from 'vitest';
-
-const MIGRATIONS = join(__dirname, '../../../../supabase/migrations');
-
-// What a fresh Supabase project already has (only the parts the migration uses).
-const SUPABASE_STUB = `
-create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
-create schema extensions; create schema auth; create schema storage;
-grant usage on schema public, extensions, storage to anon, authenticated;
-grant usage on schema auth to anon, authenticated;
-create table auth.users (id uuid primary key, email text);
-create function auth.uid() returns uuid language sql stable as $$
-  select nullif(nullif(current_setting('request.jwt.claims', true), '')::json ->> 'sub', '')::uuid $$;
-create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (id bigserial primary key, bucket_id text references storage.buckets, name text, owner uuid);
-alter table storage.objects enable row level security;
-grant all on storage.objects to anon, authenticated; grant usage on sequence storage.objects_id_seq to anon, authenticated;
-create function storage.foldername(name text) returns text[] language sql immutable as $$
-  select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
--- New Supabase projects do NOT grant new tables to anon / authenticated any more: the migrations must
--- grant what the Studio needs (20261208000000_table_grants.sql), RLS then picks the rows.
-alter default privileges in schema public grant all on tables to service_role;
-alter default privileges in schema public grant all on sequences to service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-`;
+import { openTestDb, type TestDb } from './testDb';
 
 const OWNER = '00000000-0000-0000-0000-000000000001';
 const EDITOR = '00000000-0000-0000-0000-000000000002';
 const VIEWER = '00000000-0000-0000-0000-000000000003';
 const STRANGER = '00000000-0000-0000-0000-000000000004';
 const PUBLISHER = '00000000-0000-0000-0000-000000000005';
-const PRIVATE_TABLES = ['campuses', 'campus_members', 'drafts', 'map_versions', 'timetables', 'exam_seats', 'lookup_limits', 'reports'];
+const PRIVATE_TABLES = ['campuses', 'campus_members', 'drafts', 'map_versions', 'timetables', 'exam_seats', 'lookup_limits', 'reports', 'platform_admins', 'floor_locks', 'activity', 'draft_snapshots', 'reviews', 'invites', 'stickers'];
 
-let db: PGlite;
-
-/** Runs SQL as a visitor (anon), a signed-in user, or the database owner (null). */
-async function as<T = Record<string, unknown>>(who: string | 'anon' | null, sql: string, params: unknown[] = [], ip = '203.0.113.7'): Promise<T[]> {
-  await db.exec('reset role');
-  await db.query(`select set_config('request.headers', $1, false)`, [JSON.stringify({ 'cf-connecting-ip': ip })]);
-  if (who === null) {
-    await db.query(`select set_config('request.jwt.claims', '', false)`);
-  } else if (who === 'anon') {
-    await db.query(`select set_config('request.jwt.claims', '{"role":"anon"}', false)`);
-    await db.exec('set role anon');
-  } else {
-    await db.query(`select set_config('request.jwt.claims', $1, false)`, [JSON.stringify({ sub: who, role: 'authenticated' })]);
-    await db.exec('set role authenticated');
-  }
-  try {
-    return (await db.query<T>(sql, params)).rows;
-  } finally {
-    await db.exec('reset role');
-  }
-}
-
-async function refused(who: string, sql: string, params: unknown[] = []): Promise<string> {
-  try {
-    await as(who, sql, params);
-  } catch (e) {
-    return (e as Error).message;
-  }
-  throw new Error(`expected refusal: ${sql}`);
-}
+let db: TestDb;
+const as = <T = Record<string, unknown>>(who: string | 'anon' | null, sql: string, params: unknown[] = [], ip?: string) => db.as<T>(who, sql, params, ip);
+const refused = (who: string, sql: string, params: unknown[] = []) => db.refused(who, sql, params);
 
 const lookup = async (usn: string, pin: string, ip?: string) =>
   (await as<{ r: Record<string, unknown> }>('anon', 'select public.exam_lookup($1, $2, $3) as r', ['city-college', usn, pin], ip))[0].r;
 
 beforeAll(async () => {
-  db = new PGlite({ extensions: { pgcrypto } });
-  await db.exec(SUPABASE_STUB);
-  for (const f of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
-  await db.exec(`insert into auth.users values
-    ('${OWNER}', 'owner@college.edu'), ('${EDITOR}', 'editor@college.edu'), ('${VIEWER}', 'viewer@college.edu'),
-    ('${STRANGER}', 'stranger@other.edu'), ('${PUBLISHER}', 'pub@college.edu')`);
+  db = await openTestDb({ [OWNER]: 'owner@college.edu', [EDITOR]: 'editor@college.edu', [VIEWER]: 'viewer@college.edu', [STRANGER]: 'stranger@other.edu', [PUBLISHER]: 'pub@college.edu' });
+  await db.admin(`insert into public.platform_admins values ('${OWNER}')`); // this college's owner also runs the platform here
   await as(OWNER, `select public.create_campus('city-college', 'City College')`);
   await as(STRANGER, `select public.create_campus('other-college', 'Other College')`);
-  await as(OWNER, `select public.set_member('city-college', 'EDITOR@college.edu', 'editor')`);
-  await as(OWNER, `select public.set_member('city-college', 'viewer@college.edu', 'viewer')`);
-  await as(OWNER, `select public.set_member('city-college', 'pub@college.edu', 'publisher')`);
-  await as(EDITOR, `select public.save_draft('city-college', '{"floor":{}}'::jsonb, 0)`);
+  for (const [id, email, role] of [[EDITOR, 'EDITOR@college.edu', 'editor'], [VIEWER, 'viewer@college.edu', 'viewer'], [PUBLISHER, 'pub@college.edu', 'publisher']]) {
+    await as(OWNER, `select public.invite_member('city-college', $1, $2)`, [email, role]);
+    await as(id, `select public.answer_invite('city-college', true)`);
+  }
+  await as(OWNER, `select public.invite_member('city-college', 'new@college.edu', 'viewer')`);
+  await as(OWNER, `select public.set_student_data('city-college', true)`);
+  await as(EDITOR, `select public.save_draft('city-college', '{"floor":{"id":"B1-F1","qrRecords":[{"shortId":"a3f9"}]}}'::jsonb, 0)`);
+  await as(EDITOR, `select public.lock_floor('city-college', 'B1-F1')`);
+  await as(EDITOR, `select public.submit_review('city-college', 1, '')`);
   await as(EDITOR, `insert into public.timetables (campus_id, data) values ('city-college', '{"sections":[]}')`);
   await as(OWNER, `update public.campuses set exam_lookup_enabled = true where id = 'city-college'`);
   await as(PUBLISHER, `select public.import_exam_seats('city-college', $1::jsonb, true)`, [
@@ -112,7 +59,7 @@ describe('the public (anon) key', () => {
     expect(await refused('anon', `delete from public.exam_seats`)).toMatch(/permission denied/);
   });
 
-  it('may call only exam_lookup and submit_report', async () => {
+  it('may call only exam_lookup, submit_report and sticker_campus', async () => {
     for (const call of [
       `select public.create_campus('x-college', 'X')`,
       `select public.import_exam_seats('city-college', '[]'::jsonb, true)`,
