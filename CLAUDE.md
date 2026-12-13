@@ -67,7 +67,10 @@ files, visits once, then in airplane mode routes Main Block Floor 1 → Science 
 badge, sticker links fast on a slow connection, "New map available" and old files removed). `npm run check:student` and
 `npm run check:cloud` start their own viewer (5182) / Studio (5183) against a stand-in Supabase: timetable, exam lookup
 lockout, report, rollback on the phone; Studio sign-in, draft conflict, CSV imports, publish order, rollback, inbox
-(screenshots `student-*.png`, `cloud-*.png`). `npm run check:supabase` checks the real project with the public key
+(screenshots `student-*.png`, `cloud-*.png`). `npm run check:team` (own Studio 5187 / viewer 5188; `scripts/stand-in.mjs` runs the real
+migrations in PGlite behind a pretend Supabase, also used by check:cloud): roles, invites, floor lock message, merge and conflict, review with
+the changes on the map, direct calls per role, second college, `/c/<campus>` links, guide and practice floor (screenshots `team-*.png`).
+`npm run check:supabase` checks the real project with the public key
 (private tables refused, exam lookup locks after 5 wrong tries); setup steps in `docs/SUPABASE.md`.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
 
@@ -105,7 +108,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   with tests.
 - Map layers are created once per floor/route; per-frame work only moves the marker/camera.
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
-- Viewer URLs: `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
+- Viewer URLs, each also behind `/c/<campusId>/` (that college's map; without it `VITE_CAMPUS_ID`; `router.ts` keeps the prefix, `data/campusLink.ts`): `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
   `/timetable`, `/exam`, `/report?room=` (student features, shown only when published / turned on),
   `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/info` (build settings, manifest URL, map version + source, app build, clear cache), `/dev/record` (record a real walk for Auto mode),
   `/survey` (AR phones: mark real positions for the Studio).
@@ -169,7 +172,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `packages/core/src/db/rls.test.ts` with no automatic table grants: every table needs an explicit GRANT matching its
   policies (`20261208000000_table_grants.sql`), as on new Supabase projects. Roles viewer < editor < publisher < owner in `campus_members` (`has_role()` in every
   policy). Visitors (anon) have no table rights, only the functions `exam_lookup` (5 wrong tries lock a USN for 15 min, 60 an
-  address for 1 h; PINs bcrypt-hashed; `exam_seats` has no policies) and `submit_report`. `save_draft(campus, doc, expected)`
+  address for 1 h; PINs bcrypt-hashed; `exam_seats` has no policies), `submit_report` and `sticker_campus`. `save_draft(campus, doc, expected)`
   refuses a stale version (`draft_conflict`). Publish = versioned files in the public bucket `published/<campusId>/`, then
   `record_publish`, then campus.json (manifest with `themeFile`, `timetableFile`, `features`); rollback = `set_live_version`
   + re-upload that campus.json. Plan images: private bucket `blueprints/<campusId>/<floorId>`. Pure parts in
@@ -179,6 +182,16 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   public campus.json to confirm phones see the new version.
 - Store only data a feature needs. Student data (timetables are public; exam seating is private)
   only with written college approval, server-side and rate-limited.
+
+- Several people (step 10): one draft per campus; pure parts in `packages/core/src/team/` (3-way merge per floor, visual diff, history in words,
+  guide, practice floor, campus links), Studio sync in `cloud/sync.ts` + `useTeam.ts`, review in `src/review/` (lazy). The first edit of a floor takes
+  its lock (`lock_floor`, 3 min, renewed every 30 s, given back after 10 min idle); `save_draft` refuses a floor someone else holds. Merge base in
+  IndexedDB, else `draft_snapshots` (last 40). Reviews copy the saved draft on the server; `require_review` makes `record_publish` accept only approved ones.
+  New tables have no write grants: everything goes through functions that check `has_role()`.
+- Other colleges: sign-up → `create_campus`; no policy crosses campuses. Sticker ids are unique over all of them (`stickers`, saved copies get new
+  codes); an unknown sticker asks `sticker_campus` and opens that college's link with a full page load. Saved maps, recents, favourites are per campus.
+  Student data needs `student_data_allowed`, set only by the platform owner (`platform_admins`, added by hand in SQL), checked in the database.
+- Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)
 

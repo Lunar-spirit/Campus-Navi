@@ -225,6 +225,8 @@ Done when: 4 test accounts can each do exactly their role's actions (the databas
 
 **Check:** 4 browser profiles, one per role; try publishing from each.
 
+**Built:** `supabase/migrations/20261213000000_multi_user.sql` (run it once, then make yourself platform owner: `docs/SUPABASE.md`, step 2). Checks: `npm test`, `npm run check:team`. Decided: one draft per campus with per-floor locks (end 3 minutes after the last sign of life); different floors merge by themselves, the same floor is a question; a campus's address in links is its permanent id (`/c/<id>/`), links without it mean the viewer's own campus; student data is off for every campus, also the first, until the platform owner allows it; publishing only approved reviews is a choice of the campus owner.
+
 ## 11. Stickers and analytics
 
 ```text

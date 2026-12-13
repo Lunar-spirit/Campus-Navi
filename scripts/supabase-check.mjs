@@ -50,6 +50,24 @@ for (const [fn, args] of [
   const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
   check(`public key can't call ${fn}`, !r.ok, `HTTP ${r.status}`);
 }
+// The newest SQL (several people, other colleges): private tables closed, and the sticker lookup phones use.
+const lookup = await fetch(`${URL_}/rest/v1/rpc/sticker_campus`, { method: 'POST', headers, body: JSON.stringify({ p_short: 'zzzz9999' }) });
+const teamReady = lookup.ok;
+check('database is ready for several people and colleges', teamReady, teamReady ? '' : 'run supabase/migrations/20261213000000_multi_user.sql in the SQL editor (docs/SUPABASE.md, step 2)');
+if (teamReady) {
+  for (const t of ['platform_admins', 'floor_locks', 'activity', 'draft_snapshots', 'reviews', 'invites', 'stickers']) {
+    const r = await fetch(`${URL_}/rest/v1/${t}?select=*&limit=5`, { headers });
+    check(`public key can't read ${t}`, !r.ok, `HTTP ${r.status}`);
+  }
+  for (const [fn, args] of [
+    ['team_status', { p_campus: CAMPUS ?? 'x' }],
+    ['set_student_data', { p_campus: CAMPUS ?? 'x', p_allowed: true }],
+    ['invite_member', { p_campus: CAMPUS ?? 'x', p_email: 'nobody@example.com', p_role: 'viewer' }],
+  ]) {
+    const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
+    check(`public key can't call ${fn}`, !r.ok, `HTTP ${r.status}`);
+  }
+}
 // 3. Storage: plans private, published bucket not listable
 for (const bucket of ['blueprints', 'published']) {
   const r = await fetch(`${URL_}/storage/v1/object/list/${bucket}`, { method: 'POST', headers, body: JSON.stringify({ prefix: CAMPUS ? `${CAMPUS}/` : '', limit: 10 }) });

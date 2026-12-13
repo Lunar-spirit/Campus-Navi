@@ -86,7 +86,8 @@ On GitHub → the repository → **Settings → General → Default branch**, ch
       hostname):
       - **Session duration:** 24 hours
       - **Policy:** name `Map editors`, action **Allow**, rule **Emails** → type each editor's email
-        address (or **Emails ending in** → `@yourcollege.edu`).
+        address (or **Emails ending in** → `@yourcollege.edu`). People from **other colleges** need to be in
+        this list too before they can sign up in the Studio. Accounts and roles still decide what they can do.
       - **Login methods:** One-time PIN is fine (a code is emailed to them).
       - Add your custom Studio domain as another hostname if you make one in step 5. Then **Save**.
    3. Check it: open the Studio address in a private window. You should see the Cloudflare login page,
