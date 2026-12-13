@@ -6,16 +6,34 @@ import L from 'leaflet';
 import {
   acceptDoor,
   addPathPoint,
+  alignGrid,
+  decorCenter,
+  decorLook,
+  decorMapLabel,
+  decorPolygon,
   defaultTheme,
+  dragRectCorner,
+  gridLines,
+  gridOf,
+  gridReady,
+  LINE_WIDTH_M,
+  mapDecorShape,
+  rectFromCorners,
+  setGrid,
+  snapDrag,
+  snapDrawing,
+  snapPathPoint,
+  updateDecor,
   distance,
   doorAt,
   moveDoor,
   roomStyle,
   moveNode,
   setRoomPolygon,
-  snapCorner,
   snapTarget,
   wallSegments,
+  type Decor,
+  type DecorShape,
   type DoorSuggestion,
   type Floor,
   type Point,
@@ -24,8 +42,9 @@ import {
 } from '@campus-nav/core';
 import { boundsOf, fromLatLng, toLatLng, toLatLngs } from './adapter';
 
-export type Tool = 'select' | 'calibrate' | 'room' | 'path' | 'door' | 'landmark' | 'sticker' | 'gps';
-export type Selection = { kind: 'room' | 'node' | 'edge' | 'landmark' | 'sticker'; id: string };
+export type Tool = 'select' | 'calibrate' | 'room' | 'path' | 'door' | 'landmark' | 'sticker' | 'gps' | 'decor' | 'grid';
+export type Selection = { kind: 'room' | 'node' | 'edge' | 'landmark' | 'sticker' | 'decor'; id: string };
+export type DecorKind = DecorShape['kind'];
 
 /** Things from other floors drawn faintly for reference (not editable here). */
 export interface Context {
@@ -53,7 +72,13 @@ interface Props {
   onStickerAt: (at: Point) => void;
   onStickerMoved: (shortId: string, to: Point) => void;
   onGpsAt: (at: Point) => void;
+  decorKind: DecorKind; // the shape the Decor tool draws
+  onDecorDrawn: (shape: DecorShape) => void;
+  onGridAligned: (doc: StudioDoc) => void;
 }
+
+const SMALL_BLOCK_PX = 48; // blocks smaller than this on screen get their move handle above them, not on top
+const GRID_MIN_GAP_PX = 8; // zoomed out, grid lines closer than this on screen are thinned
 
 const theme = defaultTheme;
 const UI = {
@@ -67,6 +92,8 @@ const UI = {
   building: theme.outdoor.buildingOutline,
   buildingFill: theme.outdoor.building,
   gps: theme.outdoor.gpsColor,
+  grid: theme.ui.primary,
+  gridOpacity: theme.outdoor.contextOpacity,
 };
 
 function divIcon(className: string, size: number, html = ''): L.DivIcon {
@@ -82,6 +109,8 @@ export default function StudioMap(props: Props) {
   const contentRef = useRef<L.LayerGroup | null>(null);
   const contextRef = useRef<L.LayerGroup | null>(null);
   const draftRef = useRef<L.LayerGroup | null>(null);
+  const gridRef = useRef<L.LayerGroup | null>(null);
+  const alt = useRef(false); // Alt is held: no snapping
   const draft = useRef<Point[]>([]); // room corners / calibration ends being placed
   const pathPrev = useRef<string | null>(null); // last path point in the current path
   const mouse = useRef<Point | null>(null);
@@ -93,10 +122,20 @@ export default function StudioMap(props: Props) {
     const map = L.map(elRef.current!, { crs: L.CRS.Simple, minZoom: -4, maxZoom: 7, zoomSnap: 0.25, attributionControl: false, doubleClickZoom: false, boxZoom: false });
     map.setView([10, 10], 3);
     mapRef.current = map;
+    const gridPane = map.createPane('grid');
+    gridPane.style.zIndex = '410'; // above the plan and the rooms, below points and labels
+    gridPane.style.pointerEvents = 'none';
+    gridRef.current = L.layerGroup().addTo(map);
+    map.on('moveend zoomend resize', () => drawGrid());
     contextRef.current = L.layerGroup().addTo(map);
     contentRef.current = L.layerGroup().addTo(map);
     draftRef.current = L.layerGroup().addTo(map);
     if (import.meta.env.DEV) (window as unknown as { __studioMap: L.Map }).__studioMap = map;
+    const trackAlt = (e: MouseEvent | KeyboardEvent) => {
+      alt.current = e.altKey;
+      if (e instanceof KeyboardEvent && e.key === 'Alt' && elRef.current?.matches(':hover')) e.preventDefault(); // Alt doesn't open the browser's menu while drawing
+    };
+    for (const type of ['mousemove', 'mousedown', 'mouseup', 'keydown', 'keyup'] as const) window.addEventListener(type, trackAlt, true);
     map.on('click', (e: L.LeafletMouseEvent) => onMapClick(fromLatLng(e.latlng)));
     map.on('dblclick', () => finishDraft());
     map.on('contextmenu', (e: L.LeafletMouseEvent) => {
@@ -120,6 +159,7 @@ export default function StudioMap(props: Props) {
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
+      for (const type of ['mousemove', 'mousedown', 'mouseup', 'keydown', 'keyup'] as const) window.removeEventListener(type, trackAlt, true);
       map.stop(); // no animation may run on a removed map (switching to the Design tab mid-zoom)
       map.remove();
       mapRef.current = null;
@@ -140,9 +180,16 @@ export default function StudioMap(props: Props) {
       landmark: 'Click near a path point to name something people can see there (e.g. “water cooler”).',
       sticker: 'Click on a wall next to a corridor to put a QR sticker there (dashed circles are suggested spots). It faces the corridor by itself. Drag a sticker to move it.',
       gps: 'Click the spot on the site plan whose GPS position you know.',
+      decor: {
+        rect: 'Click two opposite corners.',
+        circle: 'Click the middle, then the edge.',
+        polygon: 'Click each corner. Click the first corner again (or press Enter) to finish.',
+        line: 'Click along the line, then press Enter to finish.',
+      }[props.decorKind] + ' Decoration never changes rooms or routes. Hold Alt to place it without snapping.',
+      grid: 'Click two points along a wall on the plan: the grid turns to match it.',
     };
     props.onStatus(hints[props.tool]);
-  }, [props.tool]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.tool, props.decorKind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Plan image ──
   useEffect(() => {
@@ -165,6 +212,27 @@ export default function StudioMap(props: Props) {
   useEffect(() => {
     planRef.current?.setOpacity(props.doc.plan.visible ? props.doc.plan.opacity : 0);
   }, [props.doc.plan.opacity, props.doc.plan.visible]);
+
+  // ── Measuring grid ──
+  useEffect(() => drawGrid(), [props.doc.grid, props.doc.calibration]); // eslint-disable-line react-hooks/exhaustive-deps
+  function drawGrid() {
+    const map = mapRef.current;
+    const group = gridRef.current;
+    if (!map || !group) return;
+    group.clearLayers();
+    const { doc } = propsRef.current;
+    const g = gridOf(doc);
+    if (!g.visible || !gridReady(doc)) return;
+    const view = map.getBounds().pad(0.25);
+    const pxPerMeter = map.getZoomScale(map.getZoom(), 0);
+    const lines = gridLines(g, fromLatLng(view.getSouthWest()), fromLatLng(view.getNorthEast()), GRID_MIN_GAP_PX / pxPerMeter);
+    for (const major of [false, true]) {
+      L.polyline(
+        lines.filter((l) => l.major === major).map((l) => toLatLngs([l.from, l.to])),
+        { pane: 'grid', color: UI.grid, weight: 1, opacity: major ? UI.gridOpacity : UI.gridOpacity / 2, interactive: false, className: `studio-grid${major ? ' studio-grid--major' : ''}` },
+      ).addTo(group);
+    }
+  }
 
   // Another floor opened: show its drawing.
   useEffect(() => {
@@ -226,6 +294,35 @@ export default function StudioMap(props: Props) {
     const sel = (kind: Selection['kind'], id: string) => selection?.kind === kind && selection.id === id;
     const nodes = new Map(doc.floor.nodes.map((n) => [n.id, n]));
     const selectable = tool === 'select';
+    const drawsThrough = tool === 'path' || tool === 'decor' || tool === 'grid'; // clicks on points go to the tool
+
+    /** Decoration: drawn under or over the rooms, only clickable with the Select tool. */
+    const drawDecor = (layer: Decor['layer']) => {
+      const look = doc.theme ?? theme;
+      for (const d of doc.floor.decor.filter((x) => x.layer === layer)) {
+        const style = decorLook(look, d);
+        const picked = sel('decor', d.id);
+        const poly = L.polygon(toLatLngs(decorPolygon(d.shape)), {
+          color: picked ? UI.accent : style.outline,
+          weight: picked ? 3 : style.outlineWidthPx,
+          stroke: picked || style.outlineWidthPx > 0,
+          fillColor: style.fill,
+          fillOpacity: style.opacity,
+          interactive: selectable,
+          className: 'studio-decor',
+        }).addTo(group);
+        const text = decorMapLabel(look, d);
+        if (text) poly.bindTooltip(escapeHtml(text), { permanent: true, direction: 'center', className: 'studio-label' });
+        if (!selectable) continue;
+        poly.on('click', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stop(e);
+          props.onSelect({ kind: 'decor', id: d.id });
+        });
+        if (picked) handles.push(() => addDecorHandles(group, d, poly));
+      }
+    };
+    const handles: Array<() => void> = []; // added last, on top of everything
+    drawDecor('under');
 
     for (const room of doc.floor.rooms) {
       const colours = roomStyle(doc.theme ?? theme, room.type);
@@ -252,6 +349,8 @@ export default function StudioMap(props: Props) {
       });
       if (sel('room', room.id) && selectable) addRoomHandles(group, room.id, room.polygon, poly);
     }
+
+    drawDecor('over');
 
     for (const w of doc.floor.walls) {
       for (const [a, b] of wallSegments(w)) L.polyline(toLatLngs([a, b]), { color: UI.wall, weight: 3, interactive: false }).addTo(group);
@@ -281,11 +380,11 @@ export default function StudioMap(props: Props) {
       const marker = L.marker(toLatLng(n), {
         icon: divIcon(`studio-node studio-node--${n.kind}${sel('node', n.id) ? ' is-selected' : ''}`, isDoor ? 14 : 12),
         draggable: selectable,
-        bubblingMouseEvents: tool === 'path',
+        bubblingMouseEvents: drawsThrough,
         keyboard: false,
         title: isDoor ? 'Door' : `Path point (${n.kind})`,
       }).addTo(group);
-      if (tool !== 'path') {
+      if (!drawsThrough) {
         marker.on('click', (ev: L.LeafletMouseEvent) => {
           L.DomEvent.stop(ev);
           if (selectable) props.onSelect({ kind: 'node', id: n.id });
@@ -294,7 +393,7 @@ export default function StudioMap(props: Props) {
       marker.on('dragend', () => {
         const to = fromLatLng(marker.getLatLng());
         const d = propsRef.current.doc;
-        propsRef.current.onEdit(isDoor ? moveDoor(d, n.id, to) : moveNode(d, n.id, to));
+        propsRef.current.onEdit(isDoor ? moveDoor(d, n.id, to) : moveNode(d, n.id, snapDrag(d, to, alt.current)));
       });
     }
 
@@ -344,6 +443,8 @@ export default function StudioMap(props: Props) {
       });
     }
 
+    for (const add of handles) add();
+
     if (routeLine && routeLine.length > 1) {
       L.polyline(toLatLngs(routeLine), { color: theme.route.stepColor, weight: 8, opacity: 0.85, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(group);
     }
@@ -355,21 +456,26 @@ export default function StudioMap(props: Props) {
     polygon.forEach((p, i) => {
       const h = L.marker(toLatLng(p), { icon: divIcon('studio-handle', 12), draggable: true, keyboard: false, title: 'Drag this corner' }).addTo(group);
       h.on('drag', () => {
-        live[i] = snapCorner(withoutRoom(propsRef.current.doc, roomId), fromLatLng(h.getLatLng())).point;
+        live[i] = snapDrawing(withoutRoom(propsRef.current.doc, roomId), fromLatLng(h.getLatLng()), { ignore: alt.current }).point;
         poly.setLatLngs(toLatLngs(live));
       });
       h.on('dragend', () => propsRef.current.onEdit(setRoomPolygon(propsRef.current.doc, roomId, live)));
     });
     const c = polygon.reduce((s, p) => ({ x: s.x + p.x / polygon.length, y: s.y + p.y / polygon.length }), { x: 0, y: 0 });
     const mover = L.marker(toLatLng(c), { icon: divIcon('studio-mover', 22, '✥'), draggable: true, keyboard: false, title: 'Drag to move the room' }).addTo(group);
-    mover.on('drag', () => {
+    // The first corner lands on the grid (when snapping is on), so the whole room lines up with it.
+    const shift = () => {
       const now = fromLatLng(mover.getLatLng());
-      poly.setLatLngs(toLatLngs(polygon.map((p) => ({ x: p.x + now.x - c.x, y: p.y + now.y - c.y }))));
+      const first = polygon[0];
+      const to = snapDrag(propsRef.current.doc, { x: first.x + now.x - c.x, y: first.y + now.y - c.y }, alt.current);
+      return { dx: to.x - first.x, dy: to.y - first.y };
+    };
+    mover.on('drag', () => {
+      const { dx, dy } = shift();
+      poly.setLatLngs(toLatLngs(polygon.map((p) => ({ x: p.x + dx, y: p.y + dy }))));
     });
     mover.on('dragend', () => {
-      const now = fromLatLng(mover.getLatLng());
-      const dx = now.x - c.x;
-      const dy = now.y - c.y;
+      const { dx, dy } = shift();
       let d = setRoomPolygon(propsRef.current.doc, roomId, polygon.map((p) => ({ x: p.x + dx, y: p.y + dy })));
       const room = d.floor.rooms.find((r) => r.id === roomId)!;
       for (const doorId of room.doorNodes) {
@@ -380,15 +486,87 @@ export default function StudioMap(props: Props) {
     });
   }
 
+  /** Handles for the selected block: its corners (or a circle's edge), and a centre handle to move all of it. */
+  function addDecorHandles(group: L.LayerGroup, d: Decor, poly: L.Polygon) {
+    const { shape } = d;
+    let live: DecorShape = shape;
+    const show = (s: DecorShape) => {
+      live = s;
+      poly.setLatLngs(toLatLngs(decorPolygon(s)));
+    };
+    const save = () => propsRef.current.onEdit(updateDecor(propsRef.current.doc, d.id, { shape: live }));
+    const snap = (at: Point) => snapDrawing(withoutDecor(propsRef.current.doc, d.id), at, { ignore: alt.current, decor: true }).point;
+    const handle = (at: Point, title: string, reshape: (to: Point) => DecorShape) => {
+      const h = L.marker(toLatLng(at), { icon: divIcon('studio-handle', 12), draggable: true, keyboard: false, title }).addTo(group);
+      h.on('drag', () => show(reshape(snap(fromLatLng(h.getLatLng())))));
+      h.on('dragend', save);
+    };
+    if (shape.kind === 'circle') {
+      handle({ x: shape.center.x + shape.radiusM, y: shape.center.y }, 'Drag to change the size', (to) => ({ ...shape, radiusM: Math.max(0.05, distance(shape.center, to)) }));
+    } else {
+      shape.points.forEach((p, i) =>
+        handle(p, 'Drag this corner', (to) => ({ ...shape, points: shape.kind === 'rect' ? dragRectCorner(shape.points, i, to) : shape.points.map((q, j) => (j === i ? to : q)) })),
+      );
+    }
+    const c = decorCenter(shape);
+    const anchor = shape.kind === 'circle' ? shape.center : shape.points[0]; // this point lands on the grid, a corner or a wall
+    const onScreen = poly.getBounds();
+    const map = mapRef.current!;
+    const small = map.latLngToLayerPoint(onScreen.getNorthWest()).distanceTo(map.latLngToLayerPoint(onScreen.getSouthEast())) < SMALL_BLOCK_PX;
+    const icon = L.divIcon({ className: 'studio-mover', iconSize: [22, 22], iconAnchor: [11, small ? 11 + SMALL_BLOCK_PX / 2 + 8 : 11], html: '✥' });
+    const mover = L.marker(toLatLng(c), { icon, draggable: true, keyboard: false, title: 'Drag to move the block' }).addTo(group);
+    mover.on('drag', () => {
+      const now = fromLatLng(mover.getLatLng());
+      const to = snap({ x: anchor.x + now.x - c.x, y: anchor.y + now.y - c.y });
+      show(mapDecorShape(shape, (p) => ({ x: p.x + to.x - anchor.x, y: p.y + to.y - anchor.y })));
+    });
+    mover.on('dragend', save);
+  }
+
   // ── Drawing tools ──
+  /** Where a click of the drawing tools lands (corners and walls first, then the grid). */
+  const snapTo = (at: Point, o: { previous?: Point[]; decor?: boolean } = {}) => snapDrawing(propsRef.current.doc, at, { ...o, ignore: alt.current });
+
+  /** The block the Decor tool would make from these points (null while there are too few). */
+  function decorShape(pts: Point[]): DecorShape | null {
+    const { decorKind, doc } = propsRef.current;
+    const [a, b] = pts;
+    if (!a || !b) return null;
+    if (decorKind === 'rect') {
+      const points = rectFromCorners(a, b, gridOf(doc).rotationDeg);
+      return distance(points[0], points[1]) > 0.02 && distance(points[1], points[2]) > 0.02 ? { kind: 'rect', points } : null;
+    }
+    if (decorKind === 'circle') return distance(a, b) > 0.02 ? { kind: 'circle', center: a, radiusM: distance(a, b) } : null;
+    if (decorKind === 'line') return pts.some((p) => distance(p, a) > 0.02) ? { kind: 'line', points: pts, widthM: LINE_WIDTH_M } : null; // no length yet
+    return pts.length >= 3 ? { kind: 'polygon', points: pts } : null;
+  }
+
   function onMapClick(at: Point) {
     const { tool, doc } = propsRef.current;
     if (tool === 'select') propsRef.current.onSelect(null);
     else if (tool === 'room') {
       const first = draft.current[0];
       if (first && draft.current.length >= 3 && distance(first, at) < 0.6) return finishDraft();
-      draft.current = [...draft.current, snapCorner(doc, at, draft.current).point];
+      draft.current = [...draft.current, snapTo(at, { previous: draft.current }).point];
       drawDraft();
+    } else if (tool === 'decor') {
+      const { decorKind } = propsRef.current;
+      const first = draft.current[0];
+      if (decorKind === 'polygon' && draft.current.length >= 3 && distance(first, at) < 0.6) return finishDraft();
+      const { point } = snapTo(at, { previous: decorKind === 'polygon' || decorKind === 'line' ? draft.current : undefined, decor: true });
+      const last = draft.current[draft.current.length - 1];
+      if (last && distance(last, point) < 0.02) return; // a double click
+      draft.current = [...draft.current, point];
+      drawDraft();
+      if ((decorKind === 'rect' || decorKind === 'circle') && draft.current.length === 2) finishDraft();
+    } else if (tool === 'grid') {
+      draft.current = [...draft.current, at];
+      drawDraft();
+      if (draft.current.length < 2) return;
+      const [a, b] = draft.current;
+      draft.current = [];
+      drawDraft();
+      if (distance(a, b) > 0.05) propsRef.current.onGridAligned(setGrid(doc, { ...alignGrid(gridOf(doc), [a, b]), visible: true }));
     } else if (tool === 'calibrate') {
       draft.current = [...draft.current, at];
       if (draft.current.length === 2) {
@@ -398,7 +576,7 @@ export default function StudioMap(props: Props) {
         draft.current = [];
       } else drawDraft();
     } else if (tool === 'path') {
-      const r = addPathPoint(doc, at, pathPrev.current);
+      const r = addPathPoint(doc, snapPathPoint(doc, at, alt.current), pathPrev.current);
       pathPrev.current = r.nodeId;
       propsRef.current.onEdit(r.doc);
       drawDraft();
@@ -414,6 +592,12 @@ export default function StudioMap(props: Props) {
       draft.current = [];
       drawDraft();
       propsRef.current.onRoomDrawn(polygon);
+    } else if (tool === 'decor') {
+      const shape = decorShape(draft.current);
+      if (!shape && draft.current.length && (propsRef.current.decorKind === 'polygon' || propsRef.current.decorKind === 'line')) return; // keep adding points
+      draft.current = [];
+      drawDraft();
+      if (shape) propsRef.current.onDecorDrawn(shape);
     } else if (tool === 'path') {
       pathPrev.current = null;
       drawDraft();
@@ -433,22 +617,38 @@ export default function StudioMap(props: Props) {
     const { tool, doc } = propsRef.current;
     const m = mouse.current;
     if (tool === 'room' && draft.current.length) {
-      const next = m ? snapCorner(doc, m, draft.current) : null;
+      const next = m ? snapTo(m, { previous: draft.current }) : null;
       const pts = next ? [...draft.current, next.point] : draft.current;
       L.polygon(toLatLngs(pts), { color: UI.draft, weight: 2, dashArray: '6 4', fillOpacity: 0.1, interactive: false }).addTo(g);
       draft.current.forEach((p, i) => L.circleMarker(toLatLng(p), { radius: i === 0 ? 7 : 4, color: UI.draft, fillOpacity: 1, interactive: false }).addTo(g));
       if (next?.snapped) L.circleMarker(toLatLng(next.point), { radius: 8, color: UI.draft, fill: false, interactive: false }).addTo(g);
     }
     if (tool === 'room' && !draft.current.length && m) {
-      const s = snapCorner(doc, m);
+      const s = snapTo(m);
       if (s.snapped) L.circleMarker(toLatLng(s.point), { radius: 8, color: UI.draft, fill: false, interactive: false }).addTo(g);
+    }
+    if (tool === 'decor' && m) {
+      const { decorKind } = propsRef.current;
+      const next = snapTo(m, { previous: decorKind === 'polygon' || decorKind === 'line' ? draft.current : undefined, decor: true });
+      const pts = [...draft.current, next.point];
+      const shape = draft.current.length ? decorShape(pts) : null;
+      if (shape) {
+        L.polygon(toLatLngs(decorPolygon(shape)), { color: UI.draft, weight: 2, dashArray: '6 4', fillOpacity: 0.1, interactive: false })
+          .bindTooltip(sizeText(shape), { permanent: true, direction: 'center', className: 'studio-size' })
+          .addTo(g);
+      } else if (draft.current.length) L.polyline(toLatLngs(pts), { color: UI.draft, weight: 2, dashArray: '6 4', interactive: false }).addTo(g);
+      draft.current.forEach((p) => L.circleMarker(toLatLng(p), { radius: 4, color: UI.draft, fillOpacity: 1, interactive: false }).addTo(g));
+      if (next.snapped) L.circleMarker(toLatLng(next.point), { radius: next.snapped === 'grid' ? 5 : 8, color: UI.draft, fill: false, interactive: false }).addTo(g);
+    }
+    if (tool === 'grid' && draft.current.length === 1 && m) {
+      L.polyline(toLatLngs([draft.current[0], m]), { color: UI.grid, weight: 3, interactive: false }).addTo(g);
     }
     if (tool === 'calibrate' && draft.current.length === 1 && m) {
       L.polyline(toLatLngs([draft.current[0], m]), { color: UI.door, weight: 3, interactive: false }).addTo(g);
     }
     if (tool === 'path' && m) {
       const snap = snapTarget(doc, m, undefined, ['door']);
-      const target = snap?.point ?? m;
+      const target = snap?.point ?? snapPathPoint(doc, m, alt.current);
       const prev = pathPrev.current ? doc.floor.nodes.find((n) => n.id === pathPrev.current) : null;
       if (prev) L.polyline(toLatLngs([prev, target]), { color: UI.path, weight: 3, dashArray: '6 4', interactive: false }).addTo(g);
       if (snap) L.circleMarker(toLatLng(snap.point), { radius: 9, color: UI.path, fill: false, weight: 2, interactive: false }).addTo(g);
@@ -460,6 +660,18 @@ export default function StudioMap(props: Props) {
 
 function withoutRoom(doc: StudioDoc, roomId: string): StudioDoc {
   return { ...doc, floor: { ...doc.floor, rooms: doc.floor.rooms.filter((r) => r.id !== roomId) } };
+}
+
+function withoutDecor(doc: StudioDoc, decorId: string): StudioDoc {
+  return { ...doc, floor: { ...doc.floor, decor: doc.floor.decor.filter((d) => d.id !== decorId) } };
+}
+
+/** The size of a block while it is being drawn. */
+function sizeText(s: DecorShape): string {
+  const m = (n: number) => n.toFixed(2).replace(/\.?0+$/, '');
+  if (s.kind === 'circle') return `⌀ ${m(s.radiusM * 2)} m`;
+  if (s.kind === 'rect') return `${m(distance(s.points[0], s.points[1]))} × ${m(distance(s.points[1], s.points[2]))} m`;
+  return `${m(distance(s.points[s.points.length - 2], s.points[s.points.length - 1]))} m`;
 }
 
 function escapeHtml(s: string): string {

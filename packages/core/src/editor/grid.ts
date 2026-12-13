@@ -115,9 +115,9 @@ export function snapDrawing(doc: StudioDoc, at: Point, o: SnapOptions = {}): { p
 
 const gridSnaps = (doc: StudioDoc) => gridOf(doc).snap && gridReady(doc);
 
-/** Where a Path tool click goes: path points, lines and walls join as always; otherwise the grid, if snapping is on. */
+/** Where a Path tool click goes: path points and lines join as always; otherwise the grid, if snapping is on. */
 export function snapPathPoint(doc: StudioDoc, at: Point, ignore = false): Point {
-  if (ignore || !gridSnaps(doc) || snapTarget(doc, at) || snapCorner(doc, at).snapped) return at;
+  if (ignore || !gridSnaps(doc) || snapTarget(doc, at)) return at;
   return snapToGrid(at, gridOf(doc));
 }
 

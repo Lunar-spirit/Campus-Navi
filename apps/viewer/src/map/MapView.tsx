@@ -9,7 +9,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   angleDiffDeg,
   bearingDeg,
+  decorPolygon,
   distanceToPath,
+  distanceToPolygon,
   lerpAngleDeg,
   pointAtDistance,
   smoothBearing,
@@ -17,6 +19,7 @@ import {
   stepAtDistance,
   stepStart,
   trackPartsOnFloor,
+  type Floor,
   type Point,
   type RouteTrack,
   type Theme,
@@ -63,6 +66,14 @@ interface Props {
 const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
 const CAMERA_EPSILON_M = 0.0005;
 
+/** Every decoration block's outline, worked out once per floor (used by the fading check). */
+const ringCache = new WeakMap<Floor, Array<{ id: string; ring: Point[] }>>();
+function decorRings(floor: Floor): Array<{ id: string; ring: Point[] }> {
+  let rings = ringCache.get(floor);
+  if (!rings) ringCache.set(floor, (rings = floor.decor.map((d) => ({ id: d.id, ring: decorPolygon(d.shape) })).filter((d) => d.ring.length > 2)));
+  return rings;
+}
+
 interface Cam {
   x: number;
   y: number;
@@ -87,7 +98,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const lastStep = useRef(-1);
   const dashFrame = useRef(-1);
   const fadeCheckAt = useRef(0);
-  const fade = useRef(new Map<string, { value: number; target: number }>());
+  const fade = useRef(new Map<string, { value: number; target: number; source: string }>());
   const arrivedRoom = useRef<string | null>(null);
   const facingDisplay = useRef<number | null>(null); // smoothed phone direction shown by the map
   const appliedStyle = useRef<ReturnType<typeof buildStyle> | null>(null); // the style the map shows now
@@ -192,7 +203,8 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       const p = theme.camera.overviewPaddingPx;
       // Fit the route + destination (north up) into the area between the panels.
       const onFloor = trackPartsOnFloor(track, scene.floorId).flat();
-      const pts = [...(onFloor.length ? onFloor : track.points), ...(dest?.polygon ?? [])];
+      const block = scene.floor.decor.find((d) => d.id === destRoomId); // a searchable decoration block
+      const pts = [...(onFloor.length ? onFloor : track.points), ...(dest?.polygon ?? []), ...(block ? decorPolygon(block.shape) : [])];
       const xs = pts.map((q) => q.x);
       const ys = pts.map((q) => q.y);
       const widthM = Math.max(1, Math.max(...xs) - Math.min(...xs));
@@ -539,27 +551,32 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         fadeCheckAt.current = now;
         const keep = track ? keepRoomsForStep(stepIndex) : new Set<string>();
         if (destRoomId) keep.add(destRoomId);
+        const setFar = (id: string, source: string, distanceM: number) => {
+          const far = !keep.has(id) && distanceM > theme.fading.distanceM;
+          const f = fade.current.get(id) ?? { value: 0, target: 0, source };
+          if (f.target !== (far ? 1 : 0)) labelsRef.current?.setFaded(id, far);
+          f.target = far ? 1 : 0;
+          fade.current.set(id, f);
+        };
         for (const room of floor.rooms) {
           const spots = [polygonCenter(room.polygon), ...room.polygon];
-          const far = !keep.has(room.id) && Math.min(...spots.map((p) => distanceToPath(p, [pos]))) > theme.fading.distanceM;
-          const f = fade.current.get(room.id) ?? { value: 0, target: 0 };
-          if (f.target !== (far ? 1 : 0)) labelsRef.current?.setFaded(room.id, far);
-          f.target = far ? 1 : 0;
-          fade.current.set(room.id, f);
+          setFar(room.id, SOURCES.rooms, Math.min(...spots.map((p) => distanceToPath(p, [pos]))));
         }
+        for (const { id, ring } of decorRings(floor)) setFar(id, SOURCES.decor, distanceToPolygon(pos, ring));
       }
       const rate = reducedMotion || theme.fading.transitionMs === 0 ? Infinity : (dt * 1000) / theme.fading.transitionMs;
       for (const [id, f] of fade.current) {
         if (f.value === f.target) continue;
         f.value = f.target > f.value ? Math.min(f.target, f.value + rate) : Math.max(f.target, f.value - rate);
-        map.setFeatureState({ source: SOURCES.rooms, id }, { fade: f.value });
+        map.setFeatureState({ source: f.source, id }, { fade: f.value });
       }
 
       // Arrival: highlight the destination room.
       const arrived = track && distance >= track.length - 0.01 ? destRoomId : null;
       if (arrived !== arrivedRoom.current) {
-        if (arrivedRoom.current) map.setFeatureState({ source: SOURCES.rooms, id: arrivedRoom.current }, { arrived: false });
-        if (arrived) map.setFeatureState({ source: SOURCES.rooms, id: arrived }, { arrived: true });
+        const sourceOf = (id: string) => (floor.decor.some((d) => d.id === id) ? SOURCES.decor : SOURCES.rooms);
+        if (arrivedRoom.current) map.setFeatureState({ source: sourceOf(arrivedRoom.current), id: arrivedRoom.current }, { arrived: false });
+        if (arrived) map.setFeatureState({ source: sourceOf(arrived), id: arrived }, { arrived: true });
         arrivedRoom.current = arrived;
       }
     });

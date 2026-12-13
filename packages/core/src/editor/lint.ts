@@ -4,7 +4,7 @@ import type { Floor, Point } from '../schema';
 import { defaultTheme, type Theme } from '../theme';
 import { distance } from '../graph';
 import { closestPointOnSegment, polygonArea, polygonCenter, polygonSelfIntersects, segmentInsidePolygon } from '../geometry';
-import { decorCenter, decorName, decorPolygon, nearestPathNode } from '../decor';
+import { decorCenter, decorName, decorPolygon, nearestPathLineM, nearestPathNode } from '../decor';
 import { decorColourProblem } from '../design/readability';
 
 export interface LintIssue {
@@ -17,6 +17,7 @@ export interface LintIssue {
 }
 
 const SOLID_TOUCH_M = 0.05; // a path only brushing a solid block is fine
+const SEARCH_PAST_M = 1; // a path line passing this much nearer than any path point: a point is missing
 const SEARCH_FAR_M = 10; // a searchable block further than this from any path point gets a warning
 
 const roomName = (r: { label: string; name?: string }) => (/^\d/.test(r.label) ? `Room ${r.label}` : r.name ? `${r.name} (${r.label})` : `“${r.label}”`);
@@ -141,10 +142,11 @@ export function lintFloor(floor: Floor, theme: Theme = defaultTheme): LintIssue[
   // Decoration blocks: never errors (they can't break a route), but a path through a solid one is wrong.
   for (const d of floor.decor) {
     const name = decorName(theme, d);
+    const Name = name.charAt(0).toUpperCase() + name.slice(1); // at the start of a sentence
     const ring = decorPolygon(d.shape);
     const at = decorCenter(d.shape);
     const where = { kind: 'decor' as const, id: d.id };
-    if (d.shape.kind === 'polygon' && polygonSelfIntersects(d.shape.points)) add({ id: `decor-twisted-${d.id}`, severity: 'warning', message: `${name}: its outline crosses itself. Move its corners so the edges don't cross.`, target: where, at });
+    if (d.shape.kind === 'polygon' && polygonSelfIntersects(d.shape.points)) add({ id: `decor-twisted-${d.id}`, severity: 'warning', message: `${Name}: its outline crosses itself. Move its corners so the edges don't cross.`, target: where, at });
     if (d.solid) {
       for (const e of floor.edges) {
         const a = nodes.get(e.from);
@@ -154,11 +156,12 @@ export function lintFloor(floor: Floor, theme: Theme = defaultTheme): LintIssue[
           add({ id: `solid-${d.id}-${e.id}`, severity: 'warning', message: `A path runs through ${name}, which is solid. Move the path around it, or switch off “Solid” if people can walk there.`, target: where, at: hit.middle });
       }
     }
-    if (d.searchable && !d.label) add({ id: `decor-nolabel-${d.id}`, severity: 'warning', message: `${name} is set to show in search but has no label, so nobody can find it. Give it a label.`, target: where, at });
+    if (d.searchable && !d.label) add({ id: `decor-nolabel-${d.id}`, severity: 'warning', message: `${Name} is set to show in search but has no label, so nobody can find it. Give it a label.`, target: where, at });
     if (d.searchable && d.label) {
       const near = nearestPathNode(floor, d);
-      if (!near) add({ id: `decor-nopath-${d.id}`, severity: 'warning', message: `${name} is set to show in search, but this floor has no path to guide people along. Draw one with the Path tool.`, target: where, at });
-      else if (near.distanceM > SEARCH_FAR_M) add({ id: `decor-far-${d.id}`, severity: 'warning', message: `${name} is ${Math.round(near.distanceM)} m from the nearest path point, so people are only guided that close. Bring a path nearer.`, target: where, at });
+      if (!near) add({ id: `decor-nopath-${d.id}`, severity: 'warning', message: `${Name} is set to show in search, but this floor has no path to guide people along. Draw one with the Path tool.`, target: where, at });
+      else if (near.distanceM > nearestPathLineM(floor, ring) + SEARCH_PAST_M) add({ id: `decor-past-${d.id}`, severity: 'warning', message: `A path runs past ${name}, but its nearest path point is ${Math.round(near.distanceM)} m away, so people are guided past it. Click on the path next to it with the Path tool to add a point.`, target: where, at });
+      else if (near.distanceM > SEARCH_FAR_M) add({ id: `decor-far-${d.id}`, severity: 'warning', message: `${Name} is ${Math.round(near.distanceM)} m from the nearest path point, so people are only guided that close. Bring a path nearer.`, target: where, at });
     }
     const colour = decorColourProblem(theme, d);
     if (colour) add({ id: `decor-colour-${d.id}`, severity: 'warning', message: colour, target: where, at });

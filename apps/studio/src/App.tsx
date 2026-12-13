@@ -5,21 +5,27 @@ import DesignPanel from './design/DesignPanel';
 import PhonePreview from './design/PhonePreview';
 import { sendThemeToPreview } from './design/previewChannel';
 import {
+  addDecor,
   addLandmark,
   addRoom,
   calibrate,
   createStudioDoc,
   defaultTheme,
   exportMap,
+  deleteDecor,
   deleteEdge,
   deleteLandmark,
   deleteNode,
   deleteRoom,
+  gridOf,
   historyInit,
   historyPush,
   historyRedo,
   historyUndo,
   lintFloor,
+  pasteDecor,
+  projectFloors,
+  setGrid,
   setPlanImage,
   suggestDoors,
   acceptDoor,
@@ -36,13 +42,15 @@ import {
   setGpsPoint,
   suggestStickerSpots,
   OUTDOOR_ID,
+  type Decor,
   type History,
   type LintIssue,
   type Point,
   type StudioDoc,
   type Theme,
 } from '@campus-nav/core';
-import StudioMap, { type Context, type Selection, type Tool } from './map/StudioMap';
+import StudioMap, { type Context, type DecorKind, type Selection, type Tool } from './map/StudioMap';
+import { DecorToolOptions, GridBar } from './panels/DecorPanel';
 import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
@@ -72,6 +80,7 @@ const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
   { id: 'door', label: 'Door', key: 'D' },
   { id: 'landmark', label: 'Landmark', key: 'L' },
   { id: 'sticker', label: 'QR sticker', key: 'S' },
+  { id: 'decor', label: 'Decor', key: 'B' },
 ];
 
 type Tab = 'edit' | 'campus' | 'check' | 'route' | 'files' | 'online';
@@ -118,8 +127,12 @@ export default function App() {
   const [showSpots, setShowSpots] = useState(false);
   const [gpsIndex, setGpsIndex] = useState(0);
   const outdoor = doc.floor.id === OUTDOOR_ID;
+  const [decorKind, setDecorKind] = useState<DecorKind>('rect');
+  const [decorPreset, setDecorPreset] = useState('lawn');
+  const clipboard = useRef<{ decor: Decor; floorId: string; pastes: number } | null>(null); // a copied block (works across floors)
 
-  const edit = useCallback((next: StudioDoc) => dispatch({ type: 'edit', doc: next }), []);
+  /** mergeKey: quick changes of the same setting (dragging a slider, typing) are one undo step. */
+  const edit = useCallback((next: StudioDoc, mergeKey?: string) => dispatch({ type: 'edit', doc: next, merge: mergeKey ? { key: mergeKey, now: Date.now() } : undefined }), []);
   const theme = doc.theme ?? defaultTheme;
   const editTheme = useCallback(
     (next: Theme, mergeKey?: string) => (sendThemeToPreview(next), dispatch({ type: 'edit', doc: { ...history.present, theme: next }, merge: mergeKey ? { key: `theme:${mergeKey}`, now: Date.now() } : undefined })),
@@ -133,6 +146,29 @@ export default function App() {
       /* not remembered */
     }
   };
+  const usedDecor = useMemo(() => new Set(projectFloors(doc).flatMap((f) => f.floor.decor.map((d) => d.preset))), [doc.floor.decor, doc.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  const copyDecor = useCallback(
+    (id: string) => {
+      const decor = doc.floor.decor.find((d) => d.id === id);
+      if (!decor) return;
+      clipboard.current = { decor, floorId: doc.floor.id, pastes: 0 };
+      setStatus('Block copied. Press Ctrl+V to paste it, on this floor or another one.');
+    },
+    [doc.floor],
+  );
+  const pasteCopied = useCallback(() => {
+    const c = clipboard.current;
+    if (!c) return;
+    // On its own floor each copy lands one grid square further along; on another floor, in the same place.
+    c.pastes = c.floorId === doc.floor.id ? c.pastes + 1 : 0;
+    const step = Math.max(1, gridOf(doc).spacingM) * c.pastes;
+    const r = pasteDecor(doc, c.decor, step, -step);
+    c.floorId = doc.floor.id;
+    edit(r.doc);
+    setTool('select');
+    setTab('edit');
+    setSelection({ kind: 'decor', id: r.decorId });
+  }, [doc, edit]);
   const usedTypes = useMemo(() => new Set(doc.floor.rooms.map((r) => r.type)), [doc.floor.rooms]);
 
   /** Dev only: the map and look go to the phone app; with no finished map yet, just the look. */
@@ -186,6 +222,12 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         dispatch({ type: 'redo' });
+      } else if (mod && mode === 'map' && e.key.toLowerCase() === 'c' && selection?.kind === 'decor' && window.getSelection()?.isCollapsed !== false) {
+        e.preventDefault();
+        copyDecor(selection.id);
+      } else if (mod && mode === 'map' && e.key.toLowerCase() === 'v' && clipboard.current) {
+        e.preventDefault();
+        pasteCopied();
       } else if (mode === 'design' || nonText) {
         return; // the shortcuts below are for the map
       } else if ((e.key === 'Delete' || (e.key === 'Backspace' && tool === 'select')) && selection) {
@@ -200,17 +242,20 @@ export default function App() {
                 ? deleteEdge(d, selection.id)
                 : selection.kind === 'sticker'
                   ? deleteSticker(d, selection.id)
-                  : deleteLandmark(d, selection.id),
+                  : selection.kind === 'decor'
+                    ? deleteDecor(d, selection.id)
+                    : deleteLandmark(d, selection.id),
         );
         setSelection(null);
       } else if (!mod && !e.altKey) {
         const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
         if (t) setTool(t.id);
+        else if (e.key.toLowerCase() === 'g') edit(setGrid(history.present, { visible: !gridOf(history.present).visible }));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [history.present, selection, tool, edit, mode]);
+  }, [history.present, selection, tool, edit, mode, copyDecor, pasteCopied]);
 
   const onPlan = async (file: File) => {
     const url = URL.createObjectURL(file);
@@ -309,7 +354,7 @@ export default function App() {
             <PhonePreview doc={doc} theme={theme} />
           </main>
           <aside className="min-h-0 overflow-y-auto border-l border-slate-200 bg-white p-4" aria-label="Design">
-            <DesignPanel theme={theme} usedTypes={usedTypes} onChange={editTheme} onSendToPhone={import.meta.env.DEV ? () => void sendToPhone() : undefined} sendStatus={sendStatus} />
+            <DesignPanel theme={theme} usedTypes={usedTypes} usedDecor={usedDecor} onChange={editTheme} onSendToPhone={import.meta.env.DEV ? () => void sendToPhone() : undefined} sendStatus={sendStatus} />
           </aside>
         </div>
       ) : (
@@ -328,6 +373,7 @@ export default function App() {
               <span className="float-right opacity-60">{t.key}</span>
             </button>
           ))}
+          {tool === 'decor' && <DecorToolOptions theme={theme} kind={decorKind} onKind={setDecorKind} preset={decorPreset} onPreset={setDecorPreset} />}
           {tool === 'door' && suggestions.length > 0 && (
             <button
               className="mt-2 rounded bg-emerald-600 px-3 py-2 text-left text-sm font-semibold text-white"
@@ -364,6 +410,19 @@ export default function App() {
             onLandmarkAt={setLandmarkAt}
             onStatus={setStatus}
             context={context}
+            decorKind={decorKind}
+            onDecorDrawn={(shape) => {
+              const r = addDecor(doc, shape, decorPreset);
+              edit(r.doc);
+              setSelection({ kind: 'decor', id: r.decorId });
+              setTab('edit');
+              setStatus('Block added. Change its look on the right, draw another one, or press V to move it.');
+            }}
+            onGridAligned={(d) => {
+              edit(d);
+              setTool('select');
+              setStatus(`Grid turned ${gridOf(d).rotationDeg}° to match the plan.`);
+            }}
             stickerSpots={stickerSpots}
             onStickerAt={placeSticker}
             onStickerMoved={(id, to) => edit(moveSticker(doc, id, to))}
@@ -373,6 +432,7 @@ export default function App() {
               setStatus(`GPS spot ${gpsIndex + 1} set. Now paste its latitude, longitude in the Campus tab.`);
             }}
           />
+          {step !== 'upload' && <GridBar doc={doc} onEdit={edit} aligning={tool === 'grid'} onAlign={() => setTool(tool === 'grid' ? 'select' : 'grid')} />}
           {step === 'upload' && (
             <div className="absolute inset-0 z-[1000] grid place-items-center bg-slate-100/80">
               <div className="max-w-md rounded-lg bg-white p-6 text-center shadow-lg">
@@ -423,7 +483,7 @@ export default function App() {
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {tab === 'edit' && <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} />}
+            {tab === 'edit' && <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} onCopyDecor={copyDecor} />}
             {tab === 'campus' && (
               <CampusPanel
                 doc={doc}

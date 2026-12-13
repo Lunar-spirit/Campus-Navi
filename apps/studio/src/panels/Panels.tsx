@@ -28,6 +28,7 @@ import {
 } from '@campus-nav/core';
 import RoomForm from './RoomForm';
 import { ShaftRoomBox } from './ShaftsPanel';
+import { DecorForm } from './DecorPanel';
 import type { Selection } from '../map/StudioMap';
 import { download } from '../state/storage';
 
@@ -36,7 +37,11 @@ const primary = 'rounded bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-wh
 
 // ── Edit ────────────────────────────────────────────────
 
-export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc; selection: Selection | null; onEdit: (d: StudioDoc) => void; onSelect: (s: Selection | null) => void }) {
+export function EditPanel({ doc, selection, onEdit, onSelect, onCopyDecor }: { doc: StudioDoc; selection: Selection | null; onEdit: (d: StudioDoc, mergeKey?: string) => void; onSelect: (s: Selection | null) => void; onCopyDecor: (id: string) => void }) {
+  if (selection?.kind === 'decor') {
+    const decor = doc.floor.decor.find((d) => d.id === selection.id);
+    if (decor) return <DecorForm key={decor.id} doc={doc} decor={decor} onEdit={onEdit} onCopy={() => onCopyDecor(decor.id)} onDeleted={() => onSelect(null)} />;
+  }
   if (selection?.kind === 'room') {
     const room = doc.floor.rooms.find((r) => r.id === selection.id);
     if (!room) return null;
@@ -152,7 +157,7 @@ export function EditPanel({ doc, selection, onEdit, onSelect }: { doc: StudioDoc
 function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void }) {
   const field = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
   const set = (patch: Partial<StudioDoc>) => onEdit({ ...doc, ...patch });
-  const counts = `${doc.floor.rooms.length} rooms · ${doc.floor.nodes.filter((n) => n.kind !== 'door').length} path points · ${doc.floor.nodes.filter((n) => n.kind === 'door').length} doors · ${doc.floor.landmarks.length} landmarks`;
+  const counts = `${doc.floor.rooms.length} rooms · ${doc.floor.nodes.filter((n) => n.kind !== 'door').length} path points · ${doc.floor.nodes.filter((n) => n.kind === 'door').length} doors · ${doc.floor.landmarks.length} landmarks · ${doc.floor.decor.length} decoration blocks`;
   return (
     <div className="grid gap-3">
       <h2 className="font-semibold">{doc.floor.id === OUTDOOR_ID ? 'Outside' : 'This floor'}</h2>

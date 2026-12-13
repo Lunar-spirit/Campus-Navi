@@ -1,7 +1,7 @@
 // scene.ts — what the map draws for the floor being shown: that floor's rooms and walls on its slab,
 // or outdoors the grounds, walkways and buildings (buildings are drawn and labelled like rooms).
 // Inside, walkways and the other buildings show faintly around the building for orientation.
-import { OUTDOOR_ID, boxOutline, floorSlab, roomStyle, type Campus, type Floor, type Point, type Room, type RoomStyle, type Theme } from '@campus-nav/core';
+import { OUTDOOR_ID, boxOutline, decorCenter, decorLook, floorSlab, pointInPolygon, roomStyle, type Campus, type Decor, type Floor, type Point, type Room, type RoomStyle, type Theme } from '@campus-nav/core';
 
 export const BUILDING_ROOM_PREFIX = 'building:';
 
@@ -50,6 +50,19 @@ export function sceneFor(campus: Campus, floorId: string, theme: Theme): Scene {
   }
   const context = campus.manifest.buildings.filter((b) => b.id !== info?.buildingId && campus.outlines.has(b.id)).map((b) => campus.outlines.get(b.id)!);
   return { floorId, floor, slab: floorSlab(campus, floorId, theme.map.floorMarginM), outdoor: false, paths: walkways(outdoorFloor), context };
+}
+
+/**
+ * Where a decoration block starts and ends in 3D. Blocks under the rooms stand on the floor; blocks
+ * over them stand on top of the room block they are on (a stage in a hall), so they stay visible.
+ */
+export function decorHeights(floor: Floor, theme: Theme, d: Decor): { base: number; top: number } {
+  const { heightM } = decorLook(theme, d);
+  if (d.layer === 'under') return { base: 0, top: heightM };
+  const center = decorCenter(d.shape);
+  const room = floor.rooms.find((r) => pointInPolygon(center, r.polygon));
+  const base = room ? sceneRoomStyle(theme, room).heightM : 0;
+  return { base, top: base + Math.max(heightM, theme.decor.flatThicknessM) };
 }
 
 /** Colours and height of a room in a scene (buildings seen from outside use the outdoor look). */

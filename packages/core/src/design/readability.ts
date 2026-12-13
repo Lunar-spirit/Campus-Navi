@@ -64,7 +64,7 @@ export function decorColourProblem(theme: Theme, d: Decor): string | null {
   if (d.fill === undefined && d.opacity === undefined) return null;
   const look = decorLook(theme, d);
   const color = shownFill(theme, look.fill, look.opacity);
-  const name = decorName(theme, d);
+  const name = decorName(theme, d).replace(/^a /, 'A ');
   if (colorDistance(theme.route.color, color, theme.map.floor) < MIN_ROUTE_DISTANCE) return `${name}: its colour is too close to the route colour, so the route can get lost on it. Pick another colour.`;
   const c = labelContrastOn(theme, color);
   if (d.label && c < TEXT_CONTRAST) return `${name}: its label is hard to read on this colour (contrast ${ratio(c)}, needs ${ratio(TEXT_CONTRAST)}). Pick another colour.`;

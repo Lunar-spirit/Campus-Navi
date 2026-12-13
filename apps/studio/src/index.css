@@ -111,6 +111,26 @@
   opacity: 1;
 }
 
+/* Decoration and the grid */
+.studio-map[data-tool='decor'],
+.studio-map[data-tool='decor'] .leaflet-interactive,
+.studio-map[data-tool='grid'],
+.studio-map[data-tool='grid'] .leaflet-interactive {
+  cursor: crosshair;
+}
+.studio-size {
+  background: var(--studio-accent);
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  box-shadow: none;
+  padding: 1px 6px;
+  font: 700 12px var(--studio-label-font);
+}
+.studio-size::before {
+  display: none;
+}
+
 /* QR stickers: the arrow shows which way the sticker faces */
 .studio-sticker {
   display: grid;

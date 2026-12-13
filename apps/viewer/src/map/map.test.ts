@@ -37,6 +37,32 @@ describe('adapter', () => {
   });
 });
 
+describe('decoration', () => {
+  const block = (id: string, extra: object) => ({ id, preset: 'stage', shape: { kind: 'rect', points: [{ x: 32, y: 13 }, { x: 35, y: 13 }, { x: 35, y: 15 }, { x: 32, y: 15 }] }, ...extra });
+  const scene = floorScene(FloorSchema.parse({ ...floorJson, decor: [block('D1', { layer: 'over' }), block('D2', { layer: 'under', heightM: 0, opacity: 0.5 }), block('D3', { layer: 'over', heightM: 0 })] }), 3);
+  const props = (id: string) => floorSources(scene, defaultTheme).decor.features.find((f) => f.properties!.id === id)!.properties!;
+
+  it('stands on the room it is over, and lies flat under the rooms', () => {
+    const roomHeight = defaultTheme.rooms.types.lab.heightM; // inside 214, the Physics Lab
+    expect(props('D1')).toMatchObject({ base: roomHeight, top: roomHeight + defaultTheme.decor.presets.stage.heightM, fill: defaultTheme.decor.presets.stage.fill });
+    expect(props('D2')).toMatchObject({ base: 0, top: 0, opacity: 0.5 });
+    expect(props('D3').top).toBeCloseTo(roomHeight + defaultTheme.decor.flatThicknessM);
+  });
+
+  it('is drawn under or over the rooms, always under the route, and follows the theme', () => {
+    const order = buildStyle(scene, defaultTheme, false).layers.map((l) => l.id);
+    const is = (a: string, b: string) => expect(order.indexOf(a), `${a} before ${b}`).toBeLessThan(order.indexOf(b));
+    is(LAYERS.decorUnderFill, LAYERS.roomsFill);
+    is(LAYERS.decorGroundFill, LAYERS.rooms3d);
+    is(LAYERS.roomsOutline, LAYERS.decorOverFill);
+    for (const id of [LAYERS.decorOverLine, LAYERS.decor3d]) is(id, 'route-casing');
+    expect(layerVisibility(false)).toMatchObject({ [LAYERS.decorOverFill]: 'visible', [LAYERS.decor3d]: 'none' });
+    expect(layerVisibility(true)).toMatchObject({ [LAYERS.decorUnderFill]: 'none', [LAYERS.decorGroundFill]: 'visible', [LAYERS.decor3d]: 'visible' });
+    const red = resolveTheme({ decor: { presets: { stage: { fill: '#ff0000' } } } });
+    expect(JSON.stringify(buildStyle(scene, red, false).sources.decor)).toContain('#ff0000');
+  });
+});
+
 describe('style built from the theme', () => {
   const findLayer = (style: ReturnType<typeof buildStyle>, id: string) => style.layers.find((l) => l.id === id)!;
 

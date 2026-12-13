@@ -1,17 +1,19 @@
 // LabelLayer.ts — room labels as plain HTML on top of the map: always upright (they never rotate or
 // tilt with the map), need no font downloads (works offline), and are decluttered by priority.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { declutterLabels, polygonCenter, roomMapLabel, type Floor, type Point, type Theme } from '@campus-nav/core';
-import { BUILDING_ROOM_PREFIX, sceneRoomStyle } from './scene';
+import { declutterLabels, decorCenter, decorMapLabel, decorPolygon, polygonCenter, roomMapLabel, type Floor, type Point, type Theme } from '@campus-nav/core';
+import { BUILDING_ROOM_PREFIX, decorHeights, sceneRoomStyle } from './scene';
 import { pxPerMeterAtZoom, toLngLat } from './adapter';
 
 const DECLUTTER_INTERVAL_MS = 120;
+const DECOR_PRIORITY = -1e5; // a big lawn's label never pushes out a room number
 
 interface Label {
   id: string;
   el: HTMLSpanElement;
   center: Point;
   area: number; // m², bigger rooms win ties
+  decor?: boolean; // a decoration block's label
   heightM: number; // block height in 3D (label sits on top)
   width: number;
   height: number;
@@ -45,13 +47,21 @@ export class LabelLayer {
     this.root = document.createElement('div');
     this.root.className = 'room-labels';
     map.getCanvasContainer().appendChild(this.root); // inside the canvas container, below markers
-    this.labels = floor.rooms.map((room) => {
+    const add = (text: string) => {
       const el = document.createElement('span');
       el.className = 'room-label';
-      el.textContent = roomMapLabel(theme, room);
+      el.textContent = text;
       this.root.appendChild(el);
+      return el;
+    };
+    this.labels = floor.rooms.map((room) => {
+      const el = add(roomMapLabel(theme, room));
       return { id: room.id, el, center: polygonCenter(room.polygon), area: polygonArea(room.polygon), heightM: sceneRoomStyle(theme, room).heightM, width: 0, height: 0 };
     });
+    for (const d of floor.decor) {
+      const el = add(decorMapLabel(theme, d));
+      this.labels.push({ id: d.id, el, center: decorCenter(d.shape), area: polygonArea(decorPolygon(d.shape)), decor: true, heightM: decorHeights(floor, theme, d).top, width: 0, height: 0 });
+    }
     this.shown = new Set(this.labels.map((l) => l.id)); // all labels start visible
     map.on('render', this.onRender);
     map.on('moveend', this.onSettled);
@@ -75,6 +85,13 @@ export class LabelLayer {
   setTheme(floor: Floor, theme: Theme): void {
     this.theme = theme;
     for (const l of this.labels) {
+      const decor = l.decor && floor.decor.find((d) => d.id === l.id);
+      if (decor) {
+        l.el.textContent = decorMapLabel(theme, decor);
+        l.heightM = decorHeights(floor, theme, decor).top;
+        l.width = 0;
+        continue;
+      }
       const room = floor.rooms.find((r) => r.id === l.id);
       if (!room) continue;
       l.el.textContent = roomMapLabel(theme, room);
@@ -111,7 +128,7 @@ export class LabelLayer {
     this.lastDeclutter = now;
     const canvas = this.map.getCanvas();
     // Zoomed far out (the whole campus), only building names stay.
-    const candidates = this.labels.map((l, i) => ({ l, i })).filter(({ l }) => zoomOk || l.id.startsWith(BUILDING_ROOM_PREFIX));
+    const candidates = this.labels.map((l, i) => ({ l, i })).filter(({ l }) => l.el.textContent !== '' && (zoomOk || l.id.startsWith(BUILDING_ROOM_PREFIX)));
     const next = candidates.length
       ? declutterLabels(
           candidates.map(({ l, i }) => ({
@@ -120,7 +137,7 @@ export class LabelLayer {
             y: points[i].y,
             width: l.width,
             height: l.height,
-            priority: (this.important.get(l.id) ?? 0) + l.area,
+            priority: (this.important.get(l.id) ?? (l.decor ? DECOR_PRIORITY : 0)) + l.area,
           })),
           this.theme.labels.paddingPx,
           { width: canvas.clientWidth, height: canvas.clientHeight },

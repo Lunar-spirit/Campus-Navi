@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { searchRooms, type Room } from '@campus-nav/core';
 import { iconButton } from './Sheet';
-import { roomPlace } from '../data/floor';
+import { roomPlace, shortTitle } from '../data/floor';
 
 export function StarIcon({ filled }: { filled: boolean }) {
   return (
@@ -35,7 +35,7 @@ export function RoomRow({ room, onPick, favourite, onToggleFavourite, hint }: {
         </span>
       </button>
       {onToggleFavourite && (
-        <button type="button" className={iconButton} aria-label={favourite ? `Remove ${room.label} from favourites` : `Add ${room.label} to favourites`} aria-pressed={favourite} onClick={() => onToggleFavourite(room)}>
+        <button type="button" className={iconButton} aria-label={favourite ? `Remove ${shortTitle(room)} from favourites` : `Add ${shortTitle(room)} to favourites`} aria-pressed={favourite} onClick={() => onToggleFavourite(room)}>
           <StarIcon filled={!!favourite} />
         </button>
       )}

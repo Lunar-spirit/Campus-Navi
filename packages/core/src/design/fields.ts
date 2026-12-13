@@ -282,7 +282,7 @@ export const fontChoices: { label: string; value: string }[] = [
 ];
 
 /** Suggested icons for room types (emoji: they need no downloads). */
-export const iconChoices = ['', '🧪', '🚻', '🍴', '📚', '🚪', '↕', '⇅', '💻', '🏀', '🎭', '🎵', '🩺', '🙏', '☕', '🖨', '🅿', '🔬', '🎨', '🏛', '⭐', 'ℹ'];
+export const iconChoices = ['', '🧪', '🚻', '🍴', '📚', '🚪', '↕', '⇅', '💻', '🏀', '🎭', '🎵', '🩺', '🙏', '☕', '🖨', '🅿', '🔬', '🎨', '🏛', '⭐', 'ℹ', '🌳', '🌷', '⛲', '🎤', '🪑', '🚲', '📍'];
 
 /** Plain names for the built-in room types. */
 export const builtInRoomTypeNames: Record<RoomType, string> = {

@@ -262,7 +262,11 @@ describe('checking decor', () => {
     expect(ids(a.doc).filter((i) => i.includes(a.decorId))).toEqual([]);
     expect(ids(updateDecor(a.doc, a.decorId, { searchable: true }))).toContain(`decor-nolabel-${a.decorId}`);
     expect(ids(updateDecor(a.doc, a.decorId, { fill: defaultTheme.route.color }))).toContain(`decor-colour-${a.decorId}`);
-    const far = moveDecor(updateDecor(a.doc, a.decorId, { searchable: true, label: 'Lawn' }), a.decorId, 0, -30);
+    const middle = addDecor(drawn(), box(8, 11, 12, 13), 'stage'); // beside the middle of the corridor, whose points are at its ends
+    const named = updateDecor(middle.doc, middle.decorId, { searchable: true, label: 'Stage' });
+    expect(ids(named)).toContain(`decor-past-${middle.decorId}`);
+    expect(ids(addPathPoint(named, { x: 10, y: 10 }, null).doc)).not.toContain(`decor-past-${middle.decorId}`);
+    const far = moveDecor(updateDecor(a.doc, a.decorId, { searchable: true, label: 'Lawn' }), a.decorId, 5, -30);
     expect(ids(far)).toContain(`decor-far-${a.decorId}`);
   });
 });

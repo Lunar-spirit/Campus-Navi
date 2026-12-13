@@ -55,7 +55,10 @@ plan image with clicks, check, route test, publish and route on it in the viewer
 Floor 2 with onion skin, auto-linked stairs and a sticker, and route up to it on the phone; also needs the Studio on 5174), `npm run check:design` (every Design control reaches the live preview, presets
 photographed at phone size as `screenshots/design-preset-*.png`, warnings + "Fix for me", room kinds,
 undo, autosave, theme files, look on the phone after sending; also needs the Studio). All need the viewer
-on port 5180. `npm run check:auto` (simulated motion sensors walk a 2-corner route: snaps at corners, arrives, halo,
+on port 5180. `npm run check:decor` (Studio on 5174; starts its own viewer on 5186 reading `/maps/`: grid, snapping,
+lawn and pillars, copy / paste, undo, solid-pillar warning, Design presets, then the same route with and without decoration, 2D / 3D and
+search on the phone; screenshots `decor-*.png`). With a campus in `apps/viewer/.env.local` the 5180 viewer ignores `/maps/`, so
+`check:studio` / `check:design` need `VIEWER_URL` pointing at a viewer started with `VITE_CAMPUS_ID` empty and `VITE_MAPS_URL=/maps/`. `npm run check:auto` (simulated motion sensors walk a 2-corner route: snaps at corners, arrives, halo,
 wrong-turn warning + scan, Next correction, floor tap, iPhone refusal / no sensors → Steps). `npm run check:ar` (pretend
 WebXR phone, `scripts/xr-mock.js`: no AR button without immersive-ar, line up at a sticker, arrows on the route and on the
 floor, walls as boxes, walking moves the route, poor tracking hides arrows, drift logged, exit → same step in 2D, stairs
@@ -138,6 +141,12 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   running. With no finished floor, "Send to the phone app" writes `maps/theme.json` (sample floor in that look).
 - Rooms may use a campus's own kind (`type` = any lowercase id defined in the theme's `rooms.types`, with an
   icon); unknown kinds look like "other" and the linter warns.
+- Decoration: `floor.decor` is its own array (polygon / rect / circle / line), never in the graph and never needing doors. Unset fields follow
+  the block's preset in `theme.decor.presets`; colours are CSS or a link to the theme (`theme:<path>`). Pure code in `decor.ts` and
+  `editor/decorOps.ts`. "Show in search" makes a block a destination at its nearest path point; "Solid" gives a linter warning where a path
+  crosses it and an AR occluder (when it has a height).
+- Studio grid (`editor/grid.ts`): per floor, only after calibration, saved in the Studio project and never published. Snap order: existing
+  corners and walls, then the grid; Alt ignores both. Studio drafts may hold rooms without a door yet (`DraftFloorSchema`); export stays strict.
 - Auto mode: step counting, gyro turn detection and the `AutoTracker` (snaps to route corners, never passes an
   un-turned corner or an unconfirmed floor change, learns step length between corners/scans, halo = uncertainty, missed /
   unexpected turn warnings) are pure in `packages/core/src/motion.ts`; the viewer hook `nav/useAutoTracking.ts` only feeds

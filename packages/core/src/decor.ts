@@ -4,7 +4,7 @@
 import type { Decor, DecorShape, Floor, Point, Room } from './schema';
 import { decorPresetStyle, type Theme } from './theme';
 import { distance } from './graph';
-import { distanceToSegment, pointInPolygon, polygonCenter } from './geometry';
+import { distanceToPolygon, distanceToSegment, polygonCenter, segmentInsidePolygon } from './geometry';
 
 /** A shape with every point moved by `f` (and lengths scaled, e.g. when the plan is calibrated). */
 export function mapDecorShape(shape: DecorShape, f: (p: Point) => Point, scale = 1): DecorShape {
@@ -110,9 +110,9 @@ export function decorMapLabel(theme: Theme, d: Decor): string {
   return [icon, d.label].filter(Boolean).join(' ');
 }
 
-/** What a block is called in messages: “Main lawn”, or its preset's name when it has no label. */
+/** What a block is called in messages: “Main lawn”, or a “Pillar” block when it has no label. */
 export function decorName(theme: Theme, d: Decor): string {
-  return d.label ? `“${d.label}”` : `A “${decorPresetStyle(theme, d.preset).name}” block`;
+  return d.label ? `“${d.label}”` : `a “${decorPresetStyle(theme, d.preset).name}” block`;
 }
 
 /** Colours to offer first: the decoration presets, then the main colours of the map. No repeats. */
@@ -147,8 +147,22 @@ export function nearestPathNode(floor: Floor, d: Pick<Decor, 'shape'>): { nodeId
   let best: { nodeId: string; distanceM: number } | null = null;
   for (const n of floor.nodes) {
     if (n.kind === 'door' || !joined.has(n.id)) continue;
-    const distanceM = pointInPolygon(n, ring) ? 0 : Math.min(...ring.map((a, i) => distanceToSegment(n, a, ring[(i + 1) % ring.length])));
+    const distanceM = distanceToPolygon(n, ring);
     if (!best || distanceM < best.distanceM) best = { nodeId: n.id, distanceM };
+  }
+  return best;
+}
+
+/** How near any path line comes to an outline (0 m when it crosses it; Infinity without paths). Door stubs don't count. */
+export function nearestPathLineM(floor: Floor, ring: Point[]): number {
+  const byId = new Map(floor.nodes.map((n) => [n.id, n]));
+  let best = Infinity;
+  for (const e of floor.edges) {
+    const a = byId.get(e.from);
+    const b = byId.get(e.to);
+    if (!a || !b || a.kind === 'door' || b.kind === 'door') continue;
+    if (segmentInsidePolygon(a, b, ring)) return 0;
+    best = Math.min(best, distanceToPolygon(a, ring), distanceToPolygon(b, ring), ...ring.map((p) => distanceToSegment(p, a, b)));
   }
   return best;
 }

@@ -32,6 +32,8 @@ const scenarios = [
   { name: 'overview', camera: { mode: 'north', threeD: false }, at: 10, click: 'Overview' },
   { name: 'steps-mode', camera: { mode: 'north', threeD: false }, at: 0, navMode: 'steps' },
   { name: 'auto-mode', camera: { mode: 'north', threeD: false }, at: 0, navMode: 'auto' },
+  { name: 'outdoor-lawn-2d', camera: { mode: 'north', threeD: false }, path: 'nav?from=qr:g8te&to=OUT-D001', at: 10 },
+  { name: 'outdoor-lawn-3d', camera: { mode: 'heading', threeD: true }, path: 'nav?from=qr:g8te&to=OUT-D001', at: 22 },
   { name: 'free-mode', camera: { mode: 'free', threeD: true }, at: 14 },
 ];
 

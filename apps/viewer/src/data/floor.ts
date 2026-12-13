@@ -15,6 +15,7 @@ import {
   manifestFiles,
   type Timetable,
   buildCampus,
+  decorPlaces,
   floorName,
   resolveTheme,
   type Campus,
@@ -37,6 +38,7 @@ export let timetable: Timetable | null = null;
 /** Student features the campus turned on (published with the map). */
 export let features = { examLookup: false, reports: false };
 
+let placeIds = new Set<string>(); // searchable decoration blocks (not rooms)
 const themeListeners = new Set<() => void>();
 
 /** Published extras that are not floors: the look and the timetables (their own versioned files). */
@@ -53,10 +55,17 @@ function use(manifest: CampusManifest, floors: Map<string, Floor>, extras: Extra
   themeListeners.forEach((l) => l());
   pickableRooms = [];
   roomFloor = new Map();
+  placeIds = new Set();
   for (const id of campus.order) {
     for (const r of campus.floors.get(id)!.rooms) {
       roomFloor.set(r.id, id);
       if (!r.hidden) pickableRooms.push(r);
+    }
+    // Decoration with "Show in search": a place to walk to, without being a room on the map.
+    for (const p of decorPlaces(campus.floors.get(id)!, theme)) {
+      placeIds.add(p.id);
+      roomFloor.set(p.id, id);
+      pickableRooms.push(p);
     }
   }
 }
@@ -82,8 +91,14 @@ export function showMap(campusJson: unknown, floorJson: unknown | unknown[]): vo
   use(CampusManifestSchema.parse(campusJson), new Map(floors.map((f) => [f.id, f])));
 }
 
-/** How a room is shown in lists: "214 · Physics Lab", or just "201". */
+/** What to call a room in a short sentence: its number, or the name of a searchable landmark. */
+export function shortTitle(room: Room): string {
+  return placeIds.has(room.id) ? room.name! : room.label;
+}
+
+/** How a room is shown in lists: "214 · Physics Lab", or just "201". Landmarks have no number: "Main Lawn". */
 export function roomTitle(room: Room): string {
+  if (placeIds.has(room.id)) return room.name!;
   return room.name ? `${room.label} · ${room.name}` : room.label;
 }
 

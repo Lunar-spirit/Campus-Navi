@@ -3,15 +3,16 @@
 
 import type { FeatureCollection, Feature, Polygon, LineString } from 'geojson';
 import type { StyleSpecification, LayerSpecification } from 'maplibre-gl';
-import { mixColors, segmentFootprint, wallSegments, type Point, type Theme } from '@campus-nav/core';
+import { decorLook, decorPolygon, mixColors, segmentFootprint, wallSegments, type Point, type Theme } from '@campus-nav/core';
 import { toLngLats, toRing } from './adapter';
-import { sceneRoomStyle, type Scene } from './scene';
+import { decorHeights, sceneRoomStyle, type Scene } from './scene';
 
 export const SOURCES = {
   slab: 'floor-slab',
   paths: 'paths',
   context: 'context',
   rooms: 'rooms',
+  decor: 'decor',
   wallLines: 'wall-lines',
   wallBlocks: 'wall-blocks',
   route: 'route',
@@ -28,10 +29,19 @@ export const LAYERS = {
   rooms3d: 'rooms-3d',
   walls3d: 'walls-3d',
   routeFlow: 'route-flow',
+  // Decoration. 2D: everything flat, under or over the rooms. 3D: flat blocks under the rooms stay
+  // painted on the floor, all others become blocks.
+  decorUnderFill: 'decor-under-fill',
+  decorUnderLine: 'decor-under-line',
+  decorOverFill: 'decor-over-fill',
+  decorOverLine: 'decor-over-line',
+  decorGroundFill: 'decor-ground-fill',
+  decorGroundLine: 'decor-ground-line',
+  decor3d: 'decor-3d',
 } as const;
 
-const FLAT_LAYERS = [LAYERS.roomsFill, LAYERS.roomsOutline, LAYERS.walls2d];
-const SOLID_LAYERS = [LAYERS.rooms3d, LAYERS.walls3d];
+const FLAT_LAYERS = [LAYERS.roomsFill, LAYERS.roomsOutline, LAYERS.walls2d, LAYERS.decorUnderFill, LAYERS.decorUnderLine, LAYERS.decorOverFill, LAYERS.decorOverLine];
+const SOLID_LAYERS = [LAYERS.rooms3d, LAYERS.walls3d, LAYERS.decorGroundFill, LAYERS.decorGroundLine, LAYERS.decor3d];
 
 /** Layers to show / hide for 2D or 3D. */
 export function layerVisibility(threeD: boolean): Record<string, 'visible' | 'none'> {
@@ -97,6 +107,35 @@ export function floorSources(scene: Scene, theme: Theme) {
     }),
   };
 
+  const decor: FeatureCollection<Polygon> = {
+    type: 'FeatureCollection',
+    features: floor.decor
+      .map((d) => ({ d, ring: decorPolygon(d.shape) }))
+      .filter(({ ring }) => ring.length >= 3)
+      .map(({ d, ring }) => {
+        const look = decorLook(theme, d);
+        const { base, top } = decorHeights(floor, theme, d);
+        const solid = mixColors(look.fill, theme.map.floor, 1 - look.opacity); // 3D blocks have one opacity for all, so see-through ones blend
+        return {
+          type: 'Feature',
+          properties: {
+            id: d.id,
+            layer: d.layer,
+            fill: look.fill,
+            opacity: look.opacity,
+            outline: look.outline,
+            lineWidth: look.outlineWidthPx,
+            base,
+            top,
+            blockFill: solid,
+            fadedFill: mixColors(solid, theme.map.floor, 1 - theme.fading.opacity),
+            arrivedFill: mixColors(theme.ui.success, theme.map.floor, 0.65),
+          },
+          geometry: { type: 'Polygon', coordinates: [toRing(ring)] },
+        };
+      }),
+  };
+
   const pieces = floor.walls.flatMap((w) => wallSegments(w));
   const wallLines: FeatureCollection<LineString> = {
     type: 'FeatureCollection',
@@ -110,7 +149,7 @@ export function floorSources(scene: Scene, theme: Theme) {
       .map((ring) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } })),
   };
 
-  return { slab: { type: 'FeatureCollection', features: slab } as FeatureCollection<Polygon>, paths, context, rooms, wallLines, wallBlocks };
+  return { slab: { type: 'FeatureCollection', features: slab } as FeatureCollection<Polygon>, paths, context, rooms, decor, wallLines, wallBlocks };
 }
 
 /** Light direction in MapLibre's [radial, azimuth, polar] form. */
@@ -144,10 +183,41 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
   const arrived = ['boolean', ['feature-state', 'arrived'], false]; // destination reached
   const r = theme.route;
 
+  /** A fill and a border layer for the decoration blocks matching a filter. */
+  const flatDecor = (fillId: string, lineId: string, filter: unknown) => [
+    {
+      id: fillId,
+      type: 'fill',
+      source: SOURCES.decor,
+      filter,
+      layout: { visibility: vis[fillId] },
+      paint: {
+        'fill-color': ['case', arrived, ['get', 'arrivedFill'], ['get', 'fill']],
+        'fill-opacity': ['interpolate', ['linear'], fade, 0, ['get', 'opacity'], 1, ['*', ['get', 'opacity'], theme.fading.opacity]],
+      },
+    },
+    {
+      id: lineId,
+      type: 'line',
+      source: SOURCES.decor,
+      filter,
+      layout: { visibility: vis[lineId], 'line-join': 'round' },
+      paint: {
+        'line-color': ['case', arrived, theme.ui.success, ['get', 'outline']],
+        'line-width': ['get', 'lineWidth'],
+        'line-opacity': ['interpolate', ['linear'], fade, 0, 1, 1, theme.fading.opacity],
+      },
+    },
+  ];
+  const under = ['==', ['get', 'layer'], 'under'];
+  const over = ['==', ['get', 'layer'], 'over'];
+
   const layers: LayerSpecification[] = [
     { id: 'background', type: 'background', paint: { 'background-color': theme.map.background } },
     { id: 'floor-slab', type: 'fill', source: SOURCES.slab, paint: { 'fill-color': ['get', 'fill'], 'fill-outline-color': ['get', 'outline'] } },
     { id: 'context', type: 'fill', source: SOURCES.context, paint: { 'fill-color': o.building, 'fill-outline-color': o.buildingOutline, 'fill-opacity': o.contextOpacity } },
+    ...flatDecor(LAYERS.decorUnderFill, LAYERS.decorUnderLine, under),
+    ...flatDecor(LAYERS.decorGroundFill, LAYERS.decorGroundLine, ['all', under, ['==', ['get', 'top'], 0]]),
     {
       id: 'paths-casing',
       type: 'line',
@@ -183,6 +253,7 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
         'line-opacity': ['interpolate', ['linear'], fade, 0, 1, 1, theme.fading.opacity],
       },
     },
+    ...flatDecor(LAYERS.decorOverFill, LAYERS.decorOverLine, over),
     {
       id: LAYERS.walls2d,
       type: 'line',
@@ -200,6 +271,20 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
         'fill-extrusion-color': ['case', arrived, ['get', 'arrivedFill'], ['interpolate', ['linear'], fade, 0, ['get', 'fill'], 1, ['get', 'fadedFill']]],
         'fill-extrusion-height': ['get', 'height'],
         'fill-extrusion-base': 0,
+        'fill-extrusion-opacity': theme.rooms.extrusionOpacity,
+        'fill-extrusion-vertical-gradient': theme.rooms.verticalGradient,
+      },
+    },
+    {
+      id: LAYERS.decor3d,
+      type: 'fill-extrusion',
+      source: SOURCES.decor,
+      filter: ['>', ['get', 'top'], 0],
+      layout: { visibility: vis[LAYERS.decor3d] },
+      paint: {
+        'fill-extrusion-color': ['case', arrived, ['get', 'arrivedFill'], ['interpolate', ['linear'], fade, 0, ['get', 'blockFill'], 1, ['get', 'fadedFill']]],
+        'fill-extrusion-height': ['get', 'top'],
+        'fill-extrusion-base': ['get', 'base'],
         'fill-extrusion-opacity': theme.rooms.extrusionOpacity,
         'fill-extrusion-vertical-gradient': theme.rooms.verticalGradient,
       },
@@ -292,6 +377,7 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       [SOURCES.paths]: { type: 'geojson', data: data.paths },
       [SOURCES.context]: { type: 'geojson', data: data.context },
       [SOURCES.rooms]: { type: 'geojson', data: data.rooms, promoteId: 'id' },
+      [SOURCES.decor]: { type: 'geojson', data: data.decor, promoteId: 'id' },
       [SOURCES.wallLines]: { type: 'geojson', data: data.wallLines },
       [SOURCES.wallBlocks]: { type: 'geojson', data: data.wallBlocks },
       [SOURCES.route]: { type: 'geojson', data: emptyCollection() },

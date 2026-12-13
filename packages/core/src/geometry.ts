@@ -74,6 +74,12 @@ export function pointInPolygon(p: Point, polygon: Point[]): boolean {
   return inside;
 }
 
+/** Distance from p to a filled polygon, in meters (0 inside it). */
+export function distanceToPolygon(p: Point, polygon: Point[]): number {
+  if (pointInPolygon(p, polygon)) return 0;
+  return Math.min(...polygon.map((a, i) => distanceToSegment(p, a, polygon[(i + 1) % polygon.length])));
+}
+
 /** The longest piece of segment a–b that lies inside the polygon (just touching an edge doesn't count), or null. */
 export function segmentInsidePolygon(a: Point, b: Point, polygon: Point[]): { lengthM: number; middle: Point } | null {
   const at = (t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });

@@ -7,6 +7,7 @@
 // Loaded only when AR starts (with three.js), never precached for offline use.
 import * as THREE from 'three';
 import {
+  arDecorBoxes,
   arWallBoxes,
   mapBearingToXr,
   mapToXr,
@@ -165,15 +166,15 @@ export class ArRunner {
       this.walls = null;
     }
     if (al && floor) {
-      const boxes = arWallBoxes(floor);
+      const boxes = [...arWallBoxes(floor), ...arDecorBoxes(floor, this.theme)]; // walls and solid blocks
       const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ colorWrite: false }), Math.max(1, boxes.length));
       mesh.count = boxes.length;
       mesh.renderOrder = -1; // drawn first, so it hides what's behind it
-      const h = this.theme.ar.wallHeightM;
       const thick = Math.max(0.05, this.theme.walls.thicknessM);
       const o = new THREE.Object3D();
       boxes.forEach((b, i) => {
         const c = mapToXr(al, b);
+        const h = b.heightM ?? this.theme.ar.wallHeightM;
         o.position.set(c.x, al.floorY + h / 2, c.z);
         o.rotation.set(0, yawRadiansForXrBearing(mapBearingToXr(al, b.bearingDeg)), 0);
         o.scale.set(thick, h, b.lengthM);

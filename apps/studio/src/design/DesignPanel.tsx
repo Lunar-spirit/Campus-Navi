@@ -14,11 +14,13 @@ import {
 } from '@campus-nav/core';
 import { FieldInput } from './Controls';
 import RoomTypesEditor from './RoomTypesEditor';
+import DecorPresetsEditor from './DecorPresetsEditor';
 import { download } from '../state/storage';
 
 interface Props {
   theme: Theme;
   usedTypes: Set<string>;
+  usedDecor: Set<string>; // decoration presets used on the map
   onChange: (theme: Theme, mergeKey?: string) => void;
   onSendToPhone?: () => void; // dev only
   sendStatus: string;
@@ -39,7 +41,7 @@ function Swatches({ theme }: { theme: Theme }) {
   );
 }
 
-export default function DesignPanel({ theme, usedTypes, onChange, onSendToPhone, sendStatus }: Props) {
+export default function DesignPanel({ theme, usedTypes, usedDecor, onChange, onSendToPhone, sendStatus }: Props) {
   const issues = useMemo(() => checkReadability(theme), [theme]);
   const [open, setOpen] = useState<Set<string>>(() => new Set(['rooms']));
   const [fileError, setFileError] = useState('');
@@ -160,6 +162,7 @@ export default function DesignPanel({ theme, usedTypes, onChange, onSendToPhone,
                 </div>
               ))}
               {g.roomTypes && <RoomTypesEditor theme={theme} usedTypes={usedTypes} onChange={onChange} />}
+              {g.decorPresets && <DecorPresetsEditor theme={theme} used={usedDecor} onChange={onChange} />}
             </div>
           </details>
         ))}
