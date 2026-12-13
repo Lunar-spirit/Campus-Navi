@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { allStickers } from '@campus-nav/core';
+import { LINK_PREFIX } from '../data/campusLink';
 import { campus } from '../data/floor';
 
 /** The live address (VITE_PUBLIC_URL at build time), else the address this page was opened on. */
@@ -15,8 +16,8 @@ export default function DevStickers() {
   const [base, setBase] = useState(defaultBase);
   const [svgs, setSvgs] = useState<Record<string, string>>({});
   const [home, setHome] = useState('');
-  const root = `${base.replace(/\/+$/, '')}/`;
-  const link = (shortId: string) => `${base.replace(/\/+$/, '')}/q/${shortId}`;
+  const root = `${base.replace(/\/+$/, '')}${LINK_PREFIX}/`;
+  const link = (shortId: string) => `${root}q/${shortId}`;
 
   useEffect(() => {
     let alive = true;

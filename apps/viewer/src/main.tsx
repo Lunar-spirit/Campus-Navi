@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { reopenLastCampus } from './data/campusLink';
 import { loadPublishedMap, markAppCached, subscribeTheme, theme } from './data/floor';
 import { applyThemeCssVars } from './theme/cssVars';
 import { PREVIEW, startPreview } from './preview';
@@ -26,6 +27,7 @@ if (import.meta.env.PROD && !PREVIEW && 'serviceWorker' in navigator) {
     },
   });
 }
+if (!PREVIEW && reopenLastCampus()) await new Promise(() => undefined); // the page is changing
 if (PREVIEW) await startPreview();
 else await loadPublishedMap();
 applyThemeCssVars(theme);

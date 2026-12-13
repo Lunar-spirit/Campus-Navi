@@ -1,13 +1,15 @@
 // saved.ts — recent destinations and favourites, kept on the phone (localStorage).
 // Storage can be blocked (private mode): every access is wrapped so the app keeps working.
 
+import { campusKey } from './campusLink';
+
 export interface KeyValueStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-const RECENTS_KEY = 'campus-nav:recents';
-const FAVOURITES_KEY = 'campus-nav:favourites';
+const RECENTS_KEY = campusKey('campus-nav:recents');
+const FAVOURITES_KEY = campusKey('campus-nav:favourites');
 export const MAX_RECENTS = 5;
 
 function read(store: KeyValueStore | undefined, key: string): string[] {

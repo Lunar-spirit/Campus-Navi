@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { primaryButton, secondaryButton } from '../components/Sheet';
-import { stickerIdFromScan } from '../router';
+import { CAMPUS_ID, openOnCampus } from '../data/campusLink';
+import { campusFromScan, stickerIdFromScan } from '../router';
 
 interface Props {
   title: string; // e.g. "Scan the nearest sticker"
@@ -66,7 +67,9 @@ export default function Scanner({ title, onScanned, onClose, onSearchInstead }: 
           }
           doneRef.current = true;
           await stop(); // release the camera before moving on
-          onScanned(id);
+          const other = campusFromScan(text);
+          if (other && other !== CAMPUS_ID) openOnCampus(other, id); // a sticker of another college
+          else onScanned(id);
         },
         () => {
           /* no code in this frame */

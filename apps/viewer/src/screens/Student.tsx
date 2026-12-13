@@ -3,9 +3,10 @@
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { highlightedClass, todaysClasses, type Room, type Timetable } from '@campus-nav/core';
 import Sheet, { iconButton, primaryButton, secondaryButton } from '../components/Sheet';
+import { campusKey } from '../data/campusLink';
 import { examLookup, submitReport, type ExamAnswer } from '../data/storage';
 
-const SECTION_KEY = 'campus-nav:section';
+const SECTION_KEY = campusKey('campus-nav:section');
 const readSection = () => {
   try {
     return localStorage.getItem(SECTION_KEY);

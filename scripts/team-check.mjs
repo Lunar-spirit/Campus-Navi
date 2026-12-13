@@ -153,12 +153,18 @@ try {
   // Both start at the same second: the one who was later gets the change taken back.
   await floor(editor, 'B1-F1');
   await look(editor);
+  let arrive;
+  const slow = new Promise((done) => (arrive = done)); // the editor's news is slow, so the change is made before it
+  const hold = (r) => slow.then(() => r.fallback()).catch(() => undefined);
+  await editor.context().route('**/rpc/team_status', hold);
   await floor(owner, 'B1-F1');
   await drawBlock(owner, { x: 1, y: -3 }, { x: 5, y: -1 });
   await owner.getByText(/You’re editing Main Block, Floor 1/).waitFor();
   const before = await decorOn(editor, 'B1-F1');
   await drawBlock(editor, { x: 6, y: -3 }, { x: 9, y: -1 });
+  arrive();
   await said(editor, /Your change was taken back/);
+  await editor.context().unroute('**/rpc/team_status', hold);
   check('a change made before the message arrived is taken back', (await decorOn(editor, 'B1-F1')) === before);
   await editor.screenshot({ path: 'screenshots/team-lock-late.png' });
   await editor.getByRole('button', { name: 'OK', exact: true }).click();
@@ -337,6 +343,107 @@ try {
   await boss.screenshot({ path: 'screenshots/team-colleges.png' });
   check('the platform owner allows student data, per college', (await sb.admin('select id, student_data_allowed as ok from public.campuses order by id')).map((c) => `${c.id}:${c.ok}`).join() === 'city-college:false,hill-college:true');
   await Promise.all([boss, viewer].map((p) => p.context().close()));
+
+  // ── Phones: one app, every college at its own address ──
+  const phoneContext = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  await phoneContext.route(`${SB}/**`, sb.handle);
+  const phone = (page = await phoneContext.newPage());
+  phone.on('pageerror', (e) => errors.push(`phone: ${e.message}`));
+  const open = async (path) => {
+    await phone.goto(new URL(path, VIEWER).href);
+    await phone.locator('#root > *').first().waitFor();
+  };
+  const at = () => new URL(phone.url()).pathname + new URL(phone.url()).search;
+  const saved = () => phone.evaluate(() => Object.fromEntries(Object.entries(localStorage).filter(([k]) => k.includes('recents'))));
+  await open(`/q/${ours[0]}`);
+  await phone.getByText('You are here').first().waitFor();
+  check('a sticker printed before there were several colleges still works', at() === `/q/${ours[0]}`, at());
+  await open(`/c/city-college/q/${ours[0]}`);
+  await phone.getByText('You are here').first().waitFor();
+  check('… and so does the same sticker with the college in the link', at() === `/c/city-college/q/${ours[0]}`, at());
+  await open(`/q/${theirs[0]}`);
+  await phone.waitForURL(/hill-college/);
+  await phone.getByText('You are here').first().waitFor();
+  check('another college’s sticker opens that college’s map', at() === `/c/hill-college/q/${theirs[0]}`, at());
+  await phone.locator('.room-label').first().waitFor();
+  await phone.waitForTimeout(1500);
+  await phone.screenshot({ path: 'screenshots/team-phone-hill.png' });
+  await phone.getByRole('searchbox').or(phone.getByRole('combobox')).or(phone.getByPlaceholder(/search/i)).first().fill('214');
+  await phone.getByRole('button', { name: /214/ }).first().click();
+  await phone.waitForURL(/\/nav\?/);
+  check('every next screen stays on that college', at().startsWith('/c/hill-college/nav?'), at());
+  await phone.waitForTimeout(1500);
+  await phone.screenshot({ path: 'screenshots/team-phone-hill-nav.png' });
+  await open('/');
+  check('recent rooms are kept per college', Object.keys(await saved()).join() === 'campus-nav:recents:hill-college', JSON.stringify(await saved()));
+  const folders = async () => [...new Set(await phone.evaluate(async () => (await (await caches.open('campus-nav-maps')).keys()).map((r) => r.url.split('/').at(-2))))].sort().join();
+  check('both colleges’ maps stay saved for offline use', (await folders()) === 'city-college,hill-college', await folders());
+  await open('/c/nowhere-college/');
+  await phone.getByText('No map for “nowhere-college” yet').waitFor();
+  check('an unknown college says so instead of showing another map', true);
+  await phone.screenshot({ path: 'screenshots/team-phone-unknown.png' });
+  await open('/q/zzzz99');
+  await phone.getByText('Sticker not recognised').waitFor();
+  check('an unknown sticker is still not recognised', at() === '/q/zzzz99', at());
+  await phoneContext.close();
+
+  // ── Practice floor, as a newcomer would do it: read the card, click where it points ──
+  const learner = (page = await computer('learner'));
+  await learner.goto(STUDIO);
+  await learner.getByRole('button', { name: 'Draw without a plan' }).click();
+  const guide = learner.getByRole('region', { name: 'Guide for Floor 1' });
+  check('a new floor starts with a guide', (await guide.innerText()).includes('Choose Room and click each corner'));
+  await learner.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: /^QR sticker/ }).hover();
+  await learner.waitForTimeout(800);
+  check('tools explain themselves', await learner.getByRole('tooltip').filter({ hasText: 'Click the wall where the sticker will hang' }).isVisible());
+  await learner.screenshot({ path: 'screenshots/team-guide.png' });
+  await learner.getByRole('button', { name: 'Practise' }).click();
+  const card = learner.getByRole('region', { name: 'Practice' });
+  await card.waitFor();
+  /** Clicks on the practice plan at an image pixel. */
+  const px = async (x, y) => clickAt(learner, await learner.evaluate(([a, b]) => ((s) => ({ x: a * s, y: (800 - b) * s }))(window.__studioDoc.calibration.metersPerPixel), [x, y]));
+  const task = () => card.locator('[aria-current=step]').innerText();
+  const choose = (name) => card.getByRole('button', { name }).click();
+  const order = [await task()];
+  await learner.waitForTimeout(500);
+  await learner.screenshot({ path: 'screenshots/team-practice-start.png' });
+  await choose('Choose Calibrate');
+  await px(100, 740);
+  await px(600, 740);
+  await learner.getByLabel(/How long is this wall/).fill('10');
+  await learner.getByRole('button', { name: 'Set scale' }).click();
+  for (const [label, l, r] of [['101', 100, 400], ['102', 400, 700]]) {
+    await learner.waitForTimeout(100);
+    order.push(await task());
+    for (const [x, y] of [[l, 100], [r, 100], [r, 340], [l, 340], [l, 100]]) await px(x, y);
+    const form = learner.getByRole('dialog', { name: 'New room' });
+    await form.getByLabel(/^Label/).fill(label);
+    await form.getByRole('button', { name: 'Add room' }).click();
+    if (label === '101') await learner.screenshot({ path: 'screenshots/team-practice-room.png' });
+  }
+  order.push(await task());
+  await choose('Choose Path');
+  await px(150, 400);
+  await px(1050, 400);
+  await learner.keyboard.press('Enter');
+  order.push(await task());
+  await choose('Choose Door');
+  await learner.getByRole('button', { name: /^Accept all 2 doors/ }).click();
+  order.push(await task());
+  await choose('Choose QR sticker');
+  await px(330, 340);
+  order.push(await task());
+  await learner.screenshot({ path: 'screenshots/team-practice-check.png' });
+  await learner.getByRole('tab', { name: /^Route test/ }).click();
+  await learner.getByLabel('Route from').selectOption({ label: '101' });
+  await learner.getByLabel('Route to').selectOption({ label: '102' });
+  await learner.getByRole('button', { name: 'Show route' }).click();
+  await card.getByText('Well done!').waitFor({ timeout: 5000 });
+  check('the practice floor can be finished step by step', order.join() === 'Set the scale,Draw room 101,Draw room 102,Draw the corridor,Add the doors,Place a QR sticker,Try a route', order.join());
+  await learner.screenshot({ path: 'screenshots/team-practice-done.png' });
+  await card.getByRole('button', { name: 'Back to my map' }).click();
+  await learner.getByRole('button', { name: 'Draw without a plan' }).waitFor();
+  check('practice never touches the real map', (await learner.evaluate(() => window.__studioDoc.floor.rooms.length + window.__studioDoc.floor.nodes.length)) === 0);
 } catch (e) {
   check('no unexpected failure', false, String(e?.stack ?? e).split('\n').filter((l) => !l.includes('node_modules')).slice(0, 9).join(' ¦ '));
   await page?.screenshot({ path: 'screenshots/team-failure.png' }).catch(() => {});

@@ -4,6 +4,7 @@
 // serves, and "Clear cache and reload".
 import { useEffect, useState } from 'react';
 import { CampusManifestSchema } from '@campus-nav/core';
+import { LINK_CAMPUS } from '../data/campusLink';
 import { MANIFEST_URL, MAPS_BASE, MAP_CACHE, MAP_CONFIGURED, campus, mapProblem, mapSource, type MapSource } from '../data/floor';
 import { navigate } from '../router';
 import { primaryButton, secondaryButton } from '../components/Sheet';
@@ -116,6 +117,7 @@ export default function DevInfo() {
       <dl className="mt-3">
         <Row label="VITE_SUPABASE_URL set at build time" value={env.VITE_SUPABASE_URL?.trim() ? `yes (${new URL(env.VITE_SUPABASE_URL).host})` : 'no'} testId="info-supabase" bad={!env.VITE_SUPABASE_URL?.trim()} />
         <Row label="VITE_CAMPUS_ID set at build time" value={env.VITE_CAMPUS_ID?.trim() ? `yes: ${env.VITE_CAMPUS_ID.trim()}` : 'no'} testId="info-campus" bad={!env.VITE_CAMPUS_ID?.trim()} />
+        <Row label="Campus named in the link" value={LINK_CAMPUS ?? 'none (the campus set at build time)'} testId="info-link-campus" />
         {env.VITE_MAPS_URL?.trim() && <Row label="VITE_MAPS_URL (used instead of Supabase)" value={env.VITE_MAPS_URL.trim()} />}
         <Row label="Manifest URL it loads" value={MANIFEST_URL} testId="info-manifest-url" />
         <Row label="At that URL right now" value={live?.text ?? 'checking…'} testId="info-live" bad={!!live && !live.ok} />

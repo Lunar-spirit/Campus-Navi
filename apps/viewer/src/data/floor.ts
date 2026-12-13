@@ -7,6 +7,7 @@
 // first (a new publish shows at once); offline or on a very weak signal the copy saved last time opens
 // instead, and a newer map is downloaded completely before "New map available" is offered. With a
 // campus configured (VITE_CAMPUS_ID / VITE_MAPS_URL) the sample is never shown in its place.
+import { LINK_CAMPUS } from './campusLink';
 import { mapsBase, mapsConfigured } from './mapsBase';
 import {
   CampusManifestSchema,
@@ -110,9 +111,9 @@ const USE_SAMPLE_KEY = 'campus-nav:use-sample'; // set by tests to ignore publis
 export const MAP_CACHE = 'campus-nav-maps';
 const base = import.meta.env.BASE_URL;
 const env = import.meta.env;
-export const MAPS_BASE = mapsBase(env.VITE_MAPS_URL, base, { url: env.VITE_SUPABASE_URL, campusId: env.VITE_CAMPUS_ID }); // see mapsBase.ts
-/** A campus was set at build time (VITE_MAPS_URL, or VITE_SUPABASE_URL + VITE_CAMPUS_ID). */
-export const MAP_CONFIGURED = mapsConfigured(env.VITE_MAPS_URL, { url: env.VITE_SUPABASE_URL, campusId: env.VITE_CAMPUS_ID });
+export const MAPS_BASE = mapsBase(env.VITE_MAPS_URL, base, { url: env.VITE_SUPABASE_URL, campusId: env.VITE_CAMPUS_ID }, LINK_CAMPUS); // see mapsBase.ts
+/** A campus is named in the link, or was set at build time (VITE_MAPS_URL, or VITE_SUPABASE_URL + VITE_CAMPUS_ID). */
+export const MAP_CONFIGURED = !!LINK_CAMPUS || mapsConfigured(env.VITE_MAPS_URL, { url: env.VITE_SUPABASE_URL, campusId: env.VITE_CAMPUS_ID });
 const mapUrl = (file: string) => new URL(`${MAPS_BASE}${encodeURIComponent(file)}`, location.href).href;
 /** The manifest phones read first. */
 export const MANIFEST_URL = mapUrl('campus.json');
@@ -148,6 +149,7 @@ async function loadAll(get: (file: string) => Promise<Response | undefined>): Pr
   if (!(res.headers.get('content-type') ?? '').includes('json')) throw new Error('campus.json is not JSON (nothing is published at this address)');
   const responses = new Map<string, Response>([['campus.json', res.clone()]]);
   const manifest = CampusManifestSchema.parse(await res.json());
+  if (LINK_CAMPUS && manifest.campusId !== LINK_CAMPUS) throw new Error(`the map here is for “${manifest.campusId}”, not “${LINK_CAMPUS}”`);
   const floors = new Map<string, Floor>();
   const extras: Extras = {};
   await Promise.all(
@@ -157,7 +159,10 @@ async function loadAll(get: (file: string) => Promise<Response | undefined>): Pr
       responses.set(file, r.clone());
       const json: unknown = await r.json();
       if (file === manifest.themeFile) extras.theme = json;
-      else if (file === manifest.timetableFile) extras.timetable = TimetableSchema.parse(json);
+      else if (file === manifest.timetableFile) {
+        // Only files with this name are checked against the student-data switch on the server.
+        if (/^timetable\./.test(file)) extras.timetable = TimetableSchema.parse(json);
+      }
       else {
         const f = FloorSchema.parse(json);
         floors.set(f.id, f);
@@ -201,7 +206,9 @@ async function saveToCache(loaded: Loaded): Promise<void> {
   }
   await cache.put(mapUrl('campus.json'), loaded.responses.get('campus.json')!.clone());
   keep.add(mapUrl('campus.json'));
-  for (const req of await cache.keys()) if (!keep.has(req.url)) await cache.delete(req);
+  // Only this campus's old files: the maps of other colleges stay saved.
+  const folder = new URL(MAPS_BASE, location.href).href;
+  for (const req of await cache.keys()) if (req.url.startsWith(folder) && !keep.has(req.url)) await cache.delete(req);
 }
 
 async function fromCache(): Promise<Loaded | null> {
@@ -298,7 +305,7 @@ export async function loadPublishedMap(): Promise<MapSource> {
   mapProblem = errorText(result.error);
   console.warn(`The published map could not be loaded from ${MANIFEST_URL}: ${mapProblem}`);
   // A configured campus never shows the sample as if it were its map (development keeps it, for the checks).
-  if (MAP_CONFIGURED && !import.meta.env.DEV) return (mapSource = 'missing');
+  if (LINK_CAMPUS || (MAP_CONFIGURED && !import.meta.env.DEV)) return (mapSource = 'missing');
   await loadPublishedTheme();
   mapCached = true; // the sample is part of the app
   refreshOffline();

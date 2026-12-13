@@ -34,6 +34,7 @@ import { useTheme } from './theme/useTheme';
 import { PREVIEW, PREVIEW_3D } from './preview';
 import { addRecent, loadFavourites, loadRecents, toggleFavourite } from './data/saved';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
+import { useStickerLookup } from './hooks/useStickerLookup';
 import { useNavEngine } from './nav/useNavEngine';
 import { useDeviceHeading } from './nav/useDeviceHeading';
 import { motionNeedsPermission, requestMotionPermission, useAutoTracking } from './nav/useAutoTracking';
@@ -198,6 +199,7 @@ function Viewer() {
   const start = resolveStart(fromRef);
   const dest = findPickable(toId);
   const stickerUnknown = !!fromRef?.startsWith('qr:') && !start;
+  const stickerLookup = useStickerLookup(stickerUnknown ? fromRef!.slice(3) : null);
   const roomUnknown = !!toId && !dest;
 
   // Route → steps (first step relative to the sticker you face) → track.
@@ -566,8 +568,8 @@ function Viewer() {
     sheet = (
       <Message
         ref={sheetRef}
-        title="Sticker not recognised"
-        text="This sticker isn’t on the map. It may be old or from another building. Scan another sticker nearby, or search for where you want to go."
+        title={stickerLookup ? 'Looking for this sticker…' : 'Sticker not recognised'}
+        text={stickerLookup ? 'It isn’t on this map. Checking whether it belongs to another college.' : `This sticker isn’t on the map. It may be old or from another building. Scan another sticker nearby, or search for where you want to go.`}
         primary={{ label: 'Scan another sticker', onClick: () => setScanFor('start') }}
         secondary={{ label: 'Search instead', onClick: () => navigate({ name: 'home', from: null }, true) }}
       />

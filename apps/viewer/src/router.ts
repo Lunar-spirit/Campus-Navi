@@ -10,8 +10,12 @@
 //   /timetable             my section's classes today, with Navigate (no login)
 //   /exam                  exam hall and seat lookup (when the campus turned it on)
 //   /report?room=…         report wrong info (anonymous)
+// Any of them may start with /c/<campus>/ (e.g. /c/city-college/q/a3f9): that college's map. Without it: the
+// app's own campus, so links and stickers from before there were several keep working.
 // A start is "qr:<shortId>" (a sticker) or a room id ("I'm at room 201").
 import { useEffect, useState } from 'react';
+import { splitCampusPath } from '@campus-nav/core';
+import { LINK_PREFIX } from './data/campusLink';
 
 export type Screen =
   | { name: 'home'; from: string | null }
@@ -28,7 +32,7 @@ export type Screen =
 
 export function parseLocation(pathname: string, search: string): Screen {
   const params = new URLSearchParams(search);
-  const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = splitCampusPath(pathname).rest.replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'q' && parts[1]) return { name: 'sticker', shortId: parts[1].toLowerCase() };
   if (parts[0] === 'to' && parts[1]) return { name: 'to', roomId: parts[1] };
   if (parts[0] === 'nav' && params.get('from') && params.get('to')) return { name: 'nav', from: params.get('from')!, to: params.get('to')! };
@@ -42,7 +46,12 @@ export function parseLocation(pathname: string, search: string): Screen {
   return { name: 'home', from: params.get('from') };
 }
 
-export function pathFor(screen: Screen): string {
+/** The link to a screen, on the campus this page shows. */
+export function pathFor(screen: Screen, prefix = LINK_PREFIX): string {
+  return prefix + screenPath(screen);
+}
+
+function screenPath(screen: Screen): string {
   switch (screen.name) {
     case 'home':
       return screen.from ? `/?from=${encodeURIComponent(screen.from)}` : '/';
@@ -67,6 +76,12 @@ export function pathFor(screen: Screen): string {
     case 'report':
       return screen.room ? `/report?room=${encodeURIComponent(screen.room)}` : '/report';
   }
+}
+
+/** The campus named in a scanned link (…/c/city-college/q/a3f9), or null. */
+export function campusFromScan(text: string): string | null {
+  const m = text.trim().match(/^https?:\/\/[^/]+(\/c\/[^?#]+)/i);
+  return m ? splitCampusPath(m[1]).campus : null;
 }
 
 /** The sticker short ID inside a scanned QR text: a full link (…/q/a3f9) or just the ID. */

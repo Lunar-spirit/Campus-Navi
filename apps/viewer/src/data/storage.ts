@@ -1,6 +1,6 @@
 // storage.ts — ALL of the viewer's database calls (CLAUDE.md: one storage file per app). Visitors
-// never sign in and can't read any table: they may only call two rate-limited database functions,
-// exam_lookup and submit_report (supabase/migrations). Plain fetch keeps the first load small.
+// never sign in and can't read any table: they may only call three database functions,
+// exam_lookup and submit_report (rate limited) and sticker_campus (supabase/migrations). Plain fetch keeps the first load small.
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '') ?? '';
 const KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
 
@@ -16,6 +16,9 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   if (!res.ok) throw new Error(res.status >= 500 ? 'The server had a problem. Try again in a minute.' : `Request refused (${res.status}).`);
   return (await res.json()) as T;
 }
+
+/** The college a sticker belongs to (stickers are unique across all of them), or null. */
+export const stickerCampus = (shortId: string) => rpc<string | null>('sticker_campus', { p_short: shortId });
 
 export type ExamAnswer =
   | { status: 'ok'; hall: string; seat: string; exam: string }
