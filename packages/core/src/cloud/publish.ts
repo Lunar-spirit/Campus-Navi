@@ -27,7 +27,7 @@ export function buildPublication(input: PublishInput): { manifest: CampusManifes
   const exported: ExportedMap = {
     ...input.exported,
     campus: { ...input.exported.campus, campusId },
-    floors: input.exported.floors.map((f) => ({ ...f, floor: { ...f.floor, campusId } })),
+    floors: input.exported.floors.map((f) => ({ ...f, floor: { ...f.floor, campusId, qrRecords: f.floor.qrRecords.map((q) => ({ ...q, campusId })) } })),
   };
   const { campus, files } = versionedFiles(exported, version);
   const { theme, ...rest } = campus;

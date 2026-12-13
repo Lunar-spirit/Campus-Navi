@@ -61,3 +61,6 @@ export * from './stickers';
 
 // Section timetables, CSV imports (rooms, timetables, exam seating) and the files a publish uploads.
 export * from './cloud';
+
+// Several people on one campus and several campuses: merging, visual differences, checklist, practice floor.
+export * from './team';
