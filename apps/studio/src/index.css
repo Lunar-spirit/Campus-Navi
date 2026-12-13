@@ -196,3 +196,36 @@
   font-weight: 700;
   font-size: 12px;
 }
+
+/* Explanations on tools and tabs: after a short rest of the mouse, or at once with the keyboard */
+.studio-tip__text {
+  visibility: hidden;
+  opacity: 0;
+}
+.studio-tip:hover > .studio-tip__text {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.1s 0.5s, visibility 0s 0.5s;
+}
+.studio-tip:has(:focus-visible) > .studio-tip__text {
+  visibility: visible;
+  opacity: 1;
+}
+.studio-tip:active > .studio-tip__text {
+  visibility: hidden;
+}
+
+/* Practice floor: where to draw next */
+.studio-hint {
+  animation: studio-hint 1.2s ease-in-out infinite alternate;
+}
+@keyframes studio-hint {
+  to {
+    stroke-opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-hint {
+    animation: none;
+  }
+}

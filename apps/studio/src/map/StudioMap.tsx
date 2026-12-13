@@ -73,6 +73,7 @@ interface Props {
   onStickerMoved: (shortId: string, to: Point) => void;
   onGpsAt: (at: Point) => void;
   readOnly?: boolean; // look and select only (someone else is editing this floor)
+  hint?: Point[]; // where to draw next (practice floor)
   decorKind: DecorKind; // the shape the Decor tool draws
   onDecorDrawn: (shape: DecorShape) => void;
   onGridAligned: (doc: StudioDoc) => void;
@@ -93,6 +94,7 @@ const UI = {
   building: theme.outdoor.buildingOutline,
   buildingFill: theme.outdoor.building,
   gps: theme.outdoor.gpsColor,
+  hint: theme.route.destinationColor,
   grid: theme.ui.primary,
   gridOpacity: theme.outdoor.contextOpacity,
 };
@@ -286,6 +288,13 @@ export default function StudioMap(props: Props) {
       if (g) L.marker(toLatLng(g), { icon: divIcon('studio-gps', 22, String(i + 1)), interactive: false, keyboard: false }).addTo(group);
     });
   }, [props.context]);
+
+  // ── Where to draw next (practice floor) ──
+  useEffect(() => {
+    if (!props.hint) return;
+    const line = L.polyline(toLatLngs(props.hint), { color: UI.hint, weight: 8, opacity: 0.8, dashArray: '2 14', interactive: false, className: 'studio-hint' }).addTo(mapRef.current!);
+    return () => void line.remove();
+  }, [props.hint]);
 
   // ── Content (redrawn on every change; a floor has at most a few hundred shapes) ──
   useEffect(() => {

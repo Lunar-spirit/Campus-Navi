@@ -41,7 +41,7 @@ const presetList = (theme: Theme) => Object.entries(theme.decor.presets).map(([i
 /** Under the tool buttons while the Decor tool is on: which shape, and which preset it starts from. */
 export function DecorToolOptions({ theme, kind, onKind, preset, onPreset }: { theme: Theme; kind: DecorKind; onKind: (k: DecorKind) => void; preset: string; onPreset: (p: string) => void }) {
   return (
-    <div className="mt-2 grid w-32 gap-2 border-t border-slate-200 pt-2">
+    <div className="col-span-full mt-2 grid max-w-32 gap-2 border-t border-slate-200 pt-2">
       <div className="grid grid-cols-4 gap-1" role="group" aria-label="Shape">
         {KINDS.map((k) => (
           <button key={k.id} aria-pressed={kind === k.id} aria-label={k.label} title={k.label} onClick={() => onKind(k.id)} className={`rounded py-1 text-base leading-none ${kind === k.id ? 'bg-slate-800 text-white' : 'bg-slate-100 hover:bg-slate-200'}`}>

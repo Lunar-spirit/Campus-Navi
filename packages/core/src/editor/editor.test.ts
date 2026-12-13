@@ -60,6 +60,16 @@ function tracedFloor(): StudioDoc {
   return generateWalls(d);
 }
 
+it('several doors on one corridor line can be accepted together', () => {
+  let d = createStudioDoc();
+  for (const [i, x] of [0, 4, 8].entries()) d = addRoom(d, rect(x, 0, x + 4, 4), details(String(i + 1))).doc;
+  const p = addPathPoint(d, { x: 0.5, y: 5 }, null);
+  d = addPathPoint(p.doc, { x: 11.5, y: 5 }, p.nodeId).doc;
+  for (const s of suggestDoors(d)) d = acceptDoor(d, s).doc;
+  expect(d.floor.rooms.map((r) => r.doorNodes.length)).toEqual([1, 1, 1]);
+  expect(d.floor.edges).toHaveLength(4 + 3); // the corridor in four parts, and a line to each door
+});
+
 describe('stable IDs', () => {
   it('hands out new numbers and never reuses one after a delete', () => {
     let d = createStudioDoc({ floorId: 'B1-F2' });

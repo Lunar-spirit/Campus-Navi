@@ -1,0 +1,23 @@
+// tips.ts — what each tool and tab is for, for people who have never drawn a map.
+import type { Tool } from '../map/StudioMap';
+import type { TipText } from './Tip';
+
+export const TOOL_TIPS: Partial<Record<Tool, TipText>> = {
+  select: { title: 'Select / move', text: 'Click anything to see and change it on the right. Drag corners, points, doors and stickers to move them.', example: 'Delete removes what is selected.' },
+  calibrate: { title: 'Calibrate', text: 'Tells the Studio how big the plan really is. Do this once, before drawing.', example: 'Measure one corridor wall with a tape, click its two ends, type the length.' },
+  room: { title: 'Room', text: 'Click each corner of a room. Click the first corner again to finish, then type its number.', example: 'Stairs and lifts are rooms too: choose that type.' },
+  path: { title: 'Path', text: 'Click along the middle of the corridors. Routes follow these lines.', example: 'Start on an existing line to join it. Enter ends the path.' },
+  door: { title: 'Door', text: 'Joins a room to the corridor. The Studio suggests doors; accept them or click a wall yourself.', example: 'Every room needs at least one.' },
+  landmark: { title: 'Landmark', text: 'Names something people can see, used in the directions.', example: '“Turn left at the water cooler.”' },
+  sticker: { title: 'QR sticker', text: 'Click the wall where the sticker will hang. Scanning it tells a phone where it is and which way it faces.', example: 'Good spots: by the stairs, at entrances, where corridors meet.' },
+  decor: { title: 'Decor', text: 'Lawns, pillars, parking, floor markings: things that make the map look like the place. They never change routes.', example: 'Give one a name and turn on “Show in search” to make it a destination.' },
+};
+
+export const TAB_TIPS: Record<string, TipText> = {
+  edit: { title: 'Edit', text: 'Details of what is selected on the map: a room’s number, name and type, a path’s settings, a block’s colour.' },
+  campus: { title: 'Campus', text: 'Everything that joins floors: stairs, lifts, entrances, building positions, GPS points and the sticker list.' },
+  check: { title: 'Check', text: 'Finds mistakes a visitor would run into, such as a room no route can reach. Red ones must be fixed before publishing.' },
+  route: { title: 'Route test', text: 'Pick two rooms and see the route and the directions a visitor gets.' },
+  files: { title: 'Files', text: 'Keep a copy of the project on this computer, or open one.' },
+  online: { title: 'Online', text: 'Save for the whole team, see who changed what, send for review, and publish to phones.' },
+};

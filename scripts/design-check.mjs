@@ -44,7 +44,7 @@ const viewerTheme = async () => (await frame()).evaluate(() => window.__campusTh
 const studioTheme = () => page.evaluate(() => window.__studioDoc.theme ?? null);
 const waitPreviewReady = async () => {
   const f = await frame();
-  await f.waitForFunction(() => window.__map?.isStyleLoaded() && document.querySelector('.room-label'), null, { timeout: 20000 });
+  await f.waitForFunction(() => window.__map?.getStyle()?.layers.length > 3 && document.querySelector('.room-label'), null, { timeout: 20000 });
   return f;
 };
 
@@ -226,7 +226,7 @@ const phoneShot = async (theme, url, file, settleMs) => {
   let fr;
   for (let i = 0; i < 300 && !fr; i++) {
     const c = harness.frames().find((x) => x.url().includes('preview=1'));
-    if (c && (await c.evaluate(() => !!(window.__map?.isStyleLoaded() && document.querySelector('.room-label'))).catch(() => false))) fr = c;
+    if (c && (await c.evaluate(() => !!(window.__map?.getStyle()?.layers.length > 3 && document.querySelector('.room-label'))).catch(() => false))) fr = c;
     else await harness.waitForTimeout(50);
   }
   await harness.waitForTimeout(settleMs);
@@ -262,7 +262,7 @@ await phone.setViewportSize({ width: 375, height: 812 });
 phone.on('pageerror', (e) => errors.push(`phone: ${e.message}`));
 const phoneLook = async (url) => {
   await phone.goto(url);
-  await phone.waitForFunction(() => window.__map?.isStyleLoaded() && window.__campusTheme, null, { timeout: 20000 });
+  await phone.waitForFunction(() => window.__map?.getStyle()?.layers.length > 3 && window.__campusTheme, null, { timeout: 20000 });
   await phone.waitForTimeout(500);
   return phone.evaluate(() => ({ name: window.__campusTheme.name, route: window.__map.getPaintProperty('route-line', 'line-color'), primary: getComputedStyle(document.documentElement).getPropertyValue('--ui-primary').trim() }));
 };

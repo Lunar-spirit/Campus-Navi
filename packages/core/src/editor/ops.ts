@@ -319,7 +319,8 @@ export function acceptDoor(doc: StudioDoc, s: DoorSuggestion): { doc: StudioDoc;
   else {
     const snapped = snapTarget(d, s.connect.point, 0.05, ['door']);
     if (snapped?.kind === 'node') pathNode = snapped.nodeId;
-    else ({ doc: d, nodeId: pathNode } = splitEdge(d, s.connect.edgeId, s.connect.point));
+    // The line may have been split by another door accepted just before: use the part that is there now.
+    else ({ doc: d, nodeId: pathNode } = splitEdge(d, snapped?.edgeId ?? s.connect.edgeId, s.connect.point));
   }
   const door = addNodeRaw(d, s.at, 'door');
   d = addEdge(door.doc, door.nodeId, pathNode);

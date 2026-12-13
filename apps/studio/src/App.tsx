@@ -9,8 +9,12 @@ import {
   addLandmark,
   addRoom,
   calibrate,
+  createPracticeDoc,
   createStudioDoc,
   defaultTheme,
+  floorGuide,
+  practicePlanSvg,
+  practiceTasks,
   exportMap,
   deleteDecor,
   deleteEdge,
@@ -56,8 +60,12 @@ import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
 import CloudPanel, { type OnlinePage } from './cloud/CloudPanel';
+import { useSession } from './cloud/session';
 import TeamBar from './cloud/TeamBar';
 import { useTeam } from './cloud/useTeam';
+import GuideCard, { type CardStep } from './guide/GuideCard';
+import Tip from './guide/Tip';
+import { TAB_TIPS, TOOL_TIPS } from './guide/tips';
 import { loadDoc, loadPlan, saveDoc, savePlan } from './state/storage';
 
 type Action =
@@ -120,8 +128,31 @@ function imageSize(url: string): Promise<{ widthPx: number; heightPx: number }> 
   });
 }
 
+const PRACTICE_KEY = 'campus-studio:practising';
+const PRACTICE_PLAN_URL = `data:image/svg+xml,${encodeURIComponent(practicePlanSvg())}`;
+
+/** The real project, or the practice floor: two separate Studios, so practice can't change the real map. */
 export default function App() {
-  const [history, dispatch] = useReducer(reducer, undefined, () => historyInit(loadDoc() ?? createStudioDoc()));
+  const [practice, setPractice] = useState(() => sessionStorage.getItem(PRACTICE_KEY) === '1');
+  const [round, setRound] = useState(0); // starting over gives a fresh practice floor
+  const go = (on: boolean) => {
+    sessionStorage.setItem(PRACTICE_KEY, on ? '1' : '0');
+    setPractice(on);
+  };
+  return (
+    <Studio
+      key={practice ? `practice-${round}` : 'map'}
+      practice={practice}
+      onPractice={go}
+      onRestart={() => (saveDoc(createPracticeDoc(), true), setRound(round + 1))}
+    />
+  );
+}
+
+const GUIDE_KEY = 'campus-studio:guide';
+
+function Studio({ practice, onPractice: switchPractice, onRestart }: { practice: boolean; onPractice: (on: boolean) => void; onRestart: () => void }) {
+  const [history, dispatch] = useReducer(reducer, undefined, () => historyInit(loadDoc(practice) ?? (practice ? createPracticeDoc() : createStudioDoc())));
   const doc = history.present;
   if (import.meta.env.DEV) (window as unknown as { __studioDoc: StudioDoc }).__studioDoc = doc; // live project, for automated checks
   const [planUrl, setPlanUrl] = useState<string | null>(null);
@@ -138,7 +169,13 @@ export default function App() {
   const [landmarkAt, setLandmarkAt] = useState<Point | null>(null);
   const [saved, setSaved] = useState(true);
   const [noPlan, setNoPlan] = useState(false); // chose to draw without a plan image
-  const [mode, setModeState] = useState<Mode>(loadMode);
+  const [mode, setModeState] = useState<Mode>(practice ? 'map' : loadMode);
+  const [routeTested, setRouteTested] = useState(false); // practice: a route was shown
+  const [guideOpen, setGuideOpenState] = useState(() => practice || localStorage.getItem(GUIDE_KEY) !== 'closed');
+  const setGuideOpen = (open: boolean) => {
+    setGuideOpenState(open);
+    if (!practice) localStorage.setItem(GUIDE_KEY, open ? 'open' : 'closed');
+  };
   const [sendStatus, setSendStatus] = useState('');
   const planBlob = useRef<Blob | null>(null);
   const [ghostOn, setGhostOn] = useState(true);
@@ -149,7 +186,12 @@ export default function App() {
   const [decorPreset, setDecorPreset] = useState('lawn');
   const clipboard = useRef<{ decor: Decor; floorId: string; pastes: number } | null>(null); // a copied block (works across floors)
 
-  const team = useTeam(doc, true, {
+  const onPractice = (on: boolean) => {
+    saveDoc(doc, practice); // the last change may not be saved yet
+    switchPractice(on);
+  };
+  const session = useSession();
+  const team = useTeam(doc, !practice, {
     onMerged: (d, ids, campusToo) => dispatch({ type: 'merged', doc: d, ids, campusToo }),
     onDenied: (floorId, before) => (dispatch({ type: 'takeBack', floorId, before }), setSelection(null), setRoomDraft(null)),
     onOpened: (d) => (dispatch({ type: 'load', doc: d }), setSelection(null), setRouteLine(null), setPlanReload((n) => n + 1)),
@@ -236,6 +278,7 @@ export default function App() {
   // Each floor has its own plan image: show the one saved for the floor being edited.
   const firstFloor = useRef(doc.floor.id);
   useEffect(() => {
+    if (practice) return setPlanUrl(PRACTICE_PLAN_URL);
     let live = true;
     setPlanUrl(null);
     planBlob.current = null;
@@ -248,7 +291,7 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [doc.floor.id, planReload]);
+  }, [doc.floor.id, planReload, practice]);
 
   // Someone else has this floor now: back to looking.
   useEffect(() => {
@@ -258,9 +301,9 @@ export default function App() {
   // Autosave every change (a moment after editing stops).
   useEffect(() => {
     setSaved(false);
-    const t = window.setTimeout(() => setSaved(saveDoc(doc)), 400);
+    const t = window.setTimeout(() => setSaved(saveDoc(doc, practice)), 400);
     return () => window.clearTimeout(t);
-  }, [doc]);
+  }, [doc, practice]);
 
   // Keyboard: undo / redo / delete / tool letters.
   useEffect(() => {
@@ -325,6 +368,10 @@ export default function App() {
     }
   };
 
+  const showRoute = useCallback((line: Point[] | null) => {
+    setRouteLine(line);
+    if (line) setRouteTested(true);
+  }, []);
   const suggestions = useMemo(() => (tool === 'door' ? suggestDoors(doc) : []), [doc, tool]);
   const stickerSpots = useMemo(() => (showSpots || tool === 'sticker' ? suggestStickerSpots(doc.floor) : []), [doc.floor, showSpots, tool]);
   const context = useMemo<Context>(
@@ -359,13 +406,44 @@ export default function App() {
     return numbers.length ? String(Math.max(...numbers) + 1) : '';
   };
 
-  const step = !planUrl && !noPlan && !doc.floor.rooms.length && !doc.floor.nodes.length ? 'upload' : doc.calibration && !doc.calibration.calibrated ? 'calibrate' : null;
+  const step = !practice && !planUrl && !noPlan && !doc.floor.rooms.length && !doc.floor.nodes.length ? 'upload' : doc.calibration && !doc.calibration.calibrated ? 'calibrate' : null;
+
+  // ── What to do next: the checklist of this floor, or the practice tasks ──
+  const goTo = (to: { tool?: Tool; tab?: Tab }) => {
+    if (to.tool) setTool(to.tool);
+    if (to.tab) setTab(to.tab);
+  };
+  const toolName = (id?: Tool) => TOOLS.find((t) => t.id === id)?.label;
+  const tasks = useMemo(() => (practice ? practiceTasks(doc, { routeTested }) : []), [practice, doc, routeTested]);
+  const task = tasks.find((t) => !t.done);
+  const hint = useMemo(() => task?.show, [JSON.stringify(task?.show)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sent = session.baseVersion > 0 && session.sentVersion === session.baseVersion && !team.dirty;
+  const showGuide = !team.readOnly && step !== 'upload';
+  const steps = useMemo(() => (practice ? [] : floorGuide(doc, { published: sent }).map((s) => (noPlan && !planUrl && (s.id === 'plan' || s.id === 'calibrate') ? { ...s, done: true } : s))), [practice, doc, sent, noPlan, planUrl]);
+  const cardSteps: CardStep[] = practice
+    ? tasks.map((t) => ({ ...t, action: t.tool && tool !== t.tool ? { label: `Choose ${toolName(t.tool)}`, run: () => goTo(t) } : t.tab && tab !== t.tab ? { label: t.tab === 'check' ? 'Open Check' : 'Open Route test', run: () => goTo(t) } : undefined }))
+    : steps.map((s) => ({
+        ...s,
+        action: s.go.tool ? (tool !== s.go.tool ? { label: `Choose ${toolName(s.go.tool)}`, run: () => goTo(s.go) } : undefined) : s.go.tab ? { label: `Open ${{ campus: 'Campus', check: 'Check', online: 'Online' }[s.go.tab]}`, run: () => goTo(s.go) } : undefined,
+      }));
 
   return (
     <div className="grid h-dvh grid-rows-[auto_1fr_auto] bg-slate-100 text-slate-900">
       {/* Top bar */}
       <header className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
         <h1 className="mr-2 font-bold">Campus Nav Studio</h1>
+        {practice && (
+          <p className="flex items-center gap-3 rounded-lg bg-amber-100 px-3 py-1 text-sm text-amber-900">
+            <b>Practice floor</b> Nothing here touches your real map.
+            <button className="font-semibold underline" onClick={() => onPractice(false)}>
+              Back to my map
+            </button>
+            <button className="underline" onClick={onRestart}>
+              Start over
+            </button>
+          </p>
+        )}
+        {!practice && (
         <div className="flex rounded-lg bg-slate-100 p-0.5" role="tablist" aria-label="Studio mode">
           {(
             [
@@ -378,10 +456,18 @@ export default function App() {
             </button>
           ))}
         </div>
-        <span className="text-sm text-slate-500">
-          {doc.campusName} · {projectFloorName(doc, doc.floor.id)}
-        </span>
+        )}
+        {!practice && (
+          <span className="text-sm text-slate-500">
+            {doc.campusName} · {projectFloorName(doc, doc.floor.id)}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-2">
+          {!practice && (
+            <button className="rounded border border-slate-300 px-3 py-1.5 text-sm" onClick={() => onPractice(true)} title="Learn the tools on a made-up floor. Takes about 5 minutes; your map isn’t touched.">
+              Practise
+            </button>
+          )}
           <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.past.length} onClick={() => travel('undo')} title="Undo (Ctrl+Z)">
             ↶ Undo
           </button>
@@ -413,24 +499,26 @@ export default function App() {
       ) : (
       <div className="grid min-h-0 grid-cols-[auto_1fr_380px]">
         {/* Tools */}
-        <nav className="flex flex-col gap-1 border-r border-slate-200 bg-white p-2" aria-label="Tools">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
+        <div className={`flex min-h-0 flex-col gap-3 border-r border-slate-200 bg-white p-2 ${showGuide && guideOpen ? 'w-72' : 'w-36'}`}>
+        <nav className={`grid gap-1 ${showGuide && guideOpen ? 'grid-cols-2' : ''}`} aria-label="Tools">
+          {TOOLS.filter((t) => !practice || t.id !== 'decor').map((t) => (
+            <Tip key={t.id} tip={{ ...TOOL_TIPS[t.id]!, shortcut: t.key }} side="right">
+            {(tip) => <button
+              aria-describedby={tip}
               aria-pressed={tool === t.id}
               disabled={team.readOnly && t.id !== 'select'}
               onClick={() => setTool(t.id)}
-              className={`w-32 rounded px-3 py-2 text-left text-sm disabled:opacity-40 ${tool === t.id ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100'}`}
-              title={`${t.label} (${t.key})`}
+              className={`w-full rounded px-3 py-2 text-left text-sm disabled:opacity-40 ${tool === t.id ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100'}`}
             >
               {t.label}
-              <span className="float-right opacity-60">{t.key}</span>
-            </button>
+              <span className="float-right opacity-60" aria-hidden>{t.key}</span>
+            </button>}
+            </Tip>
           ))}
           {tool === 'decor' && <DecorToolOptions theme={theme} kind={decorKind} onKind={setDecorKind} preset={decorPreset} onPreset={setDecorPreset} />}
           {tool === 'door' && suggestions.length > 0 && (
             <button
-              className="mt-2 rounded bg-emerald-600 px-3 py-2 text-left text-sm font-semibold text-white"
+              className="col-span-full mt-2 rounded bg-emerald-600 px-3 py-2 text-left text-sm font-semibold text-white"
               onClick={() => {
                 let d = doc;
                 for (const s of suggestDoors(d)) d = acceptDoor(d, s).doc;
@@ -441,11 +529,34 @@ export default function App() {
             </button>
           )}
         </nav>
+        {showGuide && (
+          <GuideCard
+            title={practice ? 'Practice' : `Guide for ${doc.floorLabel}`}
+            steps={cardSteps}
+            open={guideOpen}
+            onOpen={setGuideOpen}
+            finished={
+              practice ? (
+                <>
+                  <b>Well done!</b> You can now draw a real floor.{' '}
+                  <button className="font-semibold underline" onClick={() => onPractice(false)}>
+                    Back to my map
+                  </button>
+                </>
+              ) : (
+                <>
+                  <b>This floor is ready.</b> Choose another floor above, or add one.
+                </>
+              )
+            }
+          />
+        )}
+        </div>
 
         {/* Map */}
         <main className="relative grid min-h-0 grid-rows-[auto_1fr]">
           <div>
-            <FloorBar doc={doc} onEdit={(d) => (edit(d), setSelection(null), setRouteLine(null))} ghost={ghostOn} onGhost={setGhostOn} locks={team.locks} />
+            {!practice && <FloorBar doc={doc} onEdit={(d) => (edit(d), setSelection(null), setRouteLine(null))} ghost={ghostOn} onGhost={setGhostOn} locks={team.locks} />}
             <TeamBar doc={doc} team={team} onOnline={() => (setTab('online'), setOnlinePage('draft'))} />
           </div>
           <div className="relative min-h-0">
@@ -453,6 +564,7 @@ export default function App() {
             doc={doc}
             planUrl={planUrl}
             readOnly={team.readOnly}
+            hint={hint}
             tool={tool}
             selection={selection}
             suggestions={suggestions}
@@ -490,7 +602,7 @@ export default function App() {
               setStatus(`GPS spot ${gpsIndex + 1} set. Now paste its latitude, longitude in the Campus tab.`);
             }}
           />
-          {step !== 'upload' && <GridBar doc={doc} onEdit={edit} aligning={tool === 'grid'} onAlign={() => setTool(tool === 'grid' ? 'select' : 'grid')} />}
+          {!practice && step !== 'upload' && <GridBar doc={doc} onEdit={edit} aligning={tool === 'grid'} onAlign={() => setTool(tool === 'grid' ? 'select' : 'grid')} />}
           {step === 'upload' && (
             <div className="absolute inset-0 z-[1000] grid place-items-center bg-slate-100/80">
               <div className="max-w-md rounded-lg bg-white p-6 text-center shadow-lg">
@@ -508,10 +620,17 @@ export default function App() {
                 <button className="mt-1 text-xs text-indigo-700 underline" onClick={() => setNoPlan(true)}>
                   Draw without a plan
                 </button>
+                <p className="mt-4 border-t border-slate-200 pt-4 text-sm">
+                  Never drawn a map?{' '}
+                  <button className="font-semibold text-indigo-700 underline" onClick={() => onPractice(true)}>
+                    Try the practice floor
+                  </button>{' '}
+                  (5 minutes)
+                </p>
               </div>
             </div>
           )}
-          {step === 'calibrate' && tool !== 'calibrate' && (
+          {!practice && step === 'calibrate' && tool !== 'calibrate' && !guideOpen && (
             <div className="absolute left-3 top-3 z-[1000] rounded bg-amber-100 px-3 py-2 text-sm text-amber-900 shadow">
               The plan isn’t to scale yet.{' '}
               <button className="font-semibold underline" onClick={() => setTool('calibrate')}>
@@ -534,11 +653,17 @@ export default function App() {
                 ['files', 'Files'],
                 ['online', 'Online'],
               ] as Array<[Tab, string]>
-            ).map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 px-2 py-2 text-sm ${tab === id ? 'border-b-2 border-indigo-600 font-semibold' : 'text-slate-600'}`}>
-                {label}
-              </button>
-            ))}
+            )
+              .filter(([id]) => !practice || (id !== 'files' && id !== 'online'))
+              .map(([id, label], i) => (
+                <Tip key={id} tip={TAB_TIPS[id]} side={i < 2 ? 'below' : 'below-end'} className="flex flex-1">
+                  {(tip) => (
+                    <button role="tab" aria-describedby={tip} aria-selected={tab === id} onClick={() => setTab(id)} className={`flex-1 px-2 py-2 text-sm ${tab === id ? 'border-b-2 border-indigo-600 font-semibold' : 'text-slate-600'}`}>
+                      {label}
+                    </button>
+                  )}
+                </Tip>
+              ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === 'edit' && (
@@ -573,7 +698,7 @@ export default function App() {
               />
             )}
             {tab === 'check' && <CheckPanel doc={doc} onEdit={edit} onShow={showIssue} />}
-            {tab === 'route' && <RoutePanel doc={doc} onRoute={setRouteLine} />}
+            {tab === 'route' && <RoutePanel doc={doc} onRoute={showRoute} />}
             {tab === 'online' && <CloudPanel doc={doc} team={team} page={onlinePage} onPage={setOnlinePage} onEdit={edit} />}
             {tab === 'files' && <FilesPanel doc={doc} onLoad={(d) => allowed(d) && (dispatch({ type: 'load', doc: d }), setSelection(null))} onPlan={(f) => void onPlan(f)} />}
           </div>
