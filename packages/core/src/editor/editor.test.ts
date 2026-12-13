@@ -19,6 +19,7 @@ import {
   historyRedo,
   historyUndo,
   importMap,
+  StudioDocSchema,
   lintFloor,
   moveDoor,
   nextId,
@@ -82,6 +83,14 @@ describe('stable IDs', () => {
     d = setRoomPolygon(doc, roomId, rect(0, 0, 5, 5));
     d = updateRoomDetails(d, roomId, details('1A', { name: 'Lab' }));
     expect(d.floor.rooms[0]).toMatchObject({ id: roomId, label: '1A', name: 'Lab', polygon: rect(0, 0, 5, 5) });
+  });
+});
+
+describe('saving a project', () => {
+  it('opens again when a room has no door yet', () => {
+    const d = addRoom(createStudioDoc(), rect(0, 0, 4, 4), details('101')).doc;
+    expect(StudioDocSchema.parse(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    expect(exportMap(d).ok).toBe(false); // but it can't be published like that
   });
 });
 

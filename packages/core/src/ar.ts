@@ -16,6 +16,8 @@ import { distance } from './graph';
 import { closestPointOnSegment } from './geometry';
 import { angleDiffDeg, bearingDeg, pointAtDistance, type RouteTrack } from './track';
 import { wallPieces } from './stickers';
+import { decorLook, decorPolygon } from './decor';
+import type { Theme } from './theme';
 
 /** A point on the AR floor (WebXR x and z; height is kept separately). */
 export interface XrFloorPoint {
@@ -407,6 +409,24 @@ export interface ArWallBox {
   y: number;
   lengthM: number;
   bearingDeg: number;
+  heightM?: number; // missing = the theme's wall height
+}
+
+/**
+ * The sides of every "solid" decoration block (pillars, stages...) as boxes, so arrows hide behind
+ * them like behind walls. A flat solid block (a pond) hides nothing: you see across it.
+ */
+export function arDecorBoxes(floor: Floor, theme: Theme): ArWallBox[] {
+  return floor.decor
+    .filter((d) => d.solid && decorLook(theme, d).heightM > 0)
+    .flatMap((d) => {
+      const { heightM } = decorLook(theme, d);
+      const ring = decorPolygon(d.shape, 12);
+      return ring
+        .map((a, i) => [a, ring[(i + 1) % ring.length]] as const)
+        .filter(([a, b]) => distance(a, b) > 0.01)
+        .map(([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, lengthM: distance(a, b), bearingDeg: bearingDeg(a, b), heightM }));
+    });
 }
 
 /** Every solid wall piece of a floor (door gaps left open), as boxes. */

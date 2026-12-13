@@ -165,5 +165,47 @@
       "sizeMm": 80,
       "label": "Main gate"
     }
+  ],
+  "decor": [
+    {
+      "id": "OUT-D001",
+      "preset": "lawn",
+      "label": "Main Lawn",
+      "shape": {
+        "kind": "rect",
+        "points": [
+          {
+            "x": 36,
+            "y": -32
+          },
+          {
+            "x": 56,
+            "y": -32
+          },
+          {
+            "x": 56,
+            "y": -18
+          },
+          {
+            "x": 36,
+            "y": -18
+          }
+        ]
+      },
+      "searchable": true
+    },
+    {
+      "id": "OUT-D002",
+      "preset": "water",
+      "shape": {
+        "kind": "circle",
+        "center": {
+          "x": 46,
+          "y": -25
+        },
+        "radiusM": 2
+      },
+      "solid": true
+    }
   ]
 }

@@ -58,6 +58,17 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('dark', 'Dark', 'Easy on the eyes at night: deep blue floor and a glowing cyan route.', {
+    decor: {
+      presets: {
+        lawn: { fill: '#1d3a22', outline: '#3f7a4a' },
+        garden: { fill: '#27502d', outline: '#5aa169' },
+        pillar: { fill: '#59627a', outline: '#8b95b0' },
+        parking: { fill: '#2a3142', outline: '#6b7489' },
+        water: { fill: '#173c5c', outline: '#3f7fb0' },
+        stage: { fill: '#513a24', outline: '#b08a3e' },
+        marking: { fill: '#6b5a1c', outline: '#b59a3a' },
+      },
+    },
     outdoor: { ground: '#0f1a1a', path: '#232c45', pathOutline: '#3a4566', building: '#1c2440', buildingOutline: '#46527a', gpsColor: '#38bdf8' },
     map: { background: '#0b1020', floor: '#161d31', floorOutline: '#2a3350', light: { color: '#cfd8ff', intensity: 0.25 } },
     rooms: {
@@ -108,6 +119,17 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('high-contrast', 'High contrast', 'Black outlines, big bold text and a yellow route in a black casing.', {
+    decor: {
+      presets: {
+        lawn: { fill: '#bfe8a8', outline: '#000000', outlineWidthPx: 1.5 },
+        garden: { fill: '#9fd98a', outline: '#000000', outlineWidthPx: 2 },
+        pillar: { fill: '#8c8c8c', outline: '#000000', outlineWidthPx: 2.5 },
+        parking: { fill: '#dcdcdc', outline: '#000000', outlineWidthPx: 1.5 },
+        water: { fill: '#a6dcff', outline: '#000000', outlineWidthPx: 1.5 },
+        stage: { fill: '#f2c79a', outline: '#000000', outlineWidthPx: 2 },
+        marking: { fill: '#ffb3c7', outline: '#000000', outlineWidthPx: 1 },
+      },
+    },
     outdoor: { ground: '#d9d9d9', path: '#ffffff', pathOutline: '#000000', building: '#bdbdbd', buildingOutline: '#000000', gpsColor: '#0047ff', gpsAccuracyOpacity: 0.2 },
     map: { background: '#d9d9d9', floor: '#ffffff', floorOutline: '#000000', light: { intensity: 0.2 } },
     rooms: {
@@ -167,6 +189,17 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('pastel', 'Pastel', 'Soft candy colours on a warm cream floor, with a violet route.', {
+    decor: {
+      presets: {
+        lawn: { fill: '#d9efc7', outline: '#b0d597' },
+        garden: { fill: '#c4e6b3', outline: '#93c67c' },
+        pillar: { fill: '#c9bdb4', outline: '#a5968a' },
+        parking: { fill: '#e3dfe6', outline: '#c2bbc9' },
+        water: { fill: '#c5e8f5', outline: '#93cbe0' },
+        stage: { fill: '#f5dcc0', outline: '#dcb58a' },
+        marking: { fill: '#fbe59a', outline: '#e6c555' },
+      },
+    },
     outdoor: { ground: '#eaf3e4', path: '#fffaf5', pathOutline: '#eadccf', building: '#f1e4f3', buildingOutline: '#d6bfd9' },
     map: { background: '#f6ede6', floor: '#fffaf5', floorOutline: '#eadccf', light: { color: '#fff4ea', intensity: 0.3 } },
     rooms: {
@@ -209,6 +242,17 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('game', 'Game', 'Bold toy-like blocks, thick outlines and a fast flowing yellow route.', {
+    decor: {
+      presets: {
+        lawn: { fill: '#8ed66a', outline: '#1f2a44', outlineWidthPx: 2 },
+        garden: { fill: '#5fbf4d', outline: '#1f2a44', outlineWidthPx: 2 },
+        pillar: { fill: '#9aa5bd', outline: '#1f2a44', outlineWidthPx: 2.5 },
+        parking: { fill: '#b9c2d6', outline: '#1f2a44', outlineWidthPx: 2 },
+        water: { fill: '#58c8f5', outline: '#1f2a44', outlineWidthPx: 2 },
+        stage: { fill: '#ff9f5a', outline: '#1f2a44', outlineWidthPx: 2.5 },
+        marking: { fill: '#ff7aa8', outline: '#1f2a44', outlineWidthPx: 1 },
+      },
+    },
     outdoor: { ground: '#7fd26b', path: '#fff4d1', pathOutline: '#1f2a44', building: '#ffd166', buildingOutline: '#1f2a44', gpsColor: '#ff4fa3' },
     map: { background: '#3f6fd8', floor: '#fff4d1', floorOutline: '#1f2a44', floorMarginM: 4, light: { intensity: 0.45, altitudeDeg: 35 } },
     rooms: {
@@ -271,6 +315,17 @@ export const themePresets: ThemePreset[] = [
   }),
 
   make('minimal', 'Minimal', 'Quiet greys, flat low blocks, no icons, a thin black route.', {
+    decor: {
+      presets: {
+        lawn: { fill: '#e6ebe1', outline: '#cbd3c3' },
+        garden: { fill: '#dde5d6', outline: '#bcc8b1' },
+        pillar: { fill: '#b4b4b4', outline: '#8f8f8f' },
+        parking: { fill: '#e9e9e9', outline: '#cfcfcf' },
+        water: { fill: '#dfe8ec', outline: '#bccbd2' },
+        stage: { fill: '#e6e0d8', outline: '#c9bfb2' },
+        marking: { fill: '#d9d9d9', outline: '#bdbdbd' },
+      },
+    },
     outdoor: { ground: '#ececec', path: '#ffffff', pathOutline: '#dadada', building: '#dedede', buildingOutline: '#c4c4c4' },
     map: { background: '#ececec', floor: '#ffffff', floorOutline: '#dadada', light: { intensity: 0.35 } },
     rooms: {

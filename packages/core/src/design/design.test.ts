@@ -9,9 +9,11 @@ import { pickDemoRoute } from './demo';
 import { createStudioDoc, exportMap, historyInit, historyPush, historyUndo, importMap, lintFloor } from '../editor';
 import sampleFloorJson from '../../samples/sample-floor.json';
 
-/** Every leaf path in a theme ("rooms.types" counts as one: it has its own editor). */
+const OWN_EDITORS = ['rooms.types', 'decor.presets'];
+
+/** Every leaf path in a theme (room kinds and decoration presets count as one each: they have their own editors). */
 function leafPaths(v: unknown, prefix = ''): string[] {
-  if (prefix === 'rooms.types') return [prefix];
+  if (OWN_EDITORS.includes(prefix)) return [prefix];
   if (v && typeof v === 'object' && !Array.isArray(v)) return Object.entries(v).flatMap(([k, x]) => leafPaths(x, prefix ? `${prefix}.${k}` : k));
   return [prefix];
 }
@@ -128,9 +130,10 @@ describe('design controls', () => {
   it('every theme value has exactly one control', () => {
     const paths = themeFieldPaths();
     expect(new Set(paths).size).toBe(paths.length);
-    const expected = leafPaths(defaultTheme).filter((p) => p !== 'rooms.types');
+    const expected = leafPaths(defaultTheme).filter((p) => !OWN_EDITORS.includes(p));
     expect([...paths].sort()).toEqual([...expected].sort());
     expect(themeGroups.some((g) => g.roomTypes)).toBe(true);
+    expect(themeGroups.some((g) => g.decorPresets)).toBe(true);
   });
 
   it('every control points at a real value', () => {

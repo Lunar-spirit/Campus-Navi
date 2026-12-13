@@ -19,7 +19,7 @@ export type ExportResult = { ok: true; files: ExportedMap; warnings: LintIssue[]
 
 /** A floor is exported once something is drawn on it (an empty new floor is left out). */
 function hasContent(f: Floor): boolean {
-  return f.nodes.length > 0 || f.rooms.length > 0;
+  return f.nodes.length > 0 || f.rooms.length > 0 || f.decor.length > 0;
 }
 
 /**
@@ -164,7 +164,7 @@ export function importMap(json: unknown | unknown[], campusJson?: unknown): Impo
   }
   const parked: ParkedFloor[] = sorted.slice(1).map((f) => ({
     floor: f,
-    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0 }, // nextId also counts the ids already used
+    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0 }, // nextId also counts the ids already used
     calibration: null,
     plan: { opacity: 0.5, visible: true },
     floorLabel: f.id === OUTDOOR_ID ? 'Outside' : (entryOf(f)?.label ?? f.id),

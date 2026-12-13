@@ -7,6 +7,7 @@
 
 import type { Building, CampusManifest, Connection, Floor, Node, Point, QrRecord } from './schema';
 import { distance, type Graph, type GraphEdge } from './graph';
+import { decorPolygon, mapDecorShape } from './decor';
 
 export const OUTDOOR_ID = 'outdoor'; // floor id and building id of the outdoor layer
 
@@ -44,6 +45,7 @@ export function placeFloor(floor: Floor, placement: Building['placement']): Floo
     walls: floor.walls.map((w) => ({ ...w, start: pp(w.start), end: pp(w.end) })),
     nodes: floor.nodes.map((n) => ({ ...n, ...pp(n) })),
     qrRecords: floor.qrRecords.map((q) => ({ ...q, ...pp(q), bearing: placeBearing(q.bearing, placement) })),
+    decor: floor.decor.map((d) => ({ ...d, shape: mapDecorShape(d.shape, pp) })),
   };
 }
 
@@ -120,9 +122,10 @@ export function floorSlab(campus: Campus, floorId: string, marginM: number): Poi
   const building = campus.manifest.buildings.find((b) => b.id === info?.buildingId);
   const pts = [...floor.rooms.flatMap((r) => r.polygon), ...floor.nodes, ...floor.walls.flatMap((w) => [w.start, w.end])];
   if (info?.outdoor || !building) {
-    const all = [...pts, ...[...campus.outlines.values()].flat()];
+    const all = [...pts, ...floor.decor.flatMap((d) => decorPolygon(d.shape)), ...[...campus.outlines.values()].flat()]; // lawns widen the grounds
     return all.length ? boxOutline(all, marginM) : [];
   }
+  if (!pts.length) pts.push(...floor.decor.flatMap((d) => decorPolygon(d.shape))); // nothing but decoration so far
   if (!pts.length) return [];
   const local = pts.map((p) => unplacePoint(p, building.placement));
   return boxOutline(local, marginM).map((p) => placePoint(p, building.placement));

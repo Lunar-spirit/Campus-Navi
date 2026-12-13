@@ -3,6 +3,7 @@
 import type { Edge, Landmark, Node, Point, Room, RoomTypeId, Wall } from '../schema';
 import { distance } from '../graph';
 import { closestPointOnSegment } from '../geometry';
+import { mapDecorShape } from '../decor';
 import { nextId, type StudioDoc } from './doc';
 
 export const SNAP_M = 0.5; // clicks this close to a path point or path line join it
@@ -418,7 +419,7 @@ export function calibrate(doc: StudioDoc, lineLengthCurrentM: number, realLength
 export function scaleGeometry(doc: StudioDoc, factor: number): StudioDoc {
   if (factor === 1) return doc;
   const s = (p: Point): Point => ({ x: p.x * factor, y: p.y * factor });
-  return withFloor(doc, {
+  const scaled = withFloor(doc, {
     rooms: doc.floor.rooms.map((r) => ({ ...r, polygon: r.polygon.map(s) })),
     nodes: doc.floor.nodes.map((n) => ({ ...n, ...s(n) })),
     walls: doc.floor.walls.map((w) => ({
@@ -428,7 +429,9 @@ export function scaleGeometry(doc: StudioDoc, factor: number): StudioDoc {
       openings: w.openings.map((o) => ({ ...o, startM: o.startM * factor, endM: o.endM * factor })),
     })),
     qrRecords: doc.floor.qrRecords.map((q) => ({ ...q, ...s(q) })),
+    decor: doc.floor.decor.map((d) => ({ ...d, shape: mapDecorShape(d.shape, s, factor) })),
   });
+  return doc.grid ? { ...scaled, grid: { ...doc.grid, origin: s(doc.grid.origin) } } : scaled;
 }
 
 export const PROVISIONAL_PLAN_WIDTH_M = 40; // an uploaded plan is shown this wide until calibrated

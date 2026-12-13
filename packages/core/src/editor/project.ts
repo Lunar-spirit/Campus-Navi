@@ -33,7 +33,7 @@ export function projectOf(doc: StudioDoc): Project {
 }
 
 function park(doc: StudioDoc): ParkedFloor {
-  return { floor: doc.floor, counters: doc.counters, calibration: doc.calibration, plan: doc.plan, floorLabel: doc.floorLabel, elevationM: doc.elevationM };
+  return { floor: doc.floor, counters: doc.counters, calibration: doc.calibration, plan: doc.plan, floorLabel: doc.floorLabel, elevationM: doc.elevationM, ...(doc.grid ? { grid: doc.grid } : {}) };
 }
 
 /** One floor of the project, wherever it is stored. */
@@ -70,6 +70,7 @@ export function switchFloor(doc: StudioDoc, floorId: string): StudioDoc {
   const building = p.buildings.find((b) => b.id === target.floor.buildingId);
   return {
     ...doc,
+    grid: target.grid, // each floor has its own grid
     floor: target.floor,
     counters: target.counters,
     calibration: target.calibration,
@@ -88,7 +89,7 @@ function withProject(doc: StudioDoc, p: Project): StudioDoc {
 function emptyFloor(doc: StudioDoc, buildingId: string, id: string, label: string, elevationM: number): ParkedFloor {
   return {
     floor: FloorSchema.parse({ campusId: doc.floor.campusId, buildingId, id }),
-    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0 },
+    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0 },
     calibration: null,
     plan: emptyPlan,
     floorLabel: label,

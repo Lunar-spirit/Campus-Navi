@@ -24,6 +24,24 @@ const roomTypeShape = Object.fromEntries(RoomTypeSchema.options.map((t) => [t, R
   typeof RoomStyleSchema
 >;
 
+/** A decoration preset (Lawn, Pillar...): the look and the switches a new block starts with. */
+export const DecorStyleSchema = z.object({
+  name: z.string().min(1).max(40), // shown in the Studio
+  fill: Colour,
+  opacity: Fraction,
+  outline: Colour,
+  outlineWidthPx: Px, // 0 = no border
+  heightM: Meters, // height in 3D (0 = flat)
+  icon: z.string().max(16).default(''), // shown on the block, e.g. "🅿"
+  layer: z.enum(['under', 'over']).default('under'), // new blocks go under or over the rooms
+  solid: z.boolean().default(false), // new blocks can't be walked through
+});
+export type DecorStyle = z.infer<typeof DecorStyleSchema>;
+
+export const builtInDecorPresets = ['lawn', 'garden', 'pillar', 'parking', 'water', 'stage', 'marking'] as const;
+export type BuiltInDecorPreset = (typeof builtInDecorPresets)[number];
+const decorPresetShape = Object.fromEntries(builtInDecorPresets.map((t) => [t, DecorStyleSchema])) as Record<BuiltInDecorPreset, typeof DecorStyleSchema>;
+
 export const ThemeSchema = z.object({
   name: z.string().min(1),
   map: z.object({
@@ -45,6 +63,11 @@ export const ThemeSchema = z.object({
     fillOpacity: Fraction,
     extrusionOpacity: Fraction,
     verticalGradient: z.boolean(), // soft shading down the sides of 3D blocks
+  }),
+  decor: z.object({
+    // Built-in presets are always there; a campus can add its own (e.g. "flower-bed").
+    presets: z.object(decorPresetShape).catchall(DecorStyleSchema),
+    flatThicknessM: Meters, // 3D: how far a flat block drawn over a room stands above that room
   }),
   labels: z.object({
     color: Colour,
@@ -195,6 +218,18 @@ export const defaultTheme: Theme = {
     extrusionOpacity: 0.96,
     verticalGradient: true,
   },
+  decor: {
+    presets: {
+      lawn: { name: 'Lawn', fill: '#cfe6b4', opacity: 1, outline: '#a3c67f', outlineWidthPx: 1, heightM: 0, icon: '', layer: 'under', solid: false },
+      garden: { name: 'Garden', fill: '#b4d99a', opacity: 1, outline: '#7fae5f', outlineWidthPx: 1.5, heightM: 0.3, icon: '🌷', layer: 'under', solid: false },
+      pillar: { name: 'Pillar', fill: '#a8a29a', opacity: 1, outline: '#7a746b', outlineWidthPx: 1.5, heightM: 2.2, icon: '', layer: 'over', solid: true },
+      parking: { name: 'Parking', fill: '#d4d7dc', opacity: 1, outline: '#a9aeb8', outlineWidthPx: 1, heightM: 0, icon: '🅿', layer: 'under', solid: false },
+      water: { name: 'Water', fill: '#a8dcee', opacity: 1, outline: '#6db5d0', outlineWidthPx: 1, heightM: 0, icon: '', layer: 'under', solid: true },
+      stage: { name: 'Stage', fill: '#e6c8a0', opacity: 1, outline: '#b98f58', outlineWidthPx: 1.5, heightM: 0.6, icon: '🎤', layer: 'over', solid: true },
+      marking: { name: 'Floor marking', fill: '#f4d35e', opacity: 0.8, outline: '#d4ac2b', outlineWidthPx: 0, heightM: 0, icon: '', layer: 'under', solid: false },
+    },
+    flatThicknessM: 0.05,
+  },
   labels: {
     color: '#1f2a44',
     haloColor: 'rgba(255,255,255,0.85)',
@@ -339,6 +374,16 @@ export function roomStyle(theme: Theme, type: RoomTypeId): RoomStyle {
 /** True for the built-in room types (they can't be removed from a theme). */
 export function isBuiltInRoomType(type: string): type is RoomType {
   return (RoomTypeSchema.options as readonly string[]).includes(type);
+}
+
+/** A decoration preset by id; presets the theme doesn't know look like a floor marking. */
+export function decorPresetStyle(theme: Theme, preset: string): DecorStyle {
+  return theme.decor.presets[preset] ?? theme.decor.presets.marking;
+}
+
+/** True for the built-in decoration presets (they can't be removed from a theme). */
+export function isBuiltInDecorPreset(id: string): id is BuiltInDecorPreset {
+  return (builtInDecorPresets as readonly string[]).includes(id);
 }
 
 /** A room's label as shown on the map: icon + label when icons are on. */

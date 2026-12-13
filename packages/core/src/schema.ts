@@ -136,6 +136,41 @@ export const LandmarkSchema = z.object({
 export type Landmark = z.infer<typeof LandmarkSchema>;
 
 // ─────────────────────────────────────────────────────────────
+// Decoration blocks: lawns, pillars, parking, floor markings... Only for looks (and, when "solid",
+// for the linter and AR). Never part of routing, and they never need doors.
+// ─────────────────────────────────────────────────────────────
+
+/** The outline of a decoration block, in meters. */
+export const DecorShapeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('polygon'), points: z.array(PointSchema).min(3) }), // any shape, corner by corner
+  z.object({ kind: z.literal('rect'), points: z.array(PointSchema).length(4) }), // a rectangle (may be turned), corner by corner
+  z.object({ kind: z.literal('circle'), center: PointSchema, radiusM: z.number().positive() }),
+  z.object({ kind: z.literal('line'), points: z.array(PointSchema).min(2), widthM: z.number().positive() }), // a band along some points
+]);
+export type DecorShape = z.infer<typeof DecorShapeSchema>;
+
+/** A decoration preset from the theme, e.g. "lawn" (same id rules as room types). */
+export const DecorPresetIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'Use lowercase letters, digits and dashes, e.g. "flower-bed"');
+
+/** One decoration block. Missing colours, opacity, border, height and icon come from its preset in the theme. */
+export const DecorSchema = z.object({
+  id: IdSchema, // stable ID, e.g. "B1-F2-D003"
+  preset: DecorPresetIdSchema, // which theme preset it starts from; unknown presets look like a floor marking
+  shape: DecorShapeSchema,
+  fill: z.string().min(1).optional(), // its own colour: a CSS colour, or "theme:<path>" for a colour of the theme
+  opacity: z.number().min(0).max(1).optional(),
+  outline: z.string().min(1).optional(), // border colour (same forms as fill)
+  outlineWidthPx: z.number().min(0).optional(), // border width (0 = none)
+  heightM: z.number().min(0).optional(), // height in 3D (0 = flat on the floor)
+  label: z.string().min(1).optional(), // shown on the map
+  icon: z.string().max(16).optional(), // an emoji before the label ("" = none)
+  layer: z.enum(['under', 'over']).default('under'), // drawn under or over the rooms
+  searchable: z.boolean().default(false), // true = people can search for it and be guided near it
+  solid: z.boolean().default(false), // true = can't be walked through: the linter checks paths, AR hides arrows behind it
+});
+export type Decor = z.infer<typeof DecorSchema>;
+
+// ─────────────────────────────────────────────────────────────
 // QR stickers
 // ─────────────────────────────────────────────────────────────
 
@@ -170,6 +205,7 @@ export const FloorSchema = z.object({
   edges: z.array(EdgeSchema).default([]), // routing lines
   landmarks: z.array(LandmarkSchema).default([]), // named spots for instructions
   qrRecords: z.array(QrRecordSchema).default([]), // stickers on this floor (published copy)
+  decor: z.array(DecorSchema).default([]), // decoration blocks, drawn in this order (not rooms, not routed on)
 });
 export type Floor = z.infer<typeof FloorSchema>;
 

@@ -6,7 +6,8 @@ graph-paper drawing later. Keep the same IDs where you can, so tests stay meanin
 - `sample-floor.json`: Main Block, Floor 2 (drawn below): rooms, walls, routing nodes and edges, a landmark and QR stickers.
 - `sample-b1-f1.json`: Main Block, Floor 1 (ground floor, main entrance, stairs under the Floor 2 stairs).
 - `sample-b2-f1.json`, `sample-b2-f2.json`: Science Block, Floors 1 and 2 (stairs and a lift; Robotics Lab `B2-F2-R201` upstairs).
-- `sample-outdoor.json`: the outdoor layer in campus meters (paths between the two entrances, a fountain, parking).
+- `sample-outdoor.json`: the outdoor layer in campus meters (paths between the two entrances, a fountain, parking;
+  decoration: the searchable “Main Lawn” with a pond on it). `sample-floor.json` also has one decoration block, a solid pillar.
 - `sample-campus.json`: the campus manifest (the "table of contents"): both buildings with their floors and heights,
   Science Block placed at (60, −10) and turned 30°, the stairs / lift / entrance links, 3 GPS points, and a theme that adds a
   campus room kind, `utility` (⚡), used by the Electrical room.

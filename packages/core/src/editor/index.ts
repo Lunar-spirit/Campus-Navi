@@ -6,3 +6,5 @@ export * from './history';
 export * from './exportMap';
 export * from './project';
 export * from './shafts';
+export * from './grid';
+export * from './decorOps';

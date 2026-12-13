@@ -3,16 +3,21 @@
 import type { Floor, Point } from '../schema';
 import { defaultTheme, type Theme } from '../theme';
 import { distance } from '../graph';
-import { closestPointOnSegment, polygonArea, polygonCenter, polygonSelfIntersects } from '../geometry';
+import { closestPointOnSegment, polygonArea, polygonCenter, polygonSelfIntersects, segmentInsidePolygon } from '../geometry';
+import { decorCenter, decorName, decorPolygon, nearestPathNode } from '../decor';
+import { decorColourProblem } from '../design/readability';
 
 export interface LintIssue {
   id: string; // stable key for the list
   severity: 'error' | 'warning';
   message: string;
-  target: { kind: 'room' | 'node' | 'edge' | 'wall' | 'landmark'; id: string };
+  target: { kind: 'room' | 'node' | 'edge' | 'wall' | 'landmark' | 'decor'; id: string };
   at: Point; // where "Show me" zooms to
   floorId?: string; // set when the problem is on a floor other than the one being checked (campus checks)
 }
+
+const SOLID_TOUCH_M = 0.05; // a path only brushing a solid block is fine
+const SEARCH_FAR_M = 10; // a searchable block further than this from any path point gets a warning
 
 const roomName = (r: { label: string; name?: string }) => (/^\d/.test(r.label) ? `Room ${r.label}` : r.name ? `${r.name} (${r.label})` : `“${r.label}”`);
 
@@ -131,6 +136,32 @@ export function lintFloor(floor: Floor, theme: Theme = defaultTheme): LintIssue[
   // Landmarks
   for (const l of floor.landmarks) {
     if (!nodes.has(l.nodeId)) add({ id: `landmark-${l.id}`, severity: 'error', message: `The landmark “${l.name}” is attached to a path point that no longer exists. Place it again.`, target: { kind: 'landmark', id: l.id }, at: { x: 0, y: 0 } });
+  }
+
+  // Decoration blocks: never errors (they can't break a route), but a path through a solid one is wrong.
+  for (const d of floor.decor) {
+    const name = decorName(theme, d);
+    const ring = decorPolygon(d.shape);
+    const at = decorCenter(d.shape);
+    const where = { kind: 'decor' as const, id: d.id };
+    if (d.shape.kind === 'polygon' && polygonSelfIntersects(d.shape.points)) add({ id: `decor-twisted-${d.id}`, severity: 'warning', message: `${name}: its outline crosses itself. Move its corners so the edges don't cross.`, target: where, at });
+    if (d.solid) {
+      for (const e of floor.edges) {
+        const a = nodes.get(e.from);
+        const b = nodes.get(e.to);
+        const hit = a && b ? segmentInsidePolygon(a, b, ring) : null;
+        if (hit && hit.lengthM > SOLID_TOUCH_M)
+          add({ id: `solid-${d.id}-${e.id}`, severity: 'warning', message: `A path runs through ${name}, which is solid. Move the path around it, or switch off “Solid” if people can walk there.`, target: where, at: hit.middle });
+      }
+    }
+    if (d.searchable && !d.label) add({ id: `decor-nolabel-${d.id}`, severity: 'warning', message: `${name} is set to show in search but has no label, so nobody can find it. Give it a label.`, target: where, at });
+    if (d.searchable && d.label) {
+      const near = nearestPathNode(floor, d);
+      if (!near) add({ id: `decor-nopath-${d.id}`, severity: 'warning', message: `${name} is set to show in search, but this floor has no path to guide people along. Draw one with the Path tool.`, target: where, at });
+      else if (near.distanceM > SEARCH_FAR_M) add({ id: `decor-far-${d.id}`, severity: 'warning', message: `${name} is ${Math.round(near.distanceM)} m from the nearest path point, so people are only guided that close. Bring a path nearer.`, target: where, at });
+    }
+    const colour = decorColourProblem(theme, d);
+    if (colour) add({ id: `decor-colour-${d.id}`, severity: 'warning', message: colour, target: where, at });
   }
 
   return issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));

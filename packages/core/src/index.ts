@@ -30,6 +30,7 @@ export * from './navigation';
 export * from './theme';
 export * from './labels';
 export * from './walls';
+export * from './decor';
 export * from './colors';
 
 // Phone facing direction for the Facing camera mode (sticker + gyro + corridor + light compass).

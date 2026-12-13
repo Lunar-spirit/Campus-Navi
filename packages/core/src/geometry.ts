@@ -63,6 +63,41 @@ export function polygonArea(points: Point[]): number {
   return Math.abs(sum) / 2;
 }
 
+/** True if p is inside the polygon (even–odd rule). */
+export function pointInPolygon(p: Point, polygon: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** The longest piece of segment a–b that lies inside the polygon (just touching an edge doesn't count), or null. */
+export function segmentInsidePolygon(a: Point, b: Point, polygon: Point[]): { lengthM: number; middle: Point } | null {
+  const at = (t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const cuts = [0, 1];
+  for (let i = 0; i < polygon.length; i++) {
+    const p = polygon[i];
+    const q = polygon[(i + 1) % polygon.length];
+    const den = (b.x - a.x) * (q.y - p.y) - (b.y - a.y) * (q.x - p.x);
+    if (Math.abs(den) < 1e-12) continue; // parallel
+    const t = ((p.x - a.x) * (q.y - p.y) - (p.y - a.y) * (q.x - p.x)) / den;
+    const u = ((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / den;
+    if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
+  }
+  cuts.sort((x, y) => x - y);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  let best: { lengthM: number; middle: Point } | null = null;
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const middle = at((cuts[i] + cuts[i + 1]) / 2);
+    const lengthM = (cuts[i + 1] - cuts[i]) * len;
+    if (lengthM > 1e-6 && pointInPolygon(middle, polygon) && (!best || lengthM > best.lengthM)) best = { lengthM, middle };
+  }
+  return best;
+}
+
 /** True if any two non-neighbouring edges of the polygon cross. */
 export function polygonSelfIntersects(points: Point[]): boolean {
   const n = points.length;

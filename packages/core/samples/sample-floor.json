@@ -801,5 +801,21 @@
       "sizeMm": 60,
       "label": "Main Block, Floor 2, by Admissions"
     }
+  ],
+  "decor": [
+    {
+      "id": "B1-F2-D001",
+      "preset": "pillar",
+      "shape": {
+        "kind": "circle",
+        "center": {
+          "x": 28,
+          "y": 7
+        },
+        "radiusM": 0.35
+      },
+      "layer": "over",
+      "solid": true
+    }
   ]
 }

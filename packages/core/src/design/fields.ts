@@ -25,6 +25,7 @@ export interface ThemeGroup {
   description: string;
   fields: ThemeField[];
   roomTypes?: boolean; // the group also shows the room type editor
+  decorPresets?: boolean; // the group also shows the decoration preset editor
   advanced?: boolean; // collapsed by default
 }
 
@@ -68,6 +69,13 @@ export const themeGroups: ThemeGroup[] = [
       share('rooms.extrusionOpacity', 'Block strength (3D)'),
       bool('rooms.verticalGradient', 'Soft shading on 3D blocks'),
     ],
+  },
+  {
+    id: 'decor',
+    title: 'Decoration',
+    description: 'Lawns, pillars, parking and other blocks that are only for looks. Blocks follow their preset unless you changed them on the map.',
+    decorPresets: true,
+    fields: [num('decor.flatThicknessM', 'Thickness of flat blocks on top of rooms (3D)', 0, 0.5, 0.01, 'm')],
   },
   {
     id: 'labels',
@@ -304,8 +312,17 @@ export function roomTypeChoices(theme: Theme): { id: string; name: string; icon:
 
 /** A free id for a new campus room kind, from its name ("Prayer room" → "prayer-room"). */
 export function newRoomTypeId(theme: Theme, name: string): string {
+  return freeId(name, (id) => !!theme.rooms.types[id]);
+}
+
+/** A free id for a new decoration preset ("Flower bed" → "flower-bed"). */
+export function newDecorPresetId(theme: Theme, name: string): string {
+  return freeId(name, (id) => !!theme.decor.presets[id]);
+}
+
+function freeId(name: string, taken: (id: string) => boolean): string {
   const base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 28) || 'kind';
   let id = base;
-  for (let n = 2; theme.rooms.types[id] || RoomTypeIdSchema.safeParse(id).success === false; n++) id = `${base}-${n}`;
+  for (let n = 2; taken(id) || RoomTypeIdSchema.safeParse(id).success === false; n++) id = `${base}-${n}`;
   return id;
 }

@@ -2,6 +2,8 @@
 // corridor, each with an automatic fix ("Fix for me"). Pure: a theme in, issues out.
 import { colorDistance, contrastRatio, ensureContrast, flattenOver, mixColors, parseColor } from '../colors';
 import type { Theme } from '../theme';
+import type { Decor } from '../schema';
+import { decorLook, decorName } from '../decor';
 
 export const TEXT_CONTRAST = 4.5; // WCAG AA for normal text
 export const SHAPE_CONTRAST = 3; // WCAG AA for icons, lines and shapes
@@ -20,15 +22,15 @@ export interface ReadabilityIssue {
 const ratio = (n: number) => `${n.toFixed(1)}:1`;
 const rgbString = (c: { r: number; g: number; b: number }) => `rgb(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)})`;
 
-/** A room colour as it really appears: its fill (with the fill opacity) over the floor. */
-function shownFill(theme: Theme, fill: string): string {
+/** A room or decoration colour as it really appears: its fill (with its opacity) over the floor. */
+function shownFill(theme: Theme, fill: string, opacity = theme.rooms.fillOpacity): string {
   const c = parseColor(fill);
   if (!c) return fill;
-  const flat = flattenOver(`rgba(${c.r}, ${c.g}, ${c.b}, ${c.a * theme.rooms.fillOpacity})`, theme.map.floor);
+  const flat = flattenOver(`rgba(${c.r}, ${c.g}, ${c.b}, ${c.a * opacity})`, theme.map.floor);
   return flat ? rgbString(flat) : fill;
 }
 
-/** Every background a route or label is drawn on: the floor and each room colour. */
+/** Every background a route or label is drawn on: the floor, each room colour and each decoration preset. */
 function mapBackgrounds(theme: Theme): { name: string; color: string }[] {
   const out = [{ name: 'the floor', color: theme.map.floor }];
   const seen = new Set<string>([theme.map.floor.toLowerCase()]);
@@ -38,7 +40,35 @@ function mapBackgrounds(theme: Theme): { name: string; color: string }[] {
     seen.add(color.toLowerCase());
     out.push({ name: `${style.name ?? type} rooms`, color });
   }
+  for (const style of Object.values(theme.decor.presets)) {
+    const color = shownFill(theme, style.fill, style.opacity);
+    if (seen.has(color.toLowerCase())) continue;
+    seen.add(color.toLowerCase());
+    out.push({ name: `“${style.name}” decoration`, color });
+  }
   return out;
+}
+
+/** Contrast of map labels on a colour (they sit on their halo when it's thick enough). */
+function labelContrastOn(theme: Theme, color: string): number {
+  const halo = theme.labels.haloWidthPx >= 1.5 ? flattenOver(theme.labels.haloColor, color) : null;
+  const behind = halo ? rgbString(halo) : color;
+  return contrastRatio(theme.labels.color, behind, behind);
+}
+
+/**
+ * A block that uses its own colour instead of its preset's: is the route, or the block's label, hard
+ * to see on it? (Preset colours are checked with the theme.) A plain-English message, or null.
+ */
+export function decorColourProblem(theme: Theme, d: Decor): string | null {
+  if (d.fill === undefined && d.opacity === undefined) return null;
+  const look = decorLook(theme, d);
+  const color = shownFill(theme, look.fill, look.opacity);
+  const name = decorName(theme, d);
+  if (colorDistance(theme.route.color, color, theme.map.floor) < MIN_ROUTE_DISTANCE) return `${name}: its colour is too close to the route colour, so the route can get lost on it. Pick another colour.`;
+  const c = labelContrastOn(theme, color);
+  if (d.label && c < TEXT_CONTRAST) return `${name}: its label is hard to read on this colour (contrast ${ratio(c)}, needs ${ratio(TEXT_CONTRAST)}). Pick another colour.`;
+  return null;
 }
 
 /** Lowest contrast of room labels over any room colour (labels sit on their halo when it's thick enough). */
@@ -46,9 +76,7 @@ function labelContrast(theme: Theme): { value: number; worst: string } {
   let value = Infinity;
   let worst = '';
   for (const bg of mapBackgrounds(theme)) {
-    const halo = theme.labels.haloWidthPx >= 1.5 ? flattenOver(theme.labels.haloColor, bg.color) : null;
-    const behind = halo ? rgbString(halo) : bg.color;
-    const c = contrastRatio(theme.labels.color, behind, behind);
+    const c = labelContrastOn(theme, bg.color);
     if (c < value) {
       value = c;
       worst = bg.name;

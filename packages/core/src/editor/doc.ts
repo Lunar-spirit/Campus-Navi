@@ -1,8 +1,8 @@
 // doc.ts — the Studio's working document: one floor being traced, plus how the plan image maps to
 // meters and the counters that hand out stable IDs (numbers are never reused after a delete).
 import { z } from 'zod';
-import { ConnectionSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, type Floor } from '../schema';
-import { ThemeSchema } from '../theme';
+import { ConnectionSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
+import { defaultTheme, mergeTheme, ThemeSchema } from '../theme';
 
 export const CalibrationSchema = z.object({
   metersPerPixel: z.number().positive(), // plan image scale
@@ -18,19 +18,40 @@ export const CountersSchema = z.object({
   edge: z.number().int().min(0),
   wall: z.number().int().min(0),
   landmark: z.number().int().min(0),
+  decor: z.number().int().min(0).default(0),
 });
 export type Counters = z.infer<typeof CountersSchema>;
 export type IdKind = keyof Counters;
 
+export const GRID_SPACINGS_M = [0.25, 0.5, 1, 2] as const;
+
+/** The measuring grid of one floor (see grid.ts). Only used while drawing; never published. */
+export const GridSchema = z.object({
+  spacingM: z.union([z.literal(0.25), z.literal(0.5), z.literal(1), z.literal(2)]).default(1),
+  visible: z.boolean().default(false),
+  snap: z.boolean().default(false), // clicks and drags land on the grid's crossings
+  rotationDeg: z.number().default(0), // clockwise, to match a plan that isn't straight
+  origin: PointSchema.default({ x: 0, y: 0 }), // a crossing of the grid
+});
+export type Grid = z.infer<typeof GridSchema>;
+export const defaultGrid: Grid = GridSchema.parse({});
+
 // ─── A whole campus (see project.ts) ───
 
+/**
+ * A floor being drawn: rooms may still be waiting for their door (the export and the phone app insist
+ * on one). Without this, a project saved between drawing a room and adding its door would not open.
+ */
+const DraftFloorSchema = FloorSchema.extend({ rooms: z.array(RoomSchema.extend({ doorNodes: z.array(IdSchema) })).default([]) });
+
 export const ParkedFloorSchema = z.object({
-  floor: FloorSchema,
+  floor: DraftFloorSchema,
   counters: CountersSchema,
   calibration: CalibrationSchema.nullable(),
   plan: z.object({ opacity: z.number().min(0).max(1), visible: z.boolean() }),
   floorLabel: z.string().min(1),
   elevationM: z.number(),
+  grid: GridSchema.optional(), // missing = the default grid, hidden
 });
 export type ParkedFloor = z.infer<typeof ParkedFloorSchema>;
 
@@ -56,16 +77,19 @@ export const StudioDocSchema = z.object({
   buildingName: z.string().min(1),
   floorLabel: z.string().min(1), // e.g. "Floor 2"
   elevationM: z.number(),
-  floor: FloorSchema, // campusId, buildingId, id and all geometry
+  floor: DraftFloorSchema, // campusId, buildingId, id and all geometry
   counters: CountersSchema,
   calibration: CalibrationSchema.nullable(), // null until the plan is calibrated
   plan: z.object({ opacity: z.number().min(0).max(1), visible: z.boolean() }),
-  theme: ThemeSchema.optional(), // the campus look from the Design tab (missing = default look)
+  grid: GridSchema.optional(), // this floor's measuring grid
+  // The campus look from the Design tab (missing = default look). A look saved before a setting
+  // existed gets that setting's default, so old projects keep opening.
+  theme: z.preprocess((t) => (t === undefined ? t : mergeTheme(defaultTheme, t)), ThemeSchema.optional()).optional(),
   project: ProjectSchema.optional(), // other floors, buildings, links, GPS (missing = a one-floor project)
 });
 export type StudioDoc = z.infer<typeof StudioDocSchema>;
 
-const PREFIX: Record<IdKind, string> = { room: 'R', node: 'N', edge: 'E', wall: 'W', landmark: 'L' };
+const PREFIX: Record<IdKind, string> = { room: 'R', node: 'N', edge: 'E', wall: 'W', landmark: 'L', decor: 'D' };
 
 export interface NewDocOptions {
   campusId?: string;
@@ -91,7 +115,7 @@ export function createStudioDoc(o: NewDocOptions = {}): StudioDoc {
     floorLabel: o.floorLabel ?? 'Floor 1',
     elevationM: o.elevationM ?? 0,
     floor,
-    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0 },
+    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0 },
     calibration: null,
     plan: { opacity: 0.5, visible: true },
   };
@@ -106,6 +130,7 @@ export function nextId(doc: StudioDoc, kind: IdKind): { id: string; doc: StudioD
     ...doc.floor.edges.map((e) => e.id),
     ...doc.floor.walls.map((w) => w.id),
     ...doc.floor.landmarks.map((l) => l.id),
+    ...doc.floor.decor.map((d) => d.id),
   ]
     .filter((id) => id.startsWith(prefix))
     .map((id) => Number(id.slice(prefix.length)))
