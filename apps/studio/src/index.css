@@ -158,6 +158,33 @@
   cursor: pointer;
 }
 
+/* Reviews: added +, changed ~, removed − */
+.studio-label--faint {
+  font-weight: 500;
+  color: var(--studio-muted);
+}
+.studio-change {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font: 800 14px var(--studio-label-font);
+  cursor: pointer;
+}
+.studio-change--added {
+  background: var(--studio-added);
+}
+.studio-change--changed {
+  background: var(--studio-accent);
+}
+.studio-change--removed {
+  background: var(--studio-door);
+}
+.studio-change.is-selected {
+  outline: 3px solid var(--studio-qr);
+}
+
 /* GPS spots */
 .studio-gps {
   display: grid;

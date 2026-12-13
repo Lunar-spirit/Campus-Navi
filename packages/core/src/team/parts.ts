@@ -97,7 +97,7 @@ export interface MergeConflict {
 export interface MergeResult {
   doc: StudioDoc; // conflicts are kept as "mine" until chosen otherwise
   conflicts: MergeConflict[]; // both changed these, differently, and `choices` doesn't say which to keep
-  fromThem: string[]; // names of the floors taken from the other person
+  fromThem: Array<{ id: string; label: string }>; // the floors taken from the other person
 }
 
 /** Three-way choice: the side that changed wins; both changed to different things = null. */
@@ -128,14 +128,14 @@ function mergeById<T extends { id: string }>(base: T[], mine: T[], theirs: T[]):
 export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDoc, choices: Record<string, 'mine' | 'theirs'> = {}): MergeResult {
   const [b, m, t] = [floorMap(base), floorMap(mine), floorMap(theirs)];
   const conflicts: MergeConflict[] = [];
-  const fromThem: string[] = [];
+  const fromThem: MergeResult['fromThem'] = [];
   const floors: ParkedFloor[] = [];
   for (const id of new Set([...m.keys(), ...t.keys()])) {
     const [mf, tf] = [m.get(id), t.get(id)];
     const r = pick<ProjectFloor | undefined>(b.get(id), mf, tf, (x, y) => sameFloor(x, y));
     let chosen = r?.value;
     if (r) {
-      if (r.value !== mf) fromThem.push(projectFloorName(tf ? theirs : mine, id));
+      if (r.value !== mf) fromThem.push({ id, label: projectFloorName(tf ? theirs : mine, id) });
     } else {
       if (!choices[id]) conflicts.push({ part: id, label: projectFloorName(mf ? mine : theirs, id) });
       chosen = choices[id] === 'theirs' ? tf : mf;

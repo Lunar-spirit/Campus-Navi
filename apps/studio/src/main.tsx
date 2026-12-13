@@ -15,6 +15,7 @@ const vars: Record<string, string> = {
   '--studio-halo': defaultTheme.labels.haloColor,
   '--studio-label-font': defaultTheme.labels.fontFamily,
   '--studio-success': defaultTheme.ui.success,
+  '--studio-added': defaultTheme.ui.successText,
   '--studio-muted': defaultTheme.ui.textMuted,
   '--studio-qr': defaultTheme.ui.text,
   '--studio-gps': defaultTheme.outdoor.gpsColor,

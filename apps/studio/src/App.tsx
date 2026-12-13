@@ -39,6 +39,7 @@ import {
   placedBuildings,
   projectFloorName,
   projectOf,
+  restoreFloor,
   setGpsPoint,
   suggestStickerSpots,
   OUTDOOR_ID,
@@ -54,10 +55,18 @@ import { DecorToolOptions, GridBar } from './panels/DecorPanel';
 import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
-import CloudPanel from './cloud/CloudPanel';
+import CloudPanel, { type OnlinePage } from './cloud/CloudPanel';
+import TeamBar from './cloud/TeamBar';
+import { useTeam } from './cloud/useTeam';
 import { loadDoc, loadPlan, saveDoc, savePlan } from './state/storage';
 
-type Action = { type: 'edit'; doc: StudioDoc; merge?: { key: string; now: number } } | { type: 'undo' } | { type: 'redo' } | { type: 'load'; doc: StudioDoc };
+type Action =
+  | { type: 'edit'; doc: StudioDoc; merge?: { key: string; now: number } }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'load'; doc: StudioDoc }
+  | { type: 'merged'; doc: StudioDoc; ids: string[]; campusToo: boolean } // other people's work arrived
+  | { type: 'takeBack'; floorId: string; before: StudioDoc }; // this floor turned out to be someone else's
 
 function reducer(h: History<StudioDoc>, a: Action): History<StudioDoc> {
   switch (a.type) {
@@ -69,6 +78,13 @@ function reducer(h: History<StudioDoc>, a: Action): History<StudioDoc> {
       return historyRedo(h);
     case 'load':
       return historyInit(syncShafts(a.doc));
+    case 'merged':
+      // Undo may never bring back the old state of a floor someone else has changed since.
+      return { past: a.campusToo ? [] : h.past.map((d) => a.ids.reduce((x, id) => restoreFloor(x, id, a.doc), d)), present: syncShafts(a.doc), future: [] };
+    case 'takeBack': {
+      const at = h.past.indexOf(a.before);
+      return { past: at >= 0 ? h.past.slice(0, at) : h.past, present: restoreFloor(h.present, a.floorId, a.before), future: [] };
+    }
   }
 }
 
@@ -111,6 +127,8 @@ export default function App() {
   const [planUrl, setPlanUrl] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [tab, setTab] = useState<Tab>('edit');
+  const [onlinePage, setOnlinePage] = useState<OnlinePage>('draft');
+  const [planReload, setPlanReload] = useState(0); // a draft opened from the cloud brought new plan images
   const [selection, setSelection] = useState<Selection | null>(null);
   const [status, setStatus] = useState('');
   const [routeLine, setRouteLine] = useState<Point[] | null>(null);
@@ -131,12 +149,43 @@ export default function App() {
   const [decorPreset, setDecorPreset] = useState('lawn');
   const clipboard = useRef<{ decor: Decor; floorId: string; pastes: number } | null>(null); // a copied block (works across floors)
 
+  const team = useTeam(doc, true, {
+    onMerged: (d, ids, campusToo) => dispatch({ type: 'merged', doc: d, ids, campusToo }),
+    onDenied: (floorId, before) => (dispatch({ type: 'takeBack', floorId, before }), setSelection(null), setRoomDraft(null)),
+    onOpened: (d) => (dispatch({ type: 'load', doc: d }), setSelection(null), setRouteLine(null), setPlanReload((n) => n + 1)),
+    onPlans: () => setPlanReload((n) => n + 1),
+  });
+  const now = useRef({ history, team });
+  now.current = { history, team };
+  /** False (with a message) when this change isn't possible: someone else is editing that floor, or no right to edit. */
+  const allowed = useCallback((next: StudioDoc): boolean => {
+    const refused = now.current.team.guard(now.current.history.present, syncShafts(next));
+    if (refused) now.current.team.say(refused);
+    return !refused;
+  }, []);
   /** mergeKey: quick changes of the same setting (dragging a slider, typing) are one undo step. */
-  const edit = useCallback((next: StudioDoc, mergeKey?: string) => dispatch({ type: 'edit', doc: next, merge: mergeKey ? { key: mergeKey, now: Date.now() } : undefined }), []);
+  const edit = useCallback(
+    (next: StudioDoc, mergeKey?: string): boolean => {
+      if (!allowed(next)) return false;
+      dispatch({ type: 'edit', doc: next, merge: mergeKey ? { key: mergeKey, now: Date.now() } : undefined });
+      return true;
+    },
+    [allowed],
+  );
+  const travel = useCallback(
+    (type: 'undo' | 'redo') => {
+      const { past, future } = now.current.history;
+      const to = type === 'undo' ? past.at(-1) : future[0];
+      if (to && allowed(to)) dispatch({ type });
+    },
+    [allowed],
+  );
   const theme = doc.theme ?? defaultTheme;
   const editTheme = useCallback(
-    (next: Theme, mergeKey?: string) => (sendThemeToPreview(next), dispatch({ type: 'edit', doc: { ...history.present, theme: next }, merge: mergeKey ? { key: `theme:${mergeKey}`, now: Date.now() } : undefined })),
-    [history.present],
+    (next: Theme, mergeKey?: string) => {
+      if (edit({ ...history.present, theme: next }, mergeKey && `theme:${mergeKey}`)) sendThemeToPreview(next);
+    },
+    [history.present, edit],
   );
   const setMode = (m: Mode) => {
     setModeState(m);
@@ -186,7 +235,6 @@ export default function App() {
 
   // Each floor has its own plan image: show the one saved for the floor being edited.
   const firstFloor = useRef(doc.floor.id);
-  const [planReload, setPlanReload] = useState(0); // a draft opened from the cloud brought new plan images
   useEffect(() => {
     let live = true;
     setPlanUrl(null);
@@ -201,6 +249,11 @@ export default function App() {
       live = false;
     };
   }, [doc.floor.id, planReload]);
+
+  // Someone else has this floor now: back to looking.
+  useEffect(() => {
+    if (team.readOnly) setTool('select');
+  }, [team.readOnly]);
 
   // Autosave every change (a moment after editing stops).
   useEffect(() => {
@@ -218,10 +271,10 @@ export default function App() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
+        travel(e.shiftKey ? 'redo' : 'undo');
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        dispatch({ type: 'redo' });
+        travel('redo');
       } else if (mod && mode === 'map' && e.key.toLowerCase() === 'c' && selection?.kind === 'decor' && window.getSelection()?.isCollapsed !== false) {
         e.preventDefault();
         copyDecor(selection.id);
@@ -249,22 +302,22 @@ export default function App() {
         setSelection(null);
       } else if (!mod && !e.altKey) {
         const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
-        if (t) setTool(t.id);
+        if (t) (!now.current.team.readOnly || t.id === 'select') && setTool(t.id);
         else if (e.key.toLowerCase() === 'g') edit(setGrid(history.present, { visible: !gridOf(history.present).visible }));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [history.present, selection, tool, edit, mode, copyDecor, pasteCopied]);
+  }, [history.present, selection, tool, edit, travel, mode, copyDecor, pasteCopied]);
 
   const onPlan = async (file: File) => {
     const url = URL.createObjectURL(file);
     try {
       const size = await imageSize(url);
+      if (!edit(setPlanImage(doc, size))) return;
       planBlob.current = file;
       setPlanUrl(url);
       void savePlan(doc.floor.id, file);
-      edit(setPlanImage(doc, size));
       setTool('calibrate');
       setStatus('Plan loaded. Now calibrate: click both ends of a wall you have measured.');
     } catch {
@@ -329,10 +382,10 @@ export default function App() {
           {doc.campusName} · {projectFloorName(doc, doc.floor.id)}
         </span>
         <div className="ml-auto flex items-center gap-2">
-          <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })} title="Undo (Ctrl+Z)">
+          <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.past.length} onClick={() => travel('undo')} title="Undo (Ctrl+Z)">
             ↶ Undo
           </button>
-          <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.future.length} onClick={() => dispatch({ type: 'redo' })} title="Redo (Ctrl+Y)">
+          <button className="rounded border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40" disabled={!history.future.length} onClick={() => travel('redo')} title="Redo (Ctrl+Y)">
             ↷ Redo
           </button>
           {doc.calibration && mode === 'map' && (
@@ -365,8 +418,9 @@ export default function App() {
             <button
               key={t.id}
               aria-pressed={tool === t.id}
+              disabled={team.readOnly && t.id !== 'select'}
               onClick={() => setTool(t.id)}
-              className={`w-32 rounded px-3 py-2 text-left text-sm ${tool === t.id ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100'}`}
+              className={`w-32 rounded px-3 py-2 text-left text-sm disabled:opacity-40 ${tool === t.id ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100'}`}
               title={`${t.label} (${t.key})`}
             >
               {t.label}
@@ -390,11 +444,15 @@ export default function App() {
 
         {/* Map */}
         <main className="relative grid min-h-0 grid-rows-[auto_1fr]">
-          <FloorBar doc={doc} onEdit={(d) => (edit(d), setSelection(null), setRouteLine(null))} ghost={ghostOn} onGhost={setGhostOn} />
+          <div>
+            <FloorBar doc={doc} onEdit={(d) => (edit(d), setSelection(null), setRouteLine(null))} ghost={ghostOn} onGhost={setGhostOn} locks={team.locks} />
+            <TeamBar doc={doc} team={team} onOnline={() => (setTab('online'), setOnlinePage('draft'))} />
+          </div>
           <div className="relative min-h-0">
           <StudioMap
             doc={doc}
             planUrl={planUrl}
+            readOnly={team.readOnly}
             tool={tool}
             selection={selection}
             suggestions={suggestions}
@@ -483,7 +541,11 @@ export default function App() {
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {tab === 'edit' && <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} onCopyDecor={copyDecor} />}
+            {tab === 'edit' && (
+              <fieldset disabled={team.readOnly} className="contents">
+                <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} onCopyDecor={copyDecor} />
+              </fieldset>
+            )}
             {tab === 'campus' && (
               <CampusPanel
                 doc={doc}
@@ -512,8 +574,8 @@ export default function App() {
             )}
             {tab === 'check' && <CheckPanel doc={doc} onEdit={edit} onShow={showIssue} />}
             {tab === 'route' && <RoutePanel doc={doc} onRoute={setRouteLine} />}
-            {tab === 'online' && <CloudPanel doc={doc} onEdit={edit} onOpen={(d) => (dispatch({ type: 'load', doc: d }), setSelection(null), setPlanReload((n) => n + 1))} />}
-            {tab === 'files' && <FilesPanel doc={doc} onLoad={(d) => (dispatch({ type: 'load', doc: d }), setSelection(null))} onPlan={(f) => void onPlan(f)} />}
+            {tab === 'online' && <CloudPanel doc={doc} team={team} page={onlinePage} onPage={setOnlinePage} onEdit={edit} />}
+            {tab === 'files' && <FilesPanel doc={doc} onLoad={(d) => allowed(d) && (dispatch({ type: 'load', doc: d }), setSelection(null))} onPlan={(f) => void onPlan(f)} />}
           </div>
         </aside>
       </div>

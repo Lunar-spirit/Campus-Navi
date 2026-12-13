@@ -35,7 +35,12 @@ const field = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
 
 // ── Floors bar (above the map) ───────────────────────────
 
-export function FloorBar({ doc, onEdit, ghost, onGhost }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; ghost: boolean; onGhost: (on: boolean) => void }) {
+export function FloorBar({ doc, onEdit, ghost, onGhost, locks = [] }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; ghost: boolean; onGhost: (on: boolean) => void; locks?: Array<{ floorId: string; email: string; mine: boolean }> }) {
+  /** Who is editing a floor right now, as a small mark on its button. */
+  const lockMark = (floorId: string) => {
+    const l = locks.find((x) => x.floorId === floorId);
+    return l && <span title={l.mine ? 'You are editing this floor' : `${l.email} is editing this floor`} aria-label={l.mine ? '(you are editing)' : `(${l.email} is editing)`}>{l.mine ? ' ✎' : ' 🔒'}</span>;
+  };
   const floors = projectFloors(doc);
   const buildings = projectOf(doc).buildings;
   const [naming, setNaming] = useState<string | null>(null);
@@ -56,6 +61,7 @@ export function FloorBar({ doc, onEdit, ghost, onGhost }: { doc: StudioDoc; onEd
                 title={`${f.floorLabel} (${f.elevationM} m)`}
               >
                 {f.floorLabel}
+                {lockMark(f.floor.id)}
               </button>
             ))}
           <button className="rounded px-1.5 py-0.5 text-indigo-700 hover:bg-indigo-50" onClick={() => onEdit(addFloor(doc, b.id))} title={`Add a floor above the top floor of ${b.name}`} aria-label={`Add floor to ${b.name}`}>
@@ -71,6 +77,7 @@ export function FloorBar({ doc, onEdit, ghost, onGhost }: { doc: StudioDoc; onEd
         title="The site around the buildings: outdoor paths, entrances, building positions and GPS"
       >
         Outside
+        {lockMark(OUTDOOR_ID)}
       </button>
       {naming === null ? (
         <button className="rounded px-1.5 py-0.5 text-indigo-700 hover:bg-indigo-50" onClick={() => setNaming('')}>

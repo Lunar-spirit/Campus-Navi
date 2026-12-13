@@ -92,7 +92,7 @@ describe('putting two people’s work together', () => {
   it('takes each floor from the person who changed it', () => {
     const r = mergeProjects(base, rename(base, 'B1-F2', 'Mine'), rename(base, 'B2-F2', 'Theirs'));
     expect(r.conflicts).toEqual([]);
-    expect(r.fromThem).toEqual(['Science Block, Floor 2']);
+    expect(r.fromThem).toEqual([{ id: 'B2-F2', label: 'Science Block, Floor 2' }]);
     expect([named(r.doc, 'B1-F2', 'Mine'), named(r.doc, 'B2-F2', 'Theirs')]).toEqual([true, true]);
     expect(changedFloors(base, r.doc).sort()).toEqual(['B1-F2', 'B2-F2']);
     expect(r.doc.floor.id).toBe('B1-F2'); // still looking at my floor

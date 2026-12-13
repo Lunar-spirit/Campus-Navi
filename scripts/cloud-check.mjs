@@ -1,4 +1,4 @@
-// Studio Online tab check (starts its own Studio on http://localhost:5183 with a stand-in Supabase):
+// Studio Online tab check (starts its own Studio on http://localhost:5183 with a stand-in Supabase running the real SQL):
 // sign in, pick the campus, save the draft and get a conflict when someone else saved in between,
 // CSV import previews with row errors (rooms, timetable, exam seating), publish uploads the versioned
 // files first and campus.json last, rollback re-uploads the old campus.json, the inbox lists reports.
@@ -6,138 +6,34 @@
 // uploaded (the stand-in bucket keeps it), and a new publish shows on its next visit.
 // The real database rules are tested in packages/core/src/db/rls.test.ts.
 // Screenshots: screenshots/cloud-*.png
-import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { createConnection } from 'node:net';
+import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { checklist, serve, stopServers } from './servers.mjs';
+import { KEY, openStandIn, SB } from './stand-in.mjs';
 
-const PORT = 5183;
-const BASE = `http://localhost:${PORT}/`;
-const SB = 'https://stand-in.supabase.test';
+const BASE = 'http://localhost:5183/';
+const VIEWER = 'http://localhost:5184/';
 const SAMPLES = resolve('packages/core/samples');
-const results = [];
-const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
+const { check, finish } = checklist();
 mkdirSync('screenshots', { recursive: true });
 
-const VIEWER_PORT = 5184;
-const VIEWER = `http://localhost:${VIEWER_PORT}/`;
-const portOpen = (port = PORT) => new Promise((r) => createConnection(port, '127.0.0.1').on('connect', function () { this.end(); r(true); }).on('error', () => r(false)));
-let server = null;
-if (!(await portOpen())) {
-  server = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--bypass-lock'], {
-    cwd: resolve('apps/studio'),
-    shell: true,
-    stdio: 'ignore',
-    env: { ...process.env, VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: 'stand-in-key' },
-  });
-  for (let i = 0; i < 160 && !(await portOpen()); i++) await new Promise((r) => setTimeout(r, 250));
-}
-let viewer = null;
-if (!(await portOpen(VIEWER_PORT))) {
-  viewer = spawn('npx', ['vite', '--mode', 'http', '--port', String(VIEWER_PORT), '--strictPort', '--bypass-lock'], {
-    cwd: resolve('apps/viewer'),
-    shell: true,
-    stdio: 'ignore',
-    env: { ...process.env, VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: 'stand-in-key', VITE_CAMPUS_ID: 'city-college', VITE_MAPS_URL: '' },
-  });
-  for (let i = 0; i < 160 && !(await portOpen(VIEWER_PORT)); i++) await new Promise((r) => setTimeout(r, 250));
-}
-
-// --- Stand-in Supabase state ---
-const USER = { id: '00000000-0000-0000-0000-000000000001', email: 'owner@college.edu', aud: 'authenticated', role: 'authenticated' };
-const db = {
-  campus: { id: 'city-college', name: 'City College', live_version: null, exam_lookup_enabled: false, reports_enabled: true },
-  draft: null, // { doc, version }
-  versions: [],
-  timetable: null,
-  examRows: 0,
-  reports: [{ id: 1, floor_id: 'B1-F2', room_id: 'B1-F2-R214', message: 'Room 214 is now the staff room', status: 'new', created_at: '2026-12-07T09:00:00Z' }],
-};
-const log = []; // storage writes + publish records, in order
-const bucket = new Map(); // "published/<campus>/<file>" → { body, cacheControl }: what phones can read
-const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
-
-async function handle(route) {
-  const req = route.request();
-  const url = new URL(req.url());
-  const path = url.pathname;
-  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
-  const body = () => JSON.parse(req.postData() || '{}');
-  if (path === '/auth/v1/token') {
-    const now = Math.floor(Date.now() / 1000);
-    return json(route, { access_token: 'stand-in-token', token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: 'r', user: USER });
-  }
-  if (path === '/auth/v1/user') return json(route, USER);
-  if (path === '/auth/v1/logout') return route.fulfill({ status: 204 });
-  if (path === '/rest/v1/campus_members') return json(route, [{ role: 'owner', campuses: db.campus }]);
-  if (path === '/rest/v1/drafts') return json(route, db.draft ? [{ doc: db.draft.doc, version: db.draft.version, updated_at: '2026-12-07T10:00:00Z' }] : []);
-  if (path === '/rest/v1/map_versions') {
-    const rows = [...db.versions].sort((a, b) => b.version - a.version);
-    return json(route, url.searchParams.get('limit') ? rows.slice(0, 1) : rows);
-  }
-  if (path === '/rest/v1/timetables') {
-    if (req.method() === 'POST') return (db.timetable = body().data, json(route, []));
-    return json(route, db.timetable ? [{ data: db.timetable }] : []);
-  }
-  if (path === '/rest/v1/reports') {
-    if (req.method() === 'PATCH') return (db.reports[0].status = body().status, json(route, [{ id: 1 }]));
-    return json(route, db.reports);
-  }
-  if (path === '/rest/v1/campuses') return (Object.assign(db.campus, body()), json(route, [{ id: db.campus.id }]));
-  if (path.startsWith('/rest/v1/rpc/')) {
-    const fn = path.split('/').pop();
-    const a = body();
-    if (fn === 'save_draft') {
-      const current = db.draft?.version ?? 0;
-      if (a.p_expected !== current) return json(route, { code: 'P0001', message: 'draft_conflict', details: String(current), hint: 'Someone else saved this campus after you opened it.' }, 400);
-      db.draft = { doc: a.p_doc, version: current + 1 };
-      return json(route, db.draft.version);
-    }
-    if (fn === 'record_publish') {
-      log.push(`record v${a.p_version}`);
-      db.versions.push({ version: a.p_version, note: a.p_note, published_at: new Date().toISOString(), manifest: a.p_manifest });
-      db.campus.live_version = a.p_version;
-      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
-    }
-    if (fn === 'set_live_version') {
-      db.campus.live_version = a.p_version;
-      return json(route, db.versions.find((v) => v.version === a.p_version).manifest);
-    }
-    if (fn === 'list_members') return json(route, [{ user_id: USER.id, email: USER.email, role: 'owner' }]);
-    if (fn === 'exam_seat_count') return json(route, db.examRows);
-    if (fn === 'import_exam_seats') return (db.examRows = (a.p_replace ? 0 : db.examRows) + a.p_rows.length, json(route, a.p_rows.length));
-  }
-  if (path.startsWith('/storage/v1/object/public/')) {
-    // What phones read: the public URL of a published file, exactly as uploaded.
-    const file = decodeURIComponent(path.replace('/storage/v1/object/public/', ''));
-    const stored = bucket.get(file);
-    if (req.method() === 'GET' && stored) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'cache-control': `max-age=${stored.cacheControl}` }, body: stored.body });
-    return json(route, { statusCode: '404', error: 'not_found', message: 'Object not found' }, 400); // what Supabase answers for a missing file
-  }
-  if (path.startsWith('/storage/v1/object/')) {
-    if (req.method() === 'GET') return json(route, { error: 'not_found', message: 'Object not found' }, 404);
-    const file = decodeURIComponent(path.replace('/storage/v1/object/', ''));
-    log.push(`upload ${file}`);
-    // supabase-js sends a Blob as multipart form data: cacheControl, then the file.
-    const boundary = /boundary=(.+)$/.exec(req.headers()['content-type'] ?? '')?.[1];
-    const raw = req.postDataBuffer()?.toString('utf8') ?? '';
-    const parts = {};
-    if (boundary)
-      for (const part of raw.split(`--${boundary}`)) {
-        const at = part.indexOf('\r\n\r\n');
-        const name = /name="([^"]*)"/.exec(part.slice(0, at))?.[1];
-        if (at >= 0 && name !== undefined) parts[name] = part.slice(at + 4).replace(/\r\n$/, '');
-      }
-    if (file.startsWith('published/')) bucket.set(file,{ body: boundary ? parts[''] : raw, cacheControl: parts.cacheControl ?? '3600' });
-    return json(route, { Key: file });
-  }
-  return json(route, { message: `stand-in has no ${req.method()} ${path}` }, 404);
-}
+const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@college.edu' };
+const OTHER = { id: '00000000-0000-4000-8000-000000000002', email: 'other@college.edu' };
+const sb = await openStandIn({ [USER.email]: USER.id, [OTHER.email]: OTHER.id });
+await sb.as(USER.id, `select public.create_campus('city-college', 'City College')`);
+await sb.admin(`insert into public.campus_members (campus_id, user_id, role) values ('city-college', $1, 'editor')`, [OTHER.id]);
+await sb.admin(`update public.campuses set reports_enabled = true, student_data_allowed = true where id = 'city-college'`);
+await sb.admin(`insert into public.reports (campus_id, floor_id, room_id, message) values ('city-college', 'B1-F2', 'B1-F2-R214', 'Room 214 is now the staff room')`);
+const { log, bucket } = sb;
+const one = async (sql) => (await sb.admin(sql))[0];
+const version = async () => (await one('select version from public.drafts'))?.version ?? 0;
+await serve('studio', 5183, { VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: KEY });
+await serve('viewer', 5184, { VITE_SUPABASE_URL: SB, VITE_SUPABASE_ANON_KEY: KEY, VITE_CAMPUS_ID: 'city-college', VITE_MAPS_URL: '' });
 
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-await context.route(`${SB}/**`, handle);
+await context.route(`${SB}/**`, sb.handle);
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -157,22 +53,30 @@ try {
   await page.getByLabel('Password').fill('stand-in-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('region', { name: 'Draft' }).waitFor();
-  check('signed in, campus picked with the role', (await page.getByLabel('Campus').inputValue()) === 'city-college');
+  check('signed in, campus picked with the role', (await page.getByLabel('Campus', { exact: true }).inputValue()) === 'city-college');
 
   // Draft: first save, then a conflict when someone else saved in between
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByText(/Saved as version 1/).waitFor();
-  check('first save is version 1', !!db.draft && db.draft.version === 1);
-  db.draft.version = 2; // someone else saves
+  check('first save is version 1', (await version()) === 1);
+  // Someone else saves the whole project from a copy that isn't based on this one, and it stops being comparable.
+  const saved = (await one('select doc from public.drafts')).doc;
+  await sb.as(OTHER.id, 'select public.save_draft($1, $2, 1)', ['city-college', { ...saved, campusName: 'Renamed by someone else' }]);
+  await sb.admin('delete from public.draft_snapshots where version = 1');
+  await page.evaluate(() => new Promise((done) => (indexedDB.open('campus-studio').onsuccess = (e) => (e.target.result.transaction('files', 'readwrite').objectStore('files').clear().onsuccess = done))));
+  await page.reload();
+  await page.getByRole('tab', { name: 'Online' }).click();
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByRole('alert').filter({ hasText: 'Someone else saved' }).waitFor();
-  check('a save based on an old version is refused with a conflict', db.draft.version === 2 && (await page.getByRole('button', { name: 'Keep mine' }).isVisible()));
+  check('a save based on an old version is refused with a conflict', (await version()) === 2 && (await page.getByRole('button', { name: 'Keep mine' }).isVisible()));
   await page.screenshot({ path: 'screenshots/cloud-conflict.png' });
   await page.getByRole('button', { name: 'Keep mine' }).click();
   await page.getByText(/Saved as version 3/).waitFor();
-  check('“Keep mine” saves on top of their version', db.draft.version === 3);
+  check('“Keep mine” saves on top of their version', (await version()) === 3);
 
   // CSV imports: preview with row errors
+  const go = (name) => page.getByRole('navigation', { name: 'Online pages' }).getByRole('button', { name }).click();
+  await go('Import');
   await page.getByRole('button', { name: 'Room names & aliases…' }).click();
   await page.getByRole('dialog').locator('input[type=file]').setInputFiles(join(SAMPLES, 'csv/rooms.csv'));
   await page.getByRole('dialog').getByText(/rows? ready/).waitFor();
@@ -193,7 +97,7 @@ try {
   await page.screenshot({ path: 'screenshots/cloud-import-timetable.png' });
   await page.getByRole('button', { name: 'Save timetables' }).click();
   await page.getByText(/Saved 2 sections/).waitFor();
-  check('timetable saved for the next publish', db.timetable?.sections?.length === 2);
+  check('timetable saved for the next publish', (await one('select data from public.timetables')).data.sections.length === 2);
   await page.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('button', { name: 'Exam seating…' }).click();
@@ -204,20 +108,21 @@ try {
   await page.screenshot({ path: 'screenshots/cloud-import-exam.png' });
   await page.getByRole('button', { name: 'Upload seats' }).click();
   await page.getByText(/Uploaded 3 seats/).waitFor();
-  check('exam seats uploaded (write-only)', db.examRows === 3);
+  check('exam seats uploaded (write-only)', (await one('select count(*)::int as n from public.exam_seats')).n === 3);
   await page.getByRole('button', { name: 'Close' }).click();
 
   // Publish twice, then roll back
+  await go('Publish');
   await page.getByLabel('Publish note').fill('First map');
   await page.getByRole('button', { name: 'Publish map, look and timetables' }).click();
   await page.getByText(/Published version 1/).waitFor();
-  const first = log.filter((l) => l.startsWith('upload published/') || l.startsWith('record'));
+  const first = log.filter((l) => l.startsWith('upload published/') || l === 'record_publish');
   check(
     'publish: versioned files, then the record, then campus.json last',
-    first.at(-1) === 'upload published/city-college/campus.json' && first.at(-2) === 'record v1' && first.includes('upload published/city-college/B1-F2.v1.json') && first.includes('upload published/city-college/timetable.v1.json'),
+    first.at(-1) === 'upload published/city-college/campus.json' && first.at(-2) === 'record_publish' && first.includes('upload published/city-college/B1-F2.v1.json') && first.includes('upload published/city-college/timetable.v1.json'),
     first.join(', '),
   );
-  const m1 = db.versions[0].manifest;
+  const m1 = (await one('select manifest from public.map_versions')).manifest;
   check('published manifest: this campus, timetable file, features', m1.campusId === 'city-college' && m1.timetableFile === 'timetable.v1.json' && m1.features?.reports === true, JSON.stringify({ campusId: m1.campusId, t: m1.timetableFile, f: m1.features }));
   await page.getByLabel('Publish note').fill('Second map');
   await page.getByRole('button', { name: 'Publish map, look and timetables' }).click();
@@ -225,7 +130,7 @@ try {
   log.length = 0;
   await page.getByRole('button', { name: 'Roll back to this' }).click();
   await page.getByText(/Version 1 is live again/).waitFor();
-  check('rollback re-uploads only campus.json, pointing at version 1', log.join() === 'upload published/city-college/campus.json' && db.campus.live_version === 1, log.join());
+  check('rollback re-uploads only campus.json, pointing at version 1', log.join() === 'set_live_version,upload published/city-college/campus.json' && (await one('select live_version as v from public.campuses')).v === 1, log.join());
   await page.getByRole('region', { name: 'Publish' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'screenshots/cloud-publish.png' });
 
@@ -265,13 +170,14 @@ try {
   await phone.close();
 
   // Inbox
+  await go('Reports');
   const inbox = page.getByRole('region', { name: 'Inbox' });
   await inbox.scrollIntoViewIfNeeded();
   check('inbox lists the anonymous report', (await inbox.innerText()).includes('Room 214 is now the staff room'));
   await inbox.getByRole('button', { name: 'Fixed' }).click();
   await page.waitForTimeout(300);
-  check('editors close reports', db.reports[0].status === 'done');
-  await page.getByRole('region', { name: 'Team and features' }).scrollIntoViewIfNeeded();
+  check('editors close reports', (await one('select status from public.reports')).status === 'done');
+  await go('Team');
   await page.screenshot({ path: 'screenshots/cloud-team.png' });
 } catch (e) {
   check('no unexpected failure', false, String(e?.message ?? e).split('\n')[0]);
@@ -280,11 +186,5 @@ try {
 check('no page errors', errors.length === 0, errors.join(' | '));
 
 await browser.close();
-for (const proc of [server, viewer]) {
-  proc?.kill();
-  if (proc && process.platform === 'win32') spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore' });
-}
-for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
-const failed = results.filter((r) => !r.ok).length;
-console.log(failed ? `\n${failed} check(s) failed` : '\nAll Studio online checks passed');
-process.exit(failed ? 1 : 0);
+stopServers();
+finish('All Studio online checks passed');

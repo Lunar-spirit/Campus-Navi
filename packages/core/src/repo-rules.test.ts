@@ -56,7 +56,7 @@ describe('coordinate rule: [y, x] only in the Leaflet adapter', () => {
 // reviewing what the apps can do means reading one file each).
 describe('database rule: Supabase only in each app’s storage.ts', () => {
   const STORAGE = [join('apps', 'viewer', 'src', 'data', 'storage.ts'), join('apps', 'studio', 'src', 'state', 'storage.ts')];
-  const DB_PATTERNS = [/@supabase\//, /\/rest\/v1\//, /\/storage\/v1\/object\/(?!public)/, /\.rpc\(/, /\.from\(\s*['"](campuses|campus_members|drafts|map_versions|timetables|exam_seats|lookup_limits|reports)['"]/, /env.VITE_SUPABASE_ANON_KEY/];
+  const DB_PATTERNS = [/@supabase\//, /\/rest\/v1\//, /\/storage\/v1\/object\/(?!public)/, /\.rpc\(/, /\.from\(\s*['"](campuses|campus_members|drafts|map_versions|timetables|exam_seats|lookup_limits|reports|reviews|draft_snapshots|invites|floor_locks|activity|stickers|platform_admins)['"]/, /env.VITE_SUPABASE_ANON_KEY/];
   it('no other app file talks to the database', () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(join(root, 'apps'))) {

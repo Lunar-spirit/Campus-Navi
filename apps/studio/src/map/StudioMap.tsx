@@ -72,6 +72,7 @@ interface Props {
   onStickerAt: (at: Point) => void;
   onStickerMoved: (shortId: string, to: Point) => void;
   onGpsAt: (at: Point) => void;
+  readOnly?: boolean; // look and select only (someone else is editing this floor)
   decorKind: DecorKind; // the shape the Decor tool draws
   onDecorDrawn: (shape: DecorShape) => void;
   onGridAligned: (doc: StudioDoc) => void;
@@ -318,7 +319,7 @@ export default function StudioMap(props: Props) {
           L.DomEvent.stop(e);
           props.onSelect({ kind: 'decor', id: d.id });
         });
-        if (picked) handles.push(() => addDecorHandles(group, d, poly));
+        if (picked && !props.readOnly) handles.push(() => addDecorHandles(group, d, poly));
       }
     };
     const handles: Array<() => void> = []; // added last, on top of everything
@@ -347,7 +348,7 @@ export default function StudioMap(props: Props) {
           else propsRef.current.onStatus('Draw a corridor path first, then add doors.');
         }
       });
-      if (sel('room', room.id) && selectable) addRoomHandles(group, room.id, room.polygon, poly);
+      if (sel('room', room.id) && selectable && !props.readOnly) addRoomHandles(group, room.id, room.polygon, poly);
     }
 
     drawDecor('over');
@@ -379,7 +380,7 @@ export default function StudioMap(props: Props) {
       const isDoor = n.kind === 'door';
       const marker = L.marker(toLatLng(n), {
         icon: divIcon(`studio-node studio-node--${n.kind}${sel('node', n.id) ? ' is-selected' : ''}`, isDoor ? 14 : 12),
-        draggable: selectable,
+        draggable: selectable && !props.readOnly,
         bubblingMouseEvents: drawsThrough,
         keyboard: false,
         title: isDoor ? 'Door' : `Path point (${n.kind})`,

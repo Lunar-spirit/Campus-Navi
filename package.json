@@ -26,6 +26,7 @@
     "deploy:studio": "npm run build:studio && wrangler deploy --config apps/studio/wrangler.jsonc",
     "check:student": "node scripts/student-check.mjs",
     "check:cloud": "node scripts/cloud-check.mjs",
+    "check:team": "node scripts/team-check.mjs",
     "check:supabase": "node scripts/supabase-check.mjs"
   },
   "devDependencies": {

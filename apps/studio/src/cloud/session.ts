@@ -7,6 +7,7 @@ export interface CloudSession {
   campusId: string | null;
   baseVersion: number; // cloud draft version the local copy started from (0 = none yet)
   savedAt: string | null; // last successful cloud save (ISO time)
+  sentVersion: number | null; // draft version last sent for review or published from here
 }
 
 const KEY = 'campus-studio:cloud';
@@ -16,11 +17,13 @@ const listeners = new Set<() => void>();
 function read(): CloudSession {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<CloudSession> | null;
-    return { campusId: v?.campusId ?? null, baseVersion: v?.baseVersion ?? 0, savedAt: v?.savedAt ?? null };
+    return { campusId: v?.campusId ?? null, baseVersion: v?.baseVersion ?? 0, savedAt: v?.savedAt ?? null, sentVersion: v?.sentVersion ?? null };
   } catch {
-    return { campusId: null, baseVersion: 0, savedAt: null };
+    return { campusId: null, baseVersion: 0, savedAt: null, sentVersion: null };
   }
 }
+
+export const getSession = (): CloudSession => state;
 
 export function setSession(patch: Partial<CloudSession>): void {
   state = { ...state, ...patch };
