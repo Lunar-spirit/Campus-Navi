@@ -70,6 +70,10 @@ lockout, report, rollback on the phone; Studio sign-in, draft conflict, CSV impo
 (screenshots `student-*.png`, `cloud-*.png`). `npm run check:team` (own Studio 5187 / viewer 5188; `scripts/stand-in.mjs` runs the real
 migrations in PGlite behind a pretend Supabase, also used by check:cloud): roles, invites, floor lock message, merge and conflict, review with
 the changes on the map, direct calls per role, second college, `/c/<campus>` links, guide and practice floor (screenshots `team-*.png`).
+`npm run check:stickers` (own Studio 5189 / viewer 5190 against the stand-in): sticker PDF in one click, "only new or changed", the
+PDF drawn by pdf.js and every code read back by jsQR at 8 px/mm (size ±0.3 mm) and at a phone camera's view from 1 m; scan and failed search
+queued offline then sent, route, arrival, I'm lost, no personal fields; dashboard, one-click alias, publish, found on the phone; report statuses
+(screenshots `stickers-*.png`, PDF `screenshots/stickers.pdf`).
 `npm run check:supabase` checks the real project with the public key
 (private tables refused, exam lookup locks after 5 wrong tries); setup steps in `docs/SUPABASE.md`.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
@@ -84,7 +88,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   **Leaflet 1.9** with `L.CRS.Simple` + leaflet-geoman.
 - `@vitejs/plugin-basic-ssl` for HTTPS on local Wi-Fi (phone camera needs HTTPS)
 - html5-qrcode (QR), vite-plugin-pwa (offline app, Workbox). Planned: three.js + WebXR (AR), Supabase
-  (step 9), qrcode (sticker PDF), Cloudflare Workers static assets + Cloudflare Access (hosting, Studio login)
+  (step 9), qrcode (also the sticker PDF in the Studio), Cloudflare Workers static assets + Cloudflare Access (hosting, Studio login)
 - No custom backend. Until Supabase, published maps are static JSON + manifest.
 
 ## Data rules (never break these)
@@ -172,7 +176,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `packages/core/src/db/rls.test.ts` with no automatic table grants: every table needs an explicit GRANT matching its
   policies (`20261208000000_table_grants.sql`), as on new Supabase projects. Roles viewer < editor < publisher < owner in `campus_members` (`has_role()` in every
   policy). Visitors (anon) have no table rights, only the functions `exam_lookup` (5 wrong tries lock a USN for 15 min, 60 an
-  address for 1 h; PINs bcrypt-hashed; `exam_seats` has no policies), `submit_report` and `sticker_campus`. `save_draft(campus, doc, expected)`
+  address for 1 h; PINs bcrypt-hashed; `exam_seats` has no policies), `submit_report`, `log_events` and `sticker_campus`. `save_draft(campus, doc, expected)`
   refuses a stale version (`draft_conflict`). Publish = versioned files in the public bucket `published/<campusId>/`, then
   `record_publish`, then campus.json (manifest with `themeFile`, `timetableFile`, `features`); rollback = `set_live_version`
   + re-upload that campus.json. Plan images: private bucket `blueprints/<campusId>/<floorId>`. Pure parts in
@@ -191,6 +195,13 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 - Other colleges: sign-up → `create_campus`; no policy crosses campuses. Sticker ids are unique over all of them (`stickers`, saved copies get new
   codes); an unknown sticker asks `sticker_campus` and opens that college's link with a full page load. Saved maps, recents, favourites are per campus.
   Student data needs `student_data_allowed`, set only by the platform owner (`platform_admins`, added by hand in SQL), checked in the database.
+- Stickers and analytics (step 11): sticker sheets in mm and a small PDF writer in `packages/core/src/print/` (`@campus-nav/core/print`,
+  loaded only when printing, with `qrcode`; `print/select.ts` decides new / changed from `project.printedStickers`). Anonymous events, the
+  offline queue rules, dashboard counts and failed search → alias are pure in `packages/core/src/stats/`. Viewer: `data/events.ts` (tiny,
+  `logEvent`) lazy-loads `data/eventQueue.ts` (IndexedDB `campus-nav-events`, batches through `log_events` in storage.ts); no events from the
+  preview, the bundled sample, without Supabase, or with Do Not Track / GPC. Events hold the day only. Database: `events` has no policies and
+  no grants; `log_events` (anon, checked, rate limited) writes, `event_summary` (members) reads daily counts. Studio: Campus tab → Print
+  stickers; Online → Dashboard (full view over the map); Online → Reports with statuses new / seen / done / ignored and a note.
 - Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)

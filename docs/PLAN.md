@@ -244,6 +244,8 @@ Done when: a printed sticker measures right with a ruler and scans from 1 m, and
 
 **Check:** print at 100% scale, measure a sticker, scan it, search for nonsense and add it as an alias.
 
+**Built:** `supabase/migrations/20261219000000_stickers_analytics.sql` (run it once: `docs/SUPABASE.md`, step 2). Checks: `npm test`, `npm run check:stickers`. Decided: the PDF is drawn by the app itself (vector codes, standard Helvetica, nothing embedded) at exact millimetres on A4 with a 100 mm line to check the printer's scale; a sticker's `sizeMm` is the code itself (AR uses it), plus a white border of 10% (at least 5 mm) and the place's name; crop marks 2 mm outside the corners; the person sticking it up gets a strip (cut off) with the facing arrow (map top up), the height of the code's centre, floor and code; codes hold `<viewer>/c/<campus>/q/<id>` with medium error correction; the Studio remembers what each sticker's sheet showed (link, label, size, height, facing) so "only new or changed" ignores a nudge along the wall. Events carry the day only (no time, user, device or session); a failed search keeps its cleaned words (no emails, 5+ digits, student numbers), a found one only the room; a repeat of the same scan, route or arrival within 10 minutes counts once; the phone keeps up to 500 for 30 days and sends 50 at a time (20 waiting, 30 s, page hidden or back online); Do Not Track / Global Privacy Control send nothing. The dashboard reads daily counts only; "gone quiet" = no scan for 14 days while others are scanned, "AR off" = average drift over 1.5 m. Reports: new → looking into it → fixed / not a problem, with a team note.
+
 ## 12. Accessibility and extras
 
 ```text

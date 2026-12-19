@@ -68,6 +68,16 @@ if (teamReady) {
     check(`public key can't call ${fn}`, !r.ok, `HTTP ${r.status}`);
   }
 }
+// Step 11 (stickers and analytics): phones may send events (an empty batch here: nothing is stored), nobody reads them.
+const events = await fetch(`${URL_}/rest/v1/rpc/log_events`, { method: 'POST', headers, body: JSON.stringify({ p_campus: CAMPUS ?? 'x', p_events: [] }) });
+const eventsReady = events.status !== 404;
+check('database is ready for usage counts (step 11)', eventsReady, eventsReady ? `log_events: ${(await events.json().catch(() => ({}))).status ?? events.status}` : 'run supabase/migrations/20261219000000_stickers_analytics.sql in the SQL editor (docs/SUPABASE.md, step 2)');
+if (eventsReady) {
+  const r = await fetch(`${URL_}/rest/v1/events?select=*&limit=5`, { headers });
+  check("public key can't read events", !r.ok, `HTTP ${r.status}`);
+  const sum = await fetch(`${URL_}/rest/v1/rpc/event_summary`, { method: 'POST', headers, body: JSON.stringify({ p_campus: CAMPUS ?? 'x', p_from: '2026-01-01', p_to: '2026-01-02' }) });
+  check("public key can't call event_summary", !sum.ok, `HTTP ${sum.status}`);
+}
 // 3. Storage: plans private, published bucket not listable
 for (const bucket of ['blueprints', 'published']) {
   const r = await fetch(`${URL_}/storage/v1/object/list/${bucket}`, { method: 'POST', headers, body: JSON.stringify({ prefix: CAMPUS ? `${CAMPUS}/` : '', limit: 10 }) });

@@ -20,11 +20,12 @@ What lives where:
 
 The public ("anon" / publishable) key is inside both apps and is **not** a secret. Every table has Row
 Level Security on with no policy for visitors, and visitors have no table rights at all: the only
-things the public key can do are `exam_lookup` and `submit_report`, both rate limited, and `sticker_campus` (which
+things the public key can do are `exam_lookup`, `submit_report` and `log_events` (anonymous usage counts), all rate limited, and `sticker_campus` (which
 college a sticker belongs to; nothing else). All of this is in `supabase/migrations/` (`20261207000000_campus_nav.sql`,
-`20261208000000_table_grants.sql`, `20261213000000_multi_user.sql`, in that order), tested against a real Postgres with
+`20261208000000_table_grants.sql`, `20261213000000_multi_user.sql`, `20261219000000_stickers_analytics.sql`, in that order), tested against a real Postgres with
 no automatic table grants (like a new Supabase project) in `packages/core/src/db/`: `rls.test.ts`, and
-`multi-user.test.ts`, which tries every action as every role, as an outsider and as a visitor (part of `npm test`).
+`multi-user.test.ts`, which tries every action as every role, as an outsider and as a visitor, and `analytics.test.ts`
+(usage events and report statuses) (part of `npm test`).
 
 ## Who can do what
 
@@ -36,6 +37,10 @@ no automatic table grants (like a new Supabase project) in `packages/core/src/db
 | Invite people, change roles, campus settings | – | – | – | ✓ | – | – |
 | Import timetables (only where student data is allowed) | – | ✓ | ✓ | ✓ | – | – |
 | Import exam seats (only where student data is allowed) | – | – | ✓ | ✓ | – | – |
+| See the usage dashboard (daily counts) | ✓ | ✓ | ✓ | ✓ | – | – |
+| Move reports along (seen, fixed, not a problem) and add notes | – | ✓ | ✓ | ✓ | – | – |
+| Turn usage counting on or off | – | – | – | ✓ | – | – |
+| Send anonymous usage events (only through `log_events`) | – | – | – | – | – | ✓ |
 | Allow student data for a campus | – | – | – | – | – | – |
 
 Only the platform owner (you) can allow student data; it is not a campus role.
@@ -46,6 +51,14 @@ Exam lookup: USN + a college-issued PIN. 5 wrong tries for a USN lock it for 15 
 right PIN); 60 wrong tries from one address (a campus Wi-Fi is one address) lock that address for an
 hour. Unknown USNs count as wrong tries. It's off until the owner turns it on (Studio → Online →
 Student features), and the server checks that flag itself.
+
+Usage counts (step 11): phones send events in batches of up to 50 through `log_events`: a sticker scanned, a search
+that found a room (the room only) or nothing (the cleaned words; emails, phone and student numbers are refused), a route
+started or finished (the destination), "I'm lost", AR drift in metres. Each event holds the **day only**, never a time,
+and no user, device or address; the address is used, hashed, only for the limit (600 batches an hour per address,
+100 000 events a day per campus) and is never stored with the events. Nobody reads single events: team members get
+daily counts from `event_summary`. Events older than about a year are removed. Owners can switch counting off (Studio →
+Online → Dashboard).
 
 ## Dashboard steps (do these once, by hand)
 
@@ -72,7 +85,10 @@ Student features), and the server checks that flag itself.
    Then **New query** once more: paste the whole of `supabase/migrations/20261213000000_multi_user.sql`, **Run**,
    **once**. It is all or nothing: after an error nothing has changed. Don't run the table-grants file again after it
    (it would reopen direct table access that this one closes). Do this **before** the new Studio and viewer go live: the new Studio needs it.
-   Last, make yourself the platform owner (use your own Studio sign-in address):
+   Then **New query**: paste the whole of `supabase/migrations/20261219000000_stickers_analytics.sql`, **Run**, **once**
+   (usage counts and report statuses; without it the Studio dashboard says it needs this update and phones simply keep
+   their counts to themselves).
+   Last (only the first time), make yourself the platform owner (use your own Studio sign-in address):
    ```sql
    insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';
    ```
@@ -159,6 +175,9 @@ reads their membership and every table the Studio uses, and uploads `published/<
 - `npm run check:team` — several people and colleges, in real browsers against the real SQL (PGlite): invites, lock message,
   a save past the lock refused, the same floor changed by two people, review with the changes on the map, direct calls as
   each role, a second college, student-data switch, college links on the phone, practice floor. Screenshots `screenshots/team-*.png`.
+- `npm run check:stickers` — print every sticker to a PDF, read the codes back at 1 m, scan and fail a search on the phone
+  (offline, then online), see both on the dashboard, add the term as an alias, publish, find it on the phone; report statuses.
+  Screenshots `screenshots/stickers-*.png`, the PDF `screenshots/stickers.pdf`.
 - `npm run check:cloud` — Studio Online tab end to end against the same stand-in (conflict, imports, publish
   order, rollback, inbox). Screenshots `screenshots/cloud-*.png`.
 - `npm run check:student` — phone screens (timetable, exam lookup lockout, report, rollback) against a
