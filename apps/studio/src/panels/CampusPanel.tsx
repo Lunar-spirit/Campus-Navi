@@ -3,6 +3,8 @@
 // links, GPS points and stickers). All changes go through the core project functions.
 import { useMemo, useState } from 'react';
 import GpsPoints from './gpsPoints';
+import PrintStickers from './PrintStickers';
+import { stickerPrintState } from '../print/stickerLinks';
 import { ShaftsPart } from './ShaftsPanel';
 import {
   addBuilding,
@@ -324,6 +326,7 @@ function StickersPart({ doc, onEdit, showSpots, onShowSpots, onStickerTool, onSh
           Show {spots.length} suggested spot{spots.length === 1 ? '' : 's'}
         </label>
       </div>
+      <PrintStickers doc={doc} onEdit={onEdit} />
       <ul className="grid gap-1.5" aria-label="Stickers on this floor">
         {doc.floor.qrRecords.map((q) => (
           <li key={q.shortId} className="rounded border border-slate-200 p-2 text-xs">
@@ -332,6 +335,7 @@ function StickersPart({ doc, onEdit, showSpots, onShowSpots, onStickerTool, onSh
                 {q.shortId}
               </button>
               <span className="text-slate-500">faces {Math.round(q.bearing)}°</span>
+              <PrintBadge doc={doc} q={q} />
               <button className={`${small} text-red-700`} onClick={() => onEdit(deleteSticker(doc, q.shortId))}>
                 Delete
               </button>
@@ -354,4 +358,10 @@ function StickersPart({ doc, onEdit, showSpots, onShowSpots, onStickerTool, onSh
       </ul>
     </section>
   );
+}
+
+function PrintBadge({ doc, q }: { doc: StudioDoc; q: StudioDoc['floor']['qrRecords'][number] }) {
+  const state = stickerPrintState(doc, q);
+  if (state === 'printed') return <span className="text-emerald-700" title="Printed, and unchanged since">printed</span>;
+  return <span className={`rounded px-1 font-semibold ${state === 'new' ? 'bg-sky-100 text-sky-900' : 'bg-amber-100 text-amber-900'}`} title={state === 'new' ? 'Not printed yet' : 'Changed since it was printed: print it again'}>{state === 'new' ? 'to print' : 'reprint'}</span>;
 }

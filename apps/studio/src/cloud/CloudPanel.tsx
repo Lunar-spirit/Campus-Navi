@@ -2,20 +2,26 @@
 // reviews, publishing, imports, reports, team. Every database call is in state/storage.ts; the database
 // itself decides who may do what.
 import { useEffect, useState } from 'react';
-import { campusPath, campusSlug, isCampusSlug, type StudioDoc } from '@campus-nav/core';
+import { campusPath, campusSlug, isCampusSlug, projectRooms, type StudioDoc } from '@campus-nav/core';
+
+const roomLabel = (doc: StudioDoc, id: string) => {
+  const r = projectRooms(doc).find((x) => x.id === id);
+  return r ? (r.name ? `${r.label} · ${r.name}` : `Room ${r.label}`) : null;
+};
 import * as cloud from '../state/storage';
 import { VIEWER_URL } from '../design/PhonePreview';
 import { refreshAccount, startAccount, useAccount } from './account';
 import { setSession, useSession } from './session';
 import ImportDialog, { type ImportKind } from './ImportDialog';
 import { Colleges, Inbox, Team as TeamPage } from './Admin';
+import DashboardPage from './Dashboard';
 import DraftPage from './DraftPage';
 import PublishPage from './PublishPage';
 import ReviewPage from './ReviewPage';
 import type { Team } from './useTeam';
 import { btn, can, input, primary, type Run } from './ui';
 
-export type OnlinePage = 'draft' | 'review' | 'publish' | 'import' | 'reports' | 'team' | 'colleges';
+export type OnlinePage = 'draft' | 'review' | 'publish' | 'import' | 'dashboard' | 'reports' | 'team' | 'colleges';
 
 interface Props {
   doc: StudioDoc;
@@ -66,6 +72,7 @@ function Online({ doc, team, page, onPage, onEdit }: Props) {
     ['review', team.openReviews ? `Review (${team.openReviews})` : 'Review', !!campus],
     ['publish', 'Publish', can(campus, 'publisher')],
     ['import', 'Import', can(campus, 'editor')],
+    ['dashboard', 'Dashboard', !!campus],
     ['reports', 'Reports', !!campus],
     ['team', 'Team', campus?.role === 'owner'],
     ['colleges', 'Colleges', platformAdmin],
@@ -129,7 +136,8 @@ function Online({ doc, team, page, onPage, onEdit }: Props) {
       {campus && open === 'review' && <ReviewPage key={campus.id} campus={campus} run={run} />}
       {campus && open === 'publish' && <PublishPage key={campus.id} doc={doc} campus={campus} run={run} onReview={() => onPage('review')} />}
       {campus && open === 'import' && <ImportSection doc={doc} campus={campus} onEdit={onEdit} />}
-      {campus && open === 'reports' && <Inbox campus={campus} />}
+      {campus && open === 'dashboard' && <DashboardPage key={campus.id} doc={doc} campus={campus} run={run} onEdit={onEdit} />}
+      {campus && open === 'reports' && <Inbox campus={campus} roomName={(id) => roomLabel(doc, id)} />}
       {campus && open === 'team' && <TeamPage key={campus.id} campus={campus} />}
       {open === 'colleges' && <Colleges />}
     </div>

@@ -1,7 +1,7 @@
 // sheet.ts — sticker sheets laid out in millimetres on A4: each sticker at its exact printed size (the
 // QR code itself is `sizeMm` wide, which AR also relies on), with a white quiet zone, the place's name and
-// the short code, crop marks just outside its corners, and below the marks a strip for the person sticking
-// it up (cut off and thrown away): which way it faces, how high its centre goes, and where it belongs.
+// the short code, crop marks just outside its corners, and beyond the marks (below, or beside when that
+// fits more on a page) a strip for the person sticking it up (cut off and thrown away): which way it faces, how high its centre goes, and where it belongs.
 // Everything is drawn as simple shapes, top-left origin, y down; pdf.ts turns them into a PDF.
 
 import type { QrRecord } from '../schema';
@@ -99,7 +99,7 @@ export function cropMarksFor(b: Box): PlacedSticker['cropMarks'] {
   return out.map((m) => ({ x1: r2(m.x1), y1: r2(m.y1), x2: r2(m.x2), y2: r2(m.y2) }));
 }
 
-function drawSticker(s: SheetSticker, at: { x: number; y: number }, page: number): { shapes: Shape[]; placed: PlacedSticker } {
+function drawSticker(s: SheetSticker, at: { x: number; y: number }, page: number, beside: boolean): { shapes: Shape[]; placed: PlacedSticker } {
   const q = s.sticker;
   const size = stickerSize(q.sizeMm, q.label);
   const box: Box = { x: r2(at.x), y: r2(at.y), w: size.w, h: size.h };
@@ -138,8 +138,10 @@ function drawSticker(s: SheetSticker, at: { x: number; y: number }, page: number
   const marks = cropMarksFor(box);
   for (const mk of marks) shapes.push({ kind: 'line', ...mk, width: CROP_MARK.widthMm });
 
-  // Installer strip, below the bottom crop marks: facing arrow (map top = up), height, place.
-  const strip: Box = { x: box.x, y: r2(box.y + box.h + MARK_ZONE + 1), w: Math.max(box.w, STRIP_MIN_W), h: STRIP_H };
+  // Installer strip, past the crop marks: facing arrow (map top = up), height, place.
+  const strip: Box = beside
+    ? { x: r2(box.x + box.w + MARK_ZONE + 2), y: box.y, w: STRIP_MIN_W, h: STRIP_H }
+    : { x: box.x, y: r2(box.y + box.h + MARK_ZONE + 1), w: Math.max(box.w, STRIP_MIN_W), h: STRIP_H };
   const cx = strip.x + 9;
   const cy = strip.y + 10;
   shapes.push({ kind: 'circle', cx, cy, r: 7.5, width: 0.3 });
@@ -199,8 +201,12 @@ export function layoutStickerSheet(stickers: SheetSticker[], title = 'QR sticker
   };
   for (const s of stickers) {
     const size = stickerSize(s.sticker.sizeMm, s.sticker.label);
-    const cellW = Math.max(size.w, STRIP_MIN_W) + 2 * MARK_ZONE;
-    const cellH = MARK_ZONE + size.h + MARK_ZONE + 1 + STRIP_H + 2;
+    // The strip below or beside: whichever fits more of these stickers on a page.
+    const below = { w: Math.max(size.w, STRIP_MIN_W) + 2 * MARK_ZONE, h: MARK_ZONE + size.h + MARK_ZONE + 1 + STRIP_H + 2 };
+    const side = { w: size.w + 2 * MARK_ZONE + 2 + STRIP_MIN_W + 2, h: Math.max(size.h + 2 * MARK_ZONE, STRIP_H) + 2 };
+    const perPage = (c: { w: number; h: number }) => Math.floor((right - left) / c.w) * Math.floor((bottom - top) / c.h);
+    const beside = perPage(side) > perPage(below);
+    const { w: cellW, h: cellH } = beside ? side : below;
     if (cellW > right - left || cellH > bottom - top) {
       tooBig.push(s.sticker.shortId);
       continue;
@@ -212,7 +218,7 @@ export function layoutStickerSheet(stickers: SheetSticker[], title = 'QR sticker
       rowH = 0;
     }
     if (y + cellH > bottom) newPage();
-    const d = drawSticker(s, { x: x + MARK_ZONE, y: y + MARK_ZONE }, pages.length - 1);
+    const d = drawSticker(s, { x: x + MARK_ZONE, y: y + MARK_ZONE }, pages.length - 1, beside);
     pages[pages.length - 1].push(...d.shapes);
     placed.push(d.placed);
     x += cellW;

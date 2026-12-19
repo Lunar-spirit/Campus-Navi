@@ -41,6 +41,11 @@ import { motionNeedsPermission, requestMotionPermission, useAutoTracking } from 
 import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
 import { loadArView, startArSession, type XRSessionLike } from './nav/ar';
 import { navigate, pathFor, useScreen } from './router';
+import { logEvent } from './data/events';
+import { RepeatFilter } from '@campus-nav/core';
+
+// The same sticker scan, route or arrival twice in ten minutes (a refresh, a re-route) counts once.
+const repeats = new RepeatFilter();
 
 const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
 const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is only downloaded when scanning
@@ -202,6 +207,13 @@ function Viewer() {
   const stickerLookup = useStickerLookup(stickerUnknown ? fromRef!.slice(3) : null);
   const roomUnknown = !!toId && !dest;
 
+  // Anonymous counts: a sticker scanned (also one this map doesn't know, once no other college claims it).
+  const scannedId = fromRef?.startsWith('qr:') ? fromRef.slice(3).toLowerCase() : null;
+  useEffect(() => {
+    if (!scannedId || (stickerUnknown && stickerLookup)) return;
+    if (repeats.fresh(`scan:${scannedId}`, Date.now())) logEvent({ kind: 'scan', sticker: scannedId, ...(start ? { floor: start.floorId } : {}) });
+  }, [scannedId, stickerUnknown, stickerLookup]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Route → steps (first step relative to the sticker you face) → track.
   // The route anywhere on the campus: across floors, buildings and outdoor paths.
   const nav = useMemo(() => {
@@ -212,6 +224,13 @@ function Viewer() {
   const hasSteps = useMemo(() => campus.manifest.connections.some((c) => !c.stepFree) || [...campus.floors.values()].some((f) => f.edges.some((e) => !e.stepFree)), []);
   const noStepFreeRoute = screen.name === 'nav' && !nav && stepFree && !!start && !!dest && !!planJourney(campus, start.key, roomKey(dest));
   const track = nav?.track ?? null;
+  // Anonymous counts: routes started and finished, per destination (a re-route after a scan is the same trip).
+  useEffect(() => {
+    if (nav && toId && start && repeats.fresh(`start:${toId}`, Date.now())) logEvent({ kind: 'route_start', room: toId, floor: start.floorId });
+  }, [nav]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (ui.arrived && toId && nav && repeats.fresh(`arrive:${toId}`, Date.now())) logEvent({ kind: 'arrive', room: toId, floor: roomFloor.get(toId) });
+  }, [ui.arrived]); // eslint-disable-line react-hooks/exhaustive-deps
   const engine = useNavEngine(track, reducedMotion);
 
   // "You are here" before a route exists (after a scan, or a room you said you're at).
@@ -546,6 +565,7 @@ function Viewer() {
   const onScanned = (shortId: string) => {
     const purpose = scanFor;
     setScanFor(null);
+    if (purpose === 'lost') logEvent({ kind: 'lost', sticker: shortId.toLowerCase(), ...(findSticker(campus, shortId) ? { floor: findSticker(campus, shortId)!.floorId } : {}) });
     anchorToSticker(shortId);
     const known = !!findSticker(campus, shortId);
     // Auto: a sticker on this route says exactly how far you've walked — learn the step length.
@@ -841,6 +861,7 @@ function Viewer() {
             onClose={() => setScanFor(null)}
             onSearchInstead={() => {
               setScanFor(null);
+              if (scanFor === 'lost') logEvent({ kind: 'lost', floor: shownFloorId });
               if (scanFor === 'lost' && toId) navigate({ name: 'to', roomId: toId }); // keep the destination
               else navigate({ name: 'home', from: null });
             }}

@@ -1,7 +1,7 @@
 // storage.ts — autosave. The project (JSON) goes to localStorage; the plan image (too big for that)
 // goes to IndexedDB, one per floor. Everything is wrapped so a blocked or full storage never breaks the Studio.
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { CampusManifestSchema, FloorSchema, StudioDocSchema, batches, publishedBaseUrl, publishedPath, viewOfPublished, type ActivityEntry, type CampusManifest, type CampusView, type ExamSeat, type PublishFile, type StudioDoc, type Timetable } from '@campus-nav/core';
+import { CampusManifestSchema, FloorSchema, StudioDocSchema, batches, publishedBaseUrl, publishedPath, viewOfPublished, type ActivityEntry, type CampusManifest, type CampusView, type ExamSeat, type PublishFile, type StudioDoc, type Timetable, type EventCount } from '@campus-nav/core';
 
 const DOC_KEY = 'campus-studio:doc';
 const PRACTICE_KEY = 'campus-studio:practice'; // the practice floor never touches the real project
@@ -214,8 +214,9 @@ export async function createCampus(id: string, name: string): Promise<void> {
   fail((await (await client()).rpc('create_campus', { p_id: id, p_name: name })).error);
 }
 /** Owners only (the database refuses everyone else). */
-export async function setCampusFlags(id: string, flags: { examLookup?: boolean; reports?: boolean; requireReview?: boolean }): Promise<void> {
+export async function setCampusFlags(id: string, flags: { examLookup?: boolean; reports?: boolean; requireReview?: boolean; analytics?: boolean }): Promise<void> {
   const patch: Record<string, boolean> = {};
+  if (flags.analytics !== undefined) patch.analytics_enabled = flags.analytics;
   if (flags.examLookup !== undefined) patch.exam_lookup_enabled = flags.examLookup;
   if (flags.reports !== undefined) patch.reports_enabled = flags.reports;
   if (flags.requireReview !== undefined) patch.require_review = flags.requireReview;
@@ -542,22 +543,42 @@ export async function clearExamSeats(campus: string): Promise<void> {
   fail((await (await client()).rpc('clear_exam_seats', { p_campus: campus })).error);
 }
 
-// --- "Report wrong info" inbox ---
+// --- "Report wrong info" inbox: new → seen (looking into it) → done / ignored, with a team note ---
+export type ReportStatus = 'new' | 'seen' | 'done' | 'ignored';
 export interface Report {
   id: number;
   floorId: string | null;
   roomId: string | null;
   message: string;
-  status: 'new' | 'done' | 'ignored';
+  status: ReportStatus;
+  note: string | null;
   createdAt: string;
+  updatedAt: string | null;
 }
 export async function listReports(campus: string): Promise<Report[]> {
-  const { data, error } = await (await client()).from('reports').select('id, floor_id, room_id, message, status, created_at').eq('campus_id', campus).order('created_at', { ascending: false }).limit(200);
+  const { data, error } = await (await client()).from('reports').select('id, floor_id, room_id, message, status, note, created_at, updated_at').eq('campus_id', campus).order('created_at', { ascending: false }).limit(300);
   fail(error);
-  return ((data ?? []) as Array<{ id: number; floor_id: string | null; room_id: string | null; message: string; status: Report['status']; created_at: string }>).map((r) => ({ id: r.id, floorId: r.floor_id, roomId: r.room_id, message: r.message, status: r.status, createdAt: r.created_at }));
+  type Row = { id: number; floor_id: string | null; room_id: string | null; message: string; status: ReportStatus; note: string | null; created_at: string; updated_at: string | null };
+  return ((data ?? []) as Row[]).map((r) => ({ id: r.id, floorId: r.floor_id, roomId: r.room_id, message: r.message, status: r.status, note: r.note, createdAt: r.created_at, updatedAt: r.updated_at }));
 }
-export async function setReportStatus(id: number, status: Report['status']): Promise<void> {
-  const { data, error } = await (await client()).from('reports').update({ status }).eq('id', id).select('id');
+/** Changes a report's status and/or note (who and when are filled in by the database). */
+export async function updateReport(id: number, patch: { status?: ReportStatus; note?: string | null }): Promise<void> {
+  const { data, error } = await (await client()).from('reports').update(patch).eq('id', id).select('id');
   fail(error);
   if (!data?.length) throw new Error('Only editors can change reports.');
+}
+
+/** Whether phones count anonymous usage for this campus; null when the database doesn't have it yet (SQL step 11 not run). */
+export async function analyticsEnabled(campus: string): Promise<boolean | null> {
+  const { data, error } = await (await client()).from('campuses').select('analytics_enabled').eq('id', campus);
+  if (error) return null;
+  return (data as Array<{ analytics_enabled: boolean }>)[0]?.analytics_enabled ?? null;
+}
+
+// --- Usage dashboard: daily counts of anonymous events (any member; event_summary checks the role) ---
+export async function eventSummary(campus: string, from: string, to: string): Promise<EventCount[]> {
+  const { data, error } = await (await client()).rpc('event_summary', { p_campus: campus, p_from: from, p_to: to });
+  fail(error);
+  type Row = { day: string; kind: EventCount['kind']; sticker: string | null; floor_id: string | null; room_id: string | null; term: string | null; n: number; value_sum: number | null };
+  return ((data ?? []) as Row[]).map((r) => ({ day: String(r.day).slice(0, 10), kind: r.kind, sticker: r.sticker, floor: r.floor_id, room: r.room_id, term: r.term, n: Number(r.n), valueSum: r.value_sum }));
 }

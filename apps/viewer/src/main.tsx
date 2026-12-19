@@ -8,6 +8,7 @@ import { reopenLastCampus } from './data/campusLink';
 import { loadPublishedMap, markAppCached, subscribeTheme, theme } from './data/floor';
 import { applyThemeCssVars } from './theme/cssVars';
 import { PREVIEW, startPreview } from './preview';
+import { flushEventsLater } from './data/events';
 
 const exposeTheme = () => {
   if (import.meta.env.DEV) Object.assign(window, { __campusTheme: theme, __campusThemeAt: Date.now() }); // for automated checks
@@ -32,6 +33,8 @@ if (PREVIEW) await startPreview();
 else await loadPublishedMap();
 applyThemeCssVars(theme);
 exposeTheme();
+
+flushEventsLater(); // anonymous counts left from an earlier visit (offline), once the app is up
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

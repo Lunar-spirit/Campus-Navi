@@ -2,6 +2,7 @@
 // (browsers only allow it from a tap), and the drift log. Everything heavy (three.js, the AR view)
 // is in src/ar/ and downloaded only when AR starts; it is not kept for offline use.
 import type { ArDrift } from '@campus-nav/core';
+import { logEvent } from '../data/events';
 
 type XrSystem = { requestSession(mode: string, init: Record<string, unknown>): Promise<XRSessionLike> };
 
@@ -39,9 +40,10 @@ export interface ArDriftEntry extends ArDrift {
   source: 'sticker' | 'qr'; // lined up by hand at a sticker, or the camera read the sticker's code
 }
 
-/** Keeps the last 100 drift measurements on the phone (sent anonymously once analytics exist). */
+/** Keeps the last 100 drift measurements on the phone, and counts each one anonymously (sticker + metres). */
 export function logArDrift(entry: ArDriftEntry): void {
   console.info('[ar] drift', entry);
+  logEvent({ kind: 'ar_drift', sticker: entry.stickerId, value: entry.positionM });
   try {
     const list = loadArDrift();
     list.push(entry);

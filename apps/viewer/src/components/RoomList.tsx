@@ -1,8 +1,12 @@
 // RoomList.tsx — the search box and room rows used when picking a destination or a start.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { searchRooms, type Room } from '@campus-nav/core';
 import { iconButton } from './Sheet';
-import { roomPlace, shortTitle } from '../data/floor';
+import { roomPlace, roomFloor, shortTitle } from '../data/floor';
+import { logEvent } from '../data/events';
+
+const FAILED_SEARCH_WAIT_MS = 1500; // a search that still finds nothing after this pause counts as failed
+const failedTerms = new Set<string>(); // each failed term once per visit
 
 export function StarIcon({ filled }: { filled: boolean }) {
   return (
@@ -54,6 +58,22 @@ export function RoomSearch({ rooms, placeholder, onPick, favourites, onToggleFav
 }) {
   const [query, setQuery] = useState('');
   const results = useMemo(() => searchRooms(rooms, query), [rooms, query]);
+  // Anonymous: a search that found nothing (the words only, cleaned), or the room a search led to.
+  const nothing = query.trim().length >= 2 && results.length === 0;
+  useEffect(() => {
+    if (!nothing) return;
+    const term = query.trim().toLowerCase().replace(/\s+/g, ' ');
+    const t = setTimeout(() => {
+      if (failedTerms.has(term)) return;
+      failedTerms.add(term);
+      logEvent({ kind: 'search_fail', term });
+    }, FAILED_SEARCH_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [nothing, query]);
+  const pickFound = (room: Room) => {
+    logEvent({ kind: 'search', room: room.id, floor: roomFloor.get(room.id) });
+    onPick(room);
+  };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <label className="relative block shrink-0">
@@ -83,7 +103,7 @@ export function RoomSearch({ rooms, placeholder, onPick, favourites, onToggleFav
               <RoomRow
                 key={r.room.id}
                 room={r.room}
-                onPick={onPick}
+                onPick={pickFound}
                 favourite={favourites?.includes(r.room.id)}
                 onToggleFavourite={onToggleFavourite}
                 hint={r.matched !== r.room.label && r.matched !== r.room.name ? `also “${r.matched}”` : undefined}

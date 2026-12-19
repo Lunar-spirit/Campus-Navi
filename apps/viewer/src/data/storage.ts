@@ -1,6 +1,6 @@
 // storage.ts — ALL of the viewer's database calls (CLAUDE.md: one storage file per app). Visitors
-// never sign in and can't read any table: they may only call three database functions,
-// exam_lookup and submit_report (rate limited) and sticker_campus (supabase/migrations). Plain fetch keeps the first load small.
+// never sign in and can't read any table: they may only call four database functions,
+// exam_lookup, submit_report and log_events (rate limited) and sticker_campus (supabase/migrations). Plain fetch keeps the first load small.
 const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim().replace(/\/+$/, '') ?? '';
 const KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
 
@@ -34,3 +34,21 @@ export type ReportAnswer = { status: 'ok' | 'off' | 'invalid' } | { status: 'loc
 /** Anonymous "report wrong info" (goes to the Studio inbox). */
 export const submitReport = (campusId: string, floorId: string | null, roomId: string | null, message: string) =>
   rpc<ReportAnswer>('submit_report', { p_campus: campusId, p_floor: floorId, p_room: roomId, p_message: message });
+
+export type EventsAnswer = { status: 'ok'; saved: number; skipped: number } | { status: 'off' | 'invalid' } | { status: 'locked'; retryAfter: number };
+
+/**
+ * Anonymous usage events, a batch at a time (log_events checks every field and rate limits). With
+ * `keepalive` the request outlives the page (sent while the tab is being hidden or closed).
+ */
+export async function sendEvents(campusId: string, events: unknown[], keepalive = false): Promise<EventsAnswer> {
+  const res = await fetch(`${URL_}/rest/v1/rpc/log_events`, {
+    method: 'POST',
+    keepalive,
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_campus: campusId, p_events: events }),
+  });
+  if (res.status === 404) return { status: 'off' }; // this database has no analytics yet
+  if (!res.ok) throw new Error(`Events refused (${res.status}).`);
+  return (await res.json()) as EventsAnswer;
+}

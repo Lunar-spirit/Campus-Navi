@@ -3,56 +3,100 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as cloud from '../state/storage';
 import { refreshAccount, useAccount } from './account';
-import { btn, can, input, primary } from './ui';
+import { btn, can, input, primary, when } from './ui';
 
-export function Inbox({ campus }: { campus: cloud.CloudCampus }) {
+const STATUS: Record<cloud.ReportStatus, { label: string; badge: string }> = {
+  new: { label: 'New', badge: 'bg-red-600 text-white' },
+  seen: { label: 'Looking into it', badge: 'bg-amber-200 text-amber-950' },
+  done: { label: 'Fixed', badge: 'bg-emerald-600 text-white' },
+  ignored: { label: 'Not a problem', badge: 'bg-slate-300 text-slate-800' },
+};
+type Filter = 'open' | 'done' | 'ignored' | 'all';
+const FILTERS: Array<[Filter, string, (s: cloud.ReportStatus) => boolean]> = [
+  ['open', 'Open', (s) => s === 'new' || s === 'seen'],
+  ['done', 'Fixed', (s) => s === 'done'],
+  ['ignored', 'Not a problem', (s) => s === 'ignored'],
+  ['all', 'All', () => true],
+];
+
+/** Wrong-info reports from phones: everyone on the team reads them; editors move them along and add notes. */
+export function Inbox({ campus, roomName }: { campus: cloud.CloudCampus; roomName?: (id: string) => string | null }) {
   const [reports, setReports] = useState<cloud.Report[] | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState<Filter>('open');
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(() => void cloud.listReports(campus.id).then(setReports).catch((e: Error) => setError(e.message)), [campus.id]);
   useEffect(load, [load]);
-  const list = (reports ?? []).filter((r) => showAll || r.status === 'new');
+  const test = FILTERS.find((x) => x[0] === filter)![2];
+  const list = (reports ?? []).filter((r) => test(r.status));
+  const count = (f: Filter) => (reports ?? []).filter((r) => FILTERS.find((x) => x[0] === f)![2](r.status)).length;
   const fresh = (reports ?? []).filter((r) => r.status === 'new').length;
-  const mark = async (id: number, status: cloud.Report['status']) => {
+  const change = async (id: number, patch: { status?: cloud.ReportStatus; note?: string | null }) => {
+    setError('');
     try {
-      await cloud.setReportStatus(id, status);
+      await cloud.updateReport(id, patch);
+      setEditing(null);
       load();
     } catch (e) {
       setError((e as Error).message);
     }
   };
+  const editor = can(campus, 'editor');
+  const action = (r: cloud.Report, status: cloud.ReportStatus, label: string) => (
+    <button key={status} className="rounded border border-slate-300 bg-white px-2 py-0.5 hover:bg-slate-50" onClick={() => void change(r.id, { status })}>
+      {label}
+    </button>
+  );
   return (
     <section className="grid gap-2 rounded border border-slate-200 p-2" aria-label="Inbox">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold">Wrong-info reports {fresh > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs text-white">{fresh}</span>}</h3>
-        <span className="flex gap-2 text-xs">
-          <label className="flex items-center gap-1">
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> show closed
-          </label>
-          <button className="underline" onClick={load}>
-            Refresh
-          </button>
-        </span>
+        <h3 className="font-semibold">Wrong-info reports {fresh > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs text-white">{fresh} new</span>}</h3>
+        <button className="text-xs underline" onClick={load}>
+          Refresh
+        </button>
       </div>
+      <nav className="flex flex-wrap gap-1" aria-label="Report filter">
+        {FILTERS.map(([id, label]) => (
+          <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)} className={`rounded-full px-2.5 py-0.5 text-xs ${filter === id ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
+            {label} ({count(id)})
+          </button>
+        ))}
+      </nav>
       {!campus.reports && <p className="text-xs text-slate-600">Reporting is turned off for this campus.</p>}
       {error && <p className="text-xs text-red-700">{error}</p>}
-      {reports && !list.length && <p className="text-xs text-slate-600">No {showAll ? '' : 'new '}reports.</p>}
-      <ul className="grid gap-1">
+      {reports && !list.length && <p className="text-xs text-slate-600">Nothing here.</p>}
+      <ul className="grid gap-1.5" aria-label="Reports">
         {list.map((r) => (
-          <li key={r.id} className="grid gap-1 rounded bg-slate-50 px-2 py-1">
-            <span className="text-xs text-slate-600">
-              {new Date(r.createdAt).toLocaleString()} {r.roomId ? `· room ${r.roomId}` : r.floorId ? `· ${r.floorId}` : ''} {r.status !== 'new' && `· ${r.status}`}
+          <li key={r.id} className="grid gap-1 rounded bg-slate-50 px-2 py-1.5" aria-label={`Report: ${r.message.slice(0, 40)}`}>
+            <span className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+              <span className={`rounded px-1.5 py-px font-semibold ${STATUS[r.status].badge}`}>{STATUS[r.status].label}</span>
+              <span>{when(r.createdAt)}</span>
+              {r.roomId ? <span>· {roomName?.(r.roomId) ?? r.roomId}</span> : r.floorId ? <span>· {r.floorId}</span> : null}
+              {r.updatedAt && r.status !== 'new' && <span>· changed {when(r.updatedAt)}</span>}
             </span>
             <span className="whitespace-pre-wrap">{r.message}</span>
-            {can(campus, 'editor') && r.status === 'new' && (
-              <span className="flex gap-3 text-xs">
-                <button className="underline" onClick={() => void mark(r.id, 'done')}>
-                  Fixed
-                </button>
-                <button className="underline" onClick={() => void mark(r.id, 'ignored')}>
-                  Ignore
-                </button>
-              </span>
+            {r.note && editing?.id !== r.id && <span className="rounded border-l-2 border-indigo-300 bg-white px-2 py-0.5 text-xs text-slate-700">Note: {r.note}</span>}
+            {editing?.id === r.id ? (
+              <form className="grid gap-1" onSubmit={(e) => (e.preventDefault(), void change(r.id, { note: editing.text.trim() || null }))}>
+                <textarea aria-label="Note for the team" className={input} rows={2} maxLength={500} value={editing.text} onChange={(e) => setEditing({ id: r.id, text: e.target.value })} />
+                <span className="flex gap-2 text-xs">
+                  <button className={primary}>Save note</button>
+                  <button type="button" className={btn} onClick={() => setEditing(null)}>
+                    Cancel
+                  </button>
+                </span>
+              </form>
+            ) : (
+              editor && (
+                <span className="flex flex-wrap gap-1.5 text-xs">
+                  {r.status === 'new' && action(r, 'seen', 'Looking into it')}
+                  {(r.status === 'new' || r.status === 'seen') && [action(r, 'done', 'Fixed'), action(r, 'ignored', 'Not a problem')]}
+                  {(r.status === 'done' || r.status === 'ignored') && action(r, 'seen', 'Reopen')}
+                  <button className="underline" onClick={() => setEditing({ id: r.id, text: r.note ?? '' })}>
+                    {r.note ? 'Edit note' : 'Add note'}
+                  </button>
+                </span>
+              )
             )}
           </li>
         ))}

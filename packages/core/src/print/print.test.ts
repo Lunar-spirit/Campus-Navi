@@ -90,9 +90,13 @@ describe('sticker sheet PDF', () => {
       for (const g of codes(page.rects)) {
         const size = g.x1 - g.x0;
         const quiet = stickerSize(Math.round(size), '').quiet;
-        // marks that lie on the cut line around this code
-        const horiz = marks.filter((m) => Math.abs(m.y1 - m.y2) < 1e-6 && m.y1 > g.y0 - quiet - 1 && m.y1 < g.y1 + 60 && Math.min(m.x1, m.x2) > g.x0 - quiet - 10 && Math.max(m.x1, m.x2) < g.x1 + quiet + 10);
-        const vert = marks.filter((m) => Math.abs(m.x1 - m.x2) < 1e-6 && Math.min(m.y1, m.y2) > g.y0 - quiet - 10 && Math.max(m.y1, m.y2) < g.y1 + 50 && m.x1 > g.x0 - quiet - 1 && m.x1 < g.x1 + quiet + 1);
+        // marks that start 2 mm beside the expected cut line (the code plus its white border)
+        const [L, R, T] = [g.x0 - quiet, g.x1 + quiet, g.y0 - quiet];
+        const near = (v: number, w: number) => Math.abs(v - w) < 0.01;
+        const sideMark = (m: (typeof marks)[0]) => near(m.x1, L - CROP_MARK.gapMm) || near(m.x1, R + CROP_MARK.gapMm);
+        const B = Math.min(...marks.filter((m) => m.y1 > g.y1 && Math.abs(m.y1 - m.y2) < 1e-6 && sideMark(m)).map((m) => m.y1));
+        const horiz = marks.filter((m) => Math.abs(m.y1 - m.y2) < 1e-6 && (near(m.y1, T) || near(m.y1, B)) && sideMark(m));
+        const vert = marks.filter((m) => Math.abs(m.x1 - m.x2) < 1e-6 && (near(m.x1, L) || near(m.x1, R)) && (near(m.y1, T - CROP_MARK.gapMm) || near(m.y1, B + CROP_MARK.gapMm)));
         expect(horiz).toHaveLength(4);
         expect(vert).toHaveLength(4);
         const left = Math.min(...vert.map((m) => m.x1));
@@ -144,20 +148,30 @@ describe('sticker sheet PDF', () => {
     expect(wrapText('Library', 5, 100, 2)).toEqual(['Library']);
   });
 
-  it('keeps stickers on the page, apart from each other, and starts new pages', () => {
+  it('keeps stickers on the page, apart from each other, and uses the paper well', () => {
     const many = layoutStickerSheet(Array.from({ length: 13 }, (_, i) => item(sticker(`d${String(i).padStart(3, '0')}xy`, 80))));
-    expect(many.pages.length).toBeGreaterThan(1);
     expect(many.placed).toHaveLength(13);
+    expect(many.pages.length).toBe(7); // two 80 mm stickers a page (the installer strip beside each)
+    expect(layoutStickerSheet(Array.from({ length: 8 }, (_, i) => item(sticker(`e${String(i).padStart(3, '0')}xy`, 60)))).pages.length).toBe(2); // four 60 mm a page
+    const outer = (a: (typeof many.placed)[0]) => ({
+      x0: Math.min(a.sticker.x - 7, a.strip.x),
+      y0: Math.min(a.sticker.y - 7, a.strip.y),
+      x1: Math.max(a.sticker.x + a.sticker.w + 7, a.strip.x + a.strip.w),
+      y1: Math.max(a.sticker.y + a.sticker.h + 7, a.strip.y + a.strip.h),
+    });
     for (const a of many.placed) {
-      const outer = { x0: a.sticker.x - 7, y0: a.sticker.y - 7, x1: a.sticker.x + a.sticker.w + 7, y1: a.strip.y + a.strip.h };
-      expect(outer.x0).toBeGreaterThanOrEqual(10 - 1e-9);
-      expect(outer.x1).toBeLessThanOrEqual(200 + 1e-9);
-      expect(outer.y0).toBeGreaterThanOrEqual(20 - 1e-9);
-      expect(outer.y1).toBeLessThanOrEqual(287 + 1e-9);
+      const o = outer(a);
+      expect(o.x0).toBeGreaterThanOrEqual(10 - 1e-9);
+      expect(o.x1).toBeLessThanOrEqual(200 + 1e-9);
+      expect(o.y0).toBeGreaterThanOrEqual(20 - 1e-9);
+      expect(o.y1).toBeLessThanOrEqual(287 + 1e-9);
+      // the strip is outside the cut line and the crop marks
+      const s = a.sticker;
+      expect(a.strip.x >= s.x + s.w + 7 || a.strip.y >= s.y + s.h + 7).toBe(true);
       for (const b of many.placed) {
         if (a === b || a.page !== b.page) continue;
-        const apart = a.sticker.x + a.sticker.w + 7 <= b.sticker.x - 7 + 1e-9 || b.sticker.x + b.sticker.w + 7 <= a.sticker.x - 7 + 1e-9 || a.strip.y + a.strip.h <= b.sticker.y - 7 + 1e-9 || b.strip.y + b.strip.h <= a.sticker.y - 7 + 1e-9;
-        expect(apart).toBe(true);
+        const p = outer(b);
+        expect(o.x1 <= p.x0 + 1e-9 || p.x1 <= o.x0 + 1e-9 || o.y1 <= p.y0 + 1e-9 || p.y1 <= o.y0 + 1e-9).toBe(true);
       }
     }
     expect(layoutStickerSheet([item(sticker('huge01', 400))]).tooBig).toEqual(['huge01']);
