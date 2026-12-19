@@ -16,7 +16,10 @@ interface Props {
   onToggleFavourite: (room: Room) => void;
   onScan: () => void;
   offlineReady: boolean; // the app and map work without a connection now
-  links?: Array<{ label: string; onClick: () => void }>; // student features: timetable, exam seat, report
+  links?: Array<{ label: string; onClick: () => void }>; // student features (timetable, exam seat, report), tours, exits
+  examDay?: { message?: string; halls: Room[]; onSeat?: () => void }; // today is an exam day
+  events?: Array<{ id: string; name: string; onOpen: () => void }>; // today's events
+  closures?: string[]; // closures in force: "Floor cleaning (closed until 6 pm today)"
 }
 
 /** "✓ Offline-ready": this phone can open the app and the map with no signal. */
@@ -56,6 +59,37 @@ const PickDestination = forwardRef<HTMLElement, Props>(function PickDestination(
         </div>
       )}
 
+      {p.examDay && (
+        <div className="mb-2 shrink-0 rounded-[var(--ui-button-radius)] border-2 border-[var(--ui-primary)] p-3" data-testid="exam-day">
+          <h2 className="font-bold">Exam day</h2>
+          {p.examDay.message && <p className="text-sm">{p.examDay.message}</p>}
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Exam halls">
+            {p.examDay.halls.map((h) => (
+              <button key={h.id} type="button" onClick={() => p.onPick(h)} className="min-h-10 rounded-full bg-[var(--ui-primary)] px-4 text-sm font-semibold text-[var(--ui-primary-text)]">
+                {h.name ?? `Room ${h.label}`}
+              </button>
+            ))}
+            {p.examDay.onSeat && (
+              <button type="button" onClick={p.examDay.onSeat} className="min-h-10 rounded-full border border-[var(--ui-primary)] px-4 text-sm font-semibold text-[var(--ui-primary)]">
+                Find my seat
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {p.events?.map((e) => (
+        <button key={e.id} type="button" onClick={e.onOpen} className="mb-2 flex min-h-11 shrink-0 items-center gap-2 rounded-[var(--ui-button-radius)] bg-[var(--event-color)] px-3 text-left text-sm font-semibold text-[var(--ui-primary-text)]" data-testid="event-banner">
+          <span className="flex-1">{e.name} is on today: places and tours</span>
+          <span aria-hidden>→</span>
+        </button>
+      ))}
+      {!!p.closures?.length && (
+        <p className="mb-2 shrink-0 rounded-[var(--ui-button-radius)] bg-[var(--ui-warning)] px-3 py-1.5 text-sm text-[var(--ui-warning-text)]" data-testid="closures-note">
+          <span className="font-semibold">Closed: </span>
+          {p.closures.join('; ')}. Routes go round {p.closures.length > 1 ? 'them' : 'it'}.
+        </p>
+      )}
+
       <RoomSearch rooms={p.rooms} placeholder="Search a room, name or number" onPick={p.onPick} favourites={p.favourites} onToggleFavourite={p.onToggleFavourite}>
         <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Quick destinations">
           {p.presets.map((preset) => (
@@ -90,7 +124,7 @@ const PickDestination = forwardRef<HTMLElement, Props>(function PickDestination(
         {p.hereLabel ? 'Scan a different sticker' : 'Scan a sticker to start'}
       </button>
       {!!p.links?.length && (
-        <nav className="mt-2 flex shrink-0 flex-wrap justify-center gap-x-5 gap-y-1" aria-label="Student">
+        <nav className="mt-2 flex shrink-0 flex-wrap justify-center gap-x-5 gap-y-1" aria-label="More">
           {p.links.map((l) => (
             <button key={l.label} type="button" onClick={l.onClick} className="min-h-10 text-sm font-semibold text-[var(--ui-primary)] underline-offset-2 active:underline">
               {l.label}

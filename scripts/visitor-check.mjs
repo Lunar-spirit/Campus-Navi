@@ -57,7 +57,7 @@ await context.addInitScript(() => {
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-const instruction = () => page.locator('[aria-live="polite"]').first().innerText();
+const instruction = () => page.locator('[data-testid="instruction"]').innerText();
 const waitMap = () => page.waitForSelector('.maplibregl-canvas', { timeout: 30000 });
 
 // 1. Links open the right screen, also after a refresh.
@@ -78,7 +78,7 @@ for (const [path, text] of [
 // 2. Unknown sticker → friendly screen.
 await page.goto(BASE + 'q/zz99');
 await waitMap();
-check('unknown sticker shows a friendly screen', await page.getByRole('alert').getByText('Sticker not recognised').isVisible());
+check('unknown sticker shows a friendly screen', await page.getByRole('alert').getByText('Sticker not recognised').waitFor({ timeout: 10000 }).then(() => true, () => false));
 
 // 3. First instruction relative to the sticker's facing direction.
 await page.goto(BASE + 'nav?from=qr:k7m2&to=B1-F2-R214');

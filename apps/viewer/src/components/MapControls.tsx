@@ -12,6 +12,7 @@ interface Props {
   onResetNorth: () => void;
   top: number;
   children?: ReactNode; // more buttons under the column (floor picker, GPS)
+  leading?: ReactNode; // a button above the column (display & accessibility)
 }
 
 const btn = 'grid h-11 w-11 place-items-center rounded-full shadow-[var(--ui-shadow)] transition-colors';
@@ -63,7 +64,9 @@ export default function MapControls(p: Props) {
   const modes = all.filter((m) => m.id !== 'facing' || p.facingAvailable);
 
   return (
-    <div className="absolute right-3 z-[1000] flex flex-col items-center gap-2" style={{ top: p.top }}>
+    <div className="absolute right-3 z-[1000]" style={{ top: p.top }}>
+    <div className="map-chrome flex flex-col items-center gap-2">
+      {p.leading}
       <div className="flex flex-col gap-2 rounded-full bg-[var(--ui-sheet)]/0" role="radiogroup" aria-label="Map orientation">
         {modes.map((m) => (
           <button
@@ -98,6 +101,7 @@ export default function MapControls(p: Props) {
         </button>
       )}
       {p.children}
+    </div>
     </div>
   );
 }

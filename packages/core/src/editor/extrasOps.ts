@@ -1,10 +1,10 @@
 // extrasOps.ts — Studio edits for the visitor extras: closures (path lines or an area on a floor, with an
 // end time), exits (shown on phones, never routed to), tours, events, exam days, voice language and the
 // exits sign-off. Like every edit: a document in, a new one out (undo and autosave cover them).
-import type { CampusEvent, ExamMode, Exit, ExitKind, Point } from '../schema';
-import { closureEdgeIds } from '../extras';
+import type { CampusEvent, CampusManifest, ExamMode, Exit, ExitKind, Point } from '../schema';
+import { closureEdgeIds, extrasIssues, type ExtrasIssue } from '../extras';
 import { nextId, ProjectExtrasSchema, type ProjectExtras, type StudioDoc } from './doc';
-import { projectOf } from './project';
+import { projectFloors, projectOf } from './project';
 
 export type DraftClosure = ProjectExtras['closures'][number];
 export type DraftTour = ProjectExtras['tours'][number];
@@ -175,4 +175,19 @@ export function setExam(doc: StudioDoc, patch: Partial<ExamMode>): StudioDoc {
   next.days = [...new Set(next.days)].sort();
   if (!next.message) delete next.message;
   return setExtras(doc, { exam: next });
+}
+
+// ─── Check ───
+
+/** What the Check tab says about the extras of the project being drawn (things phones would ignore or get wrong). */
+export function draftExtrasIssues(doc: StudioDoc, now: number): ExtrasIssue[] {
+  const x = extrasOf(doc);
+  const floors = projectFloors(doc).map((f) => f.floor);
+  const manifest = { connections: projectOf(doc).connections, closures: x.closures, tours: x.tours, events: x.events, exam: x.exam, exitsSignOff: x.exitsSignOff } as unknown as CampusManifest;
+  const out: ExtrasIssue[] = [];
+  for (const c of x.closures) {
+    if (!c.edgeIds.length && !c.area && !c.connectionIds.length) out.push({ severity: 'warning', message: `Closure “${c.reason}” closes nothing yet: pick path lines, draw an area or tick stairs (Visitors tab). It isn't published until then.` });
+  }
+  for (const t of x.tours) if (t.stops.length < 2) out.push({ severity: 'warning', message: `Tour “${t.name}” needs at least 2 stops; phones don't show it yet.` });
+  return [...out, ...extrasIssues(manifest, floors, now)];
 }

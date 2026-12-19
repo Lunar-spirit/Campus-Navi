@@ -8,6 +8,15 @@ body {
   overscroll-behavior: none;
 }
 
+/* Large text (display settings): every rem grows with the theme's text scale... */
+html {
+  font-size: calc(100% * var(--text-scale, 1));
+}
+/* ...except the round map buttons (icons, not text), which keep their size so they don't cover the map. */
+.map-chrome {
+  zoom: calc(1 / var(--text-scale, 1));
+}
+
 /* ---------- Room labels (HTML: always upright, no font downloads) ---------- */
 .room-labels {
   position: absolute;
@@ -39,6 +48,26 @@ body {
 .room-label--hidden {
   visibility: hidden;
   opacity: 0;
+}
+
+/* Exits, event places and tour stops: a solid tag in the theme's colour (white text on it). */
+.map-pin {
+  padding: 0.1em 0.45em;
+  border-radius: 999px;
+  color: var(--pin-text);
+  text-shadow: none;
+  box-shadow: 0 0 0 1.5px var(--pin-text);
+}
+.map-pin--exit {
+  background: var(--exit-color);
+}
+.map-pin--event {
+  background: var(--event-color);
+}
+.map-pin--tour {
+  background: var(--tour-color);
+  min-width: 1.6em;
+  text-align: center;
 }
 
 /* ---------- "You are here" marker (flat on the map, rotates with it) ---------- */

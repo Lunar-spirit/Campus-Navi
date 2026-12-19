@@ -10,6 +10,7 @@ import {
   importMap,
   lintFloor,
   lintShafts,
+  draftExtrasIssues,
   planJourney,
   projectFloorName,
   projectFloors,
@@ -193,6 +194,7 @@ function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc)
 
 export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; onShow: (issue: LintIssue) => void }) {
   const issues = useMemo(() => [...lintFloor(doc.floor, doc.theme), ...lintShafts(doc)], [doc]);
+  const visitorIssues = useMemo(() => draftExtrasIssues(doc, Date.now()), [doc]);
   const errors = issues.filter((i) => i.severity === 'error').length;
   return (
     <div className="grid gap-3">
@@ -224,6 +226,16 @@ export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d
           </li>
         ))}
       </ul>
+      {visitorIssues.length > 0 && (
+        <ul className="grid gap-2" aria-label="Visitors: closures, exits, tours, events">
+          {visitorIssues.map((i, n) => (
+            <li key={n} className={`rounded border p-2 text-sm ${i.severity === 'error' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
+              <strong className={i.severity === 'error' ? 'text-red-700' : 'text-amber-800'}>{i.severity === 'error' ? 'Problem' : 'Warning'} (Visitors): </strong>
+              {i.message}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

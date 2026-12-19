@@ -20,6 +20,8 @@ export const SOURCES = {
   destination: 'destination',
   gps: 'gps',
   halo: 'halo',
+  closureLines: 'closure-lines',
+  closureAreas: 'closure-areas',
 } as const;
 
 export const LAYERS = {
@@ -149,7 +151,16 @@ export function floorSources(scene: Scene, theme: Theme) {
       .map((ring) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } })),
   };
 
-  return { slab: { type: 'FeatureCollection', features: slab } as FeatureCollection<Polygon>, paths, context, rooms, decor, wallLines, wallBlocks };
+  const closureLines: FeatureCollection<LineString> = {
+    type: 'FeatureCollection',
+    features: scene.closures.lines.map(([a, b]) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: toLngLats([a, b]) } })),
+  };
+  const closureAreas: FeatureCollection<Polygon> = {
+    type: 'FeatureCollection',
+    features: scene.closures.areas.map((ring) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [toRing(ring)] } })),
+  };
+
+  return { slab: { type: 'FeatureCollection', features: slab } as FeatureCollection<Polygon>, paths, context, rooms, decor, wallLines, wallBlocks, closureLines, closureAreas };
 }
 
 /** Light direction in MapLibre's [radial, azimuth, polar] form. */
@@ -308,6 +319,15 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
         'fill-extrusion-opacity': theme.rooms.extrusionOpacity,
       },
     },
+    // Closed corridors (in force now): drawn over the floor, under the route.
+    { id: 'closure-areas', type: 'fill', source: SOURCES.closureAreas, paint: { 'fill-color': theme.extras.closureColor, 'fill-opacity': theme.extras.closureAreaOpacity } },
+    {
+      id: 'closure-lines',
+      type: 'line',
+      source: SOURCES.closureLines,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': theme.extras.closureColor, 'line-width': theme.extras.closureWidthPx },
+    },
     {
       id: 'route-casing',
       type: 'line',
@@ -399,6 +419,8 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       [SOURCES.decor]: { type: 'geojson', data: data.decor, promoteId: 'id' },
       [SOURCES.wallLines]: { type: 'geojson', data: data.wallLines },
       [SOURCES.wallBlocks]: { type: 'geojson', data: data.wallBlocks },
+      [SOURCES.closureLines]: { type: 'geojson', data: data.closureLines },
+      [SOURCES.closureAreas]: { type: 'geojson', data: data.closureAreas },
       [SOURCES.route]: { type: 'geojson', data: emptyCollection() },
       [SOURCES.routeStep]: { type: 'geojson', data: emptyCollection() },
       [SOURCES.destination]: { type: 'geojson', data: emptyCollection() },

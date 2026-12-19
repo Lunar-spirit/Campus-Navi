@@ -74,6 +74,11 @@ the changes on the map, direct calls per role, second college, `/c/<campus>` lin
 PDF drawn by pdf.js and every code read back by jsQR at 8 px/mm (size ±0.3 mm) and at a phone camera's view from 1 m; scan and failed search
 queued offline then sent, route, arrival, I'm lost, no personal fields; dashboard, one-click alias, publish, found on the phone; report statuses
 (screenshots `stickers-*.png`, PDF `screenshots/stickers.pdf`).
+`npm run check:a11y` (own viewer 5191: axe on every screen in the default, high-contrast and large-text looks, fails on serious / critical;
+the route screen's accessibility tree in `screenshots/a11y-route-read-aloud.txt`; screenshots `a11y-*.png`). `npm run check:extras` (own viewer 5192, map files
+served by the check, fake clock: closure detour and expiry, exam / event days, a tour first → last stop, voice with a stand-in speech engine, exits,
+display settings; `extras-*.png`). `npm run check:visitors` (own Studio 5193 / viewer 5194: Closure and Exit tools, Visitors tab, sent to the phone,
+detour there; `visitors-*.png`).
 `npm run check:supabase` checks the real project with the public key
 (private tables refused, exam lookup locks after 5 wrong tries); setup steps in `docs/SUPABASE.md`.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
@@ -206,6 +211,16 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   preview, the bundled sample, without Supabase, or with Do Not Track / GPC. Events hold the day only. Database: `events` has no policies and
   no grants; `log_events` (anon, checked, rate limited) writes, `event_summary` (members) reads daily counts. Studio: Campus tab → Print
   stickers; Online → Dashboard (full view over the map); Online → Reports with statuses new / seen / done / ignored and a note.
+- Accessibility and extras (step 12): closures (path lines, an area, stairs / lifts; `until` and optional `from`), events (days, places, tours),
+  tours, exam days, campus `language` and `exitsSignOff` live in campus.json; exits (`floor.exits`) in the floor files. Pure and tested in
+  `packages/core/src/extras.ts` (active closures by a time passed in, never `Date.now()` inside; `planJourney(..., { now })` routes round them and
+  lists `detours`), `voice.ts` (sentences in en / hi / kn from `Step.parts`, voice choice) and `editor/extrasOps.ts` (Studio edits, kept in
+  `doc.project.extras`, merged per item by `team/parts.ts`). Viewer: closures drawn as map layers, exits / event places / tour stops as HTML pins;
+  the app re-plans when a closure starts or ends (timer to the next change). Exits are shown only after sign-off, always under `EXITS_DISCLAIMER`,
+  never routed to. Display choices (`data/display.ts`, localStorage `campus-nav:display`): high contrast = the theme's high-contrast preset over
+  the campus look, text scale from `theme.access` (root font size; map buttons keep their size via `.map-chrome`), reduce motion, voice. Speech
+  (`nav/speech.ts`) is lazy. Screen readers: the visible instruction is hidden from them and a polite live region says "Step n of m: …"; the step
+  list is an `<ol>` with `aria-current="step"`; map labels are `aria-hidden` (lists on each screen say the same).
 - Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)

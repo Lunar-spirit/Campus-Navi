@@ -67,7 +67,7 @@ async function open(init) {
   const walk = await page.evaluate(async () => {
     const p = window.__phone;
     const alphaAtHeading0 = p.alpha + 90; // from the turn above: heading 90° ↔ current alpha
-    const left = () => Number(document.querySelector('[aria-live]').innerText.match(/(\d+) m left/)?.[1] ?? 0);
+    const left = () => Number(document.querySelector('[data-testid="instruction"]').innerText.match(/(\d+) m to go/)?.[1] ?? 0);
     const total = left();
     const trueHeading = (d) => (d < 26 ? 90 : d < 37 ? 0 : 90); // east 26 m, north 11 m, east into 214
     document.querySelectorAll('button').forEach((b) => b.textContent === '2×' && b.click());
@@ -78,7 +78,7 @@ async function open(init) {
     const samples = [];
     let shown = 90;
     let target = 90;
-    while (!document.querySelector('[aria-live]').innerText.includes('arrived') && performance.now() - t0 < 30000) {
+    while (!document.querySelector('[data-testid="instruction"]').innerText.includes('arrived') && performance.now() - t0 < 30000) {
       const t = (performance.now() - t0) / 1000;
       const d = total - left();
       target += Math.max(-6, Math.min(6, ((trueHeading(d) - target + 540) % 360) - 180)); // turning at corners takes a moment

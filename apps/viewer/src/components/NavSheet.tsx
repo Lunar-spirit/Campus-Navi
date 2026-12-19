@@ -1,6 +1,6 @@
 // NavSheet.tsx — the bottom sheet: navigation mode switch, live instruction, countdown to the next
 // turn, distance left, progress scrubber, and the controls for the chosen mode.
-import { forwardRef, useRef, type RefObject } from 'react';
+import { forwardRef, useId, useRef, useState, type RefObject } from 'react';
 import { upcomingText, type Step } from '@campus-nav/core';
 import HoldButton from './HoldButton';
 import { StarIcon } from './RoomList';
@@ -54,6 +54,22 @@ interface Props {
     starting: boolean;
     onStart: () => void; // from the tap: AR sessions can only start from one
   };
+  detours?: Array<{ id: string; reason: string; until: string }>; // closures this route goes round ("until 6 pm today")
+  voice?: { on: boolean; onToggle: () => void }; // missing on a phone that can't speak
+  tour?: {
+    name: string;
+    stop: number; // 1-based stop just reached / being walked to
+    of: number;
+    note?: string; // shown on arrival
+    nextName?: string; // the next stop's room
+    onNext?: () => void; // walk on to the next stop
+  };
+}
+
+/** "Step 2 of 5: Walk straight 24 m, then turn left" — what screen readers hear when the step changes. */
+export function spokenStep(steps: Step[], ui: Pick<NavUi, 'stepIndex' | 'arrived'>, destinationName: string): string {
+  if (ui.arrived) return `Arrived at ${destinationName}.`;
+  return `Step ${ui.stepIndex + 1} of ${steps.length}: ${steps[ui.stepIndex].text}`;
 }
 
 /** The button text for confirming a floor change: "I'm on Floor 2", "I'm outside", "I'm in Science Block". */
@@ -79,6 +95,8 @@ const secondaryBtn =
 
 const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const listId = useId();
   const step = p.steps[p.ui.stepIndex];
   const changing = !!step.change && !p.ui.arrived; // at stairs / an elevator / an entrance
   const modes = NAV_MODES.filter((m) => m.id !== 'ar' || p.arSupported);
@@ -107,17 +125,33 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
             onClick={() => p.onStepFree?.(!p.stepFree)}
             className={`min-h-9 shrink-0 rounded-full border px-2.5 text-xs font-semibold ${p.stepFree ? 'border-[var(--ui-primary)] bg-[var(--ui-primary-soft)] text-[var(--ui-primary)]' : 'border-[var(--ui-border)] text-[var(--ui-muted)]'}`}
             title="Avoid stairs and steps (elevators and ramps only)"
+            aria-label="Step-free route"
           >
-            ♿ Step-free
+            <span aria-hidden>♿</span> Step-free
           </button>
         )}
         <button type="button" className={iconButton} aria-label={p.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={p.favourite} onClick={p.onToggleFavourite}>
           <StarIcon filled={p.favourite} />
         </button>
+        {p.voice && (
+          <button type="button" className={iconButton} aria-label="Voice guidance" aria-pressed={p.voice.on} onClick={p.voice.onToggle} data-testid="voice-toggle">
+            <SpeakerIcon on={p.voice.on} />
+          </button>
+        )}
         <button type="button" className={iconButton} aria-label="Share this destination" onClick={p.onShare}>
           <ShareIcon />
         </button>
       </div>
+
+      {/* Closures this route goes round */}
+      {!!p.detours?.length && !p.ui.arrived && (
+        <p className="mb-1 rounded-[var(--ui-button-radius)] bg-[var(--ui-warning)] px-3 py-1.5 text-sm text-[var(--ui-warning-text)]" data-testid="detour">
+          <span className="font-semibold">Detour: </span>
+          {p.detours.map((d) => `${d.reason} (closed ${d.until})`).join('; ')}
+        </p>
+      )}
+
+
 
       {/* Navigation mode + step counter */}
       <div className="flex items-center gap-3">
@@ -128,14 +162,32 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
             </button>
           ))}
         </div>
-        <p className="shrink-0 text-sm font-medium text-[var(--ui-muted)]">
-          {p.ui.stepIndex + 1}/{p.steps.length}
-        </p>
+        <button
+          type="button"
+          className="min-h-9 shrink-0 rounded-full px-2 text-sm font-semibold text-[var(--ui-primary)] underline-offset-2 active:underline"
+          aria-expanded={listOpen}
+          aria-controls={listId}
+          onClick={() => setListOpen((v) => !v)}
+          data-testid="step-list-toggle"
+        >
+          <span aria-hidden>
+            {p.ui.stepIndex + 1}/{p.steps.length} {listOpen ? '▴' : '▾'}
+          </span>
+          <span className="sr-only">
+            All steps (step {p.ui.stepIndex + 1} of {p.steps.length})
+          </span>
+        </button>
       </div>
+
+      {/* What screen readers hear (the card below says the same, so it is hidden from them): only when the step changes */}
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="live-step">
+        {spokenStep(p.steps, p.ui, p.destinationName)}
+      </p>
 
       {/* Live instruction (swipe here in Steps mode) */}
       <div
         className="mt-2 touch-pan-y select-none"
+        data-testid="instruction"
         onPointerDown={(e) => (swipeStart.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={(e) => {
           const s = swipeStart.current;
@@ -147,30 +199,77 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
           else p.onBack();
         }}
         onPointerCancel={() => (swipeStart.current = null)}
-        aria-live="polite"
       >
         {p.ui.arrived ? (
           <div className="flex flex-wrap items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-success-soft)] p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--ui-success)] text-xl text-white" aria-hidden>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--ui-success)] text-xl text-[var(--ui-primary-text)]" aria-hidden>
               ✓
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-lg font-bold text-[var(--ui-success-text)]">You have arrived</p>
               <p className="truncate text-sm text-[var(--ui-success-text)]">{p.destinationName}</p>
             </div>
-            <button type="button" onClick={p.onSomewhereElse} className="min-h-11 w-full rounded-full bg-[var(--ui-success)] px-3 text-sm font-semibold text-white active:brightness-90">
-              Go somewhere else
+            {p.tour && (
+              <div className="w-full text-sm text-[var(--ui-success-text)]" data-testid="tour-arrived">
+                <p className="font-semibold">
+                  {p.tour.name} · stop {p.tour.stop} of {p.tour.of}
+                </p>
+                {p.tour.note && <p>{p.tour.note}</p>}
+              </div>
+            )}
+            {p.tour?.onNext ? (
+              <button type="button" onClick={p.tour.onNext} className="min-h-11 w-full rounded-full bg-[var(--ui-success)] px-3 text-sm font-semibold text-[var(--ui-primary-text)] active:brightness-90" data-testid="tour-next">
+                Next stop: {p.tour.nextName}
+              </button>
+            ) : p.tour ? (
+              <p className="w-full text-center text-sm font-semibold text-[var(--ui-success-text)]" data-testid="tour-finished">
+                That was the last stop. Tour finished!
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={p.onSomewhereElse}
+              className={`min-h-11 w-full rounded-full px-3 text-sm font-semibold active:brightness-90 ${p.tour?.onNext ? 'border border-[var(--ui-success-text)] text-[var(--ui-success-text)]' : 'bg-[var(--ui-success)] text-[var(--ui-primary-text)]'}`}
+            >
+              {p.tour ? 'Leave the tour' : 'Go somewhere else'}
             </button>
           </div>
         ) : (
           <>
-            <p className="text-[length:var(--ui-instruction-size)] font-semibold leading-snug">{step.text}</p>
+            <p className="text-[length:var(--ui-instruction-size)] font-semibold leading-snug" aria-hidden>
+              {step.text}
+            </p>
             <p className="mt-1 flex items-baseline justify-between text-sm">
               <span className="font-semibold text-[var(--ui-primary)]">{changing ? tapWhenText(step) : upcomingText(step, p.ui.toStepEnd)}</span>
-              <span className="text-[var(--ui-muted)]">{p.ui.remaining} m left</span>
+              <span className="sr-only">. </span>
+              <span className="text-[var(--ui-muted)]">{p.ui.remaining} m to go</span>
             </p>
           </>
         )}
+      </div>
+
+      {/* Every step, for reading ahead (and for screen readers: a plain numbered list) */}
+      <div id={listId} hidden={!listOpen}>
+        <ol className="mt-2 max-h-[30dvh] list-none overflow-y-auto rounded-[var(--ui-button-radius)] border border-[var(--ui-border)]" aria-label="All steps" tabIndex={0} data-testid="step-list">
+          {p.steps.map((s, i) => (
+            <li
+              key={i}
+              aria-current={i === p.ui.stepIndex && !p.ui.arrived ? 'step' : undefined}
+              className={`flex gap-2 border-b border-[var(--ui-border)] px-3 py-2 text-sm last:border-b-0 ${i === p.ui.stepIndex && !p.ui.arrived ? 'bg-[var(--ui-primary-soft)] font-semibold' : ''}`}
+            >
+              <span className="shrink-0 text-[var(--ui-muted)]" aria-hidden>
+                {i + 1}.
+              </span>
+              <span>
+                <span className="sr-only">Step {i + 1}: </span>
+                {s.text}
+              </span>
+            </li>
+          ))}
+          <li className="px-3 py-2 text-sm">
+            <span className="sr-only">Then: </span>Arrive at {p.destinationName}
+          </li>
+        </ol>
       </div>
 
       {/* Progress bar you can drag */}
@@ -182,7 +281,7 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
         max={p.trackLength}
         step={0.1}
         defaultValue={0}
-        aria-label="Position along the route"
+        aria-label="Position along the route, in metres"
         onInput={(e) => p.onScrub(Number(e.currentTarget.value))}
         onPointerDown={() => p.onScrubbing(true)}
         onPointerUp={() => p.onScrubbing(false)}
@@ -263,6 +362,15 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
     </section>
   );
 });
+
+function SpeakerIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" />
+      {on ? <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /> : <path d="m16 9 5 6M21 9l-5 6" />}
+    </svg>
+  );
+}
 
 /** Auto mode: what the sensors are doing, a possible off-route warning, and Back/Next to correct by hand. */
 function AutoControls({ auto, ui, onNext, onBack }: { auto: NonNullable<Props['auto']>; ui: NavUi; onNext: () => void; onBack: () => void }) {

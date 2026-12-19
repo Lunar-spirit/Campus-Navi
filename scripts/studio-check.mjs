@@ -174,7 +174,7 @@ const viewer = await context.newPage();
 await viewer.goto(VIEWER + 'nav?from=B1-F1-R001&to=B1-F1-R004');
 await viewer.waitForSelector('.maplibregl-canvas', { timeout: 30000 });
 await viewer.waitForTimeout(800);
-const instr = await viewer.locator('[aria-live="polite"]').first().innerText();
+const instr = await viewer.locator('[data-testid="instruction"]').first().innerText();
 check('phone app routes on the exported floor', instr.length > 5 && !(await viewer.locator('main').innerText()).includes('Room not found'), instr);
 await viewer.goto(VIEWER);
 await viewer.waitForSelector('.maplibregl-canvas');
@@ -314,10 +314,10 @@ check('both floors written as versioned files', existsSync(`${MAPS}/campus.json`
   const viewer = await context.newPage();
   await viewer.addInitScript(() => localStorage.setItem('campus-nav:nav-mode', 'steps'));
   await viewer.goto(VIEWER + 'nav?from=B1-F1-R004&to=B1-F2-R001');
-  await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
+  await viewer.locator('[data-testid="instruction"]').first().waitFor({ timeout: 30000 });
   const walked = [];
   for (let i = 0; i < 12; i++) {
-    walked.push((await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0]);
+    walked.push((await viewer.locator('[data-testid="instruction"]').first().innerText()).split('\n')[0]);
     const done = viewer.getByTestId('floor-change-done');
     if (await done.count()) await done.click();
     else {
@@ -328,12 +328,12 @@ check('both floors written as versioned files', existsSync(`${MAPS}/campus.json`
     }
     await viewer.waitForTimeout(900);
   }
-  const final = await viewer.locator('[aria-live="polite"]').first().innerText();
+  const final = await viewer.locator('[data-testid="instruction"]').first().innerText();
   check('phone app: route up the linked stairs to Floor 2', walked.some((w) => /Take the stairs up to Floor 2/.test(w)) && /You have arrived/.test(final) && /Robotics Lab/.test(final), walked.join(' | '));
   await viewer.screenshot({ path: 'screenshots/studio-8-floor-2-in-viewer.png' });
   await viewer.goto(VIEWER + `nav?from=qr:${sticker?.shortId}&to=B1-F1-R004`);
-  await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
-  const first = (await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0];
+  await viewer.locator('[data-testid="instruction"]').first().waitFor({ timeout: 30000 });
+  const first = (await viewer.locator('[data-testid="instruction"]').first().innerText()).split('\n')[0];
   check('scanning the new sticker: first instruction turns away from its wall', /^Turn (left|right)/.test(first), first);
   await viewer.close();
 }
@@ -409,10 +409,10 @@ await page.getByRole('status').filter({ hasText: 'Sent to the phone app' }).wait
   await viewer.addInitScript(() => localStorage.setItem('campus-nav:nav-mode', 'steps'));
   await viewer.setViewportSize({ width: 375, height: 812 }); // phone size
   await viewer.goto(VIEWER + 'nav?from=B1-F3-R001&to=B1-F2-R001');
-  await viewer.locator('[aria-live="polite"]').first().waitFor({ timeout: 30000 });
+  await viewer.locator('[data-testid="instruction"]').first().waitFor({ timeout: 30000 });
   const walked = [];
   for (let i = 0; i < 12; i++) {
-    walked.push((await viewer.locator('[aria-live="polite"]').first().innerText()).split('\n')[0]);
+    walked.push((await viewer.locator('[data-testid="instruction"]').first().innerText()).split('\n')[0]);
     const done = viewer.getByTestId('floor-change-done');
     if (await done.count()) await done.click();
     else {
@@ -423,7 +423,7 @@ await page.getByRole('status').filter({ hasText: 'Sent to the phone app' }).wait
     }
     await viewer.waitForTimeout(900);
   }
-  const final = await viewer.locator('[aria-live="polite"]').first().innerText();
+  const final = await viewer.locator('[data-testid="instruction"]').first().innerText();
   check('phone app: Floor 3 → Floor 2 says "Take Stairs A down to Floor 2" and arrives', walked.some((w) => w.includes('Take Stairs A down to Floor 2')) && /You have arrived/.test(final), walked.join(' | '));
   await viewer.screenshot({ path: 'screenshots/studio-11-stairs-a-in-viewer.png' });
   await viewer.close();

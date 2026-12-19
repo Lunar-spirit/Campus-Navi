@@ -1,6 +1,8 @@
-// usePrefersReducedMotion — true when the phone's "Reduce motion" setting is on.
-// We use it to skip map fly-overs and marker slides for people who find motion uncomfortable.
-import { useEffect, useState } from 'react';
+// usePrefersReducedMotion — true when the phone's "Reduce motion" setting is on, or the visitor chose
+// "Reduce motion" in the app's display settings. We use it to skip map fly-overs, marker slides, the
+// flowing route dashes and arrow ripples for people who find motion uncomfortable.
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { getDisplay, subscribeDisplay } from '../data/display';
 
 const query = '(prefers-reduced-motion: reduce)';
 
@@ -12,5 +14,6 @@ export function usePrefersReducedMotion(): boolean {
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange); // stop watching when unmounted
   }, []);
-  return reduced;
+  const chosen = useSyncExternalStore(subscribeDisplay, () => getDisplay().motion === 'reduce');
+  return reduced || chosen;
 }

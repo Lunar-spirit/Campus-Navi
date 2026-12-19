@@ -2,7 +2,9 @@
 //   /                      pick a destination (optionally ?from=<start>)
 //   /q/:shortId            a scanned sticker: "you are here", pick a destination
 //   /to/:roomId            a shared link: destination known, find out where you are
-//   /nav?from=…&to=…       navigating
+//   /nav?from=…&to=…       navigating (&tour=<id>&stop=<n>: stop n of a tour)
+//   /tours, /tour/:id      guided tours (and today's event), and one tour's stops
+//   /exits                 exits and safety equipment (shown only, never routed to)
 //   /dev/info              what this build loads: campus id, manifest URL, map version and source, app build
 //   /dev/record            record a real walk (motion sensors + taps) for Auto mode's replay tests
 //   /survey                AR phones: walk and record real positions for the Studio
@@ -21,7 +23,10 @@ export type Screen =
   | { name: 'home'; from: string | null }
   | { name: 'sticker'; shortId: string }
   | { name: 'to'; roomId: string }
-  | { name: 'nav'; from: string; to: string }
+  | { name: 'nav'; from: string; to: string; tour?: string; stop?: number }
+  | { name: 'tours' }
+  | { name: 'tour'; id: string; from: string | null }
+  | { name: 'exits' }
   | { name: 'dev-qr' }
   | { name: 'dev-info' }
   | { name: 'dev-record' }
@@ -35,7 +40,14 @@ export function parseLocation(pathname: string, search: string): Screen {
   const parts = splitCampusPath(pathname).rest.replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'q' && parts[1]) return { name: 'sticker', shortId: parts[1].toLowerCase() };
   if (parts[0] === 'to' && parts[1]) return { name: 'to', roomId: parts[1] };
-  if (parts[0] === 'nav' && params.get('from') && params.get('to')) return { name: 'nav', from: params.get('from')!, to: params.get('to')! };
+  if (parts[0] === 'nav' && params.get('from') && params.get('to')) {
+    const tour = params.get('tour');
+    const stop = Number(params.get('stop'));
+    return { name: 'nav', from: params.get('from')!, to: params.get('to')!, ...(tour && Number.isInteger(stop) && stop >= 0 ? { tour, stop } : {}) };
+  }
+  if (parts[0] === 'tours') return { name: 'tours' };
+  if (parts[0] === 'tour' && parts[1]) return { name: 'tour', id: parts[1], from: params.get('from') };
+  if (parts[0] === 'exits') return { name: 'exits' };
   if ((parts[0] === 'dev' && parts[1] === 'qr') || parts[0] === 'test-qr') return { name: 'dev-qr' };
   if (parts[0] === 'dev' && parts[1] === 'info') return { name: 'dev-info' };
   if (parts[0] === 'dev' && parts[1] === 'record') return { name: 'dev-record' };
@@ -60,7 +72,13 @@ function screenPath(screen: Screen): string {
     case 'to':
       return `/to/${encodeURIComponent(screen.roomId)}`;
     case 'nav':
-      return `/nav?from=${encodeURIComponent(screen.from)}&to=${encodeURIComponent(screen.to)}`;
+      return `/nav?from=${encodeURIComponent(screen.from)}&to=${encodeURIComponent(screen.to)}${screen.tour !== undefined && screen.stop !== undefined ? `&tour=${encodeURIComponent(screen.tour)}&stop=${screen.stop}` : ''}`;
+    case 'tours':
+      return '/tours';
+    case 'tour':
+      return `/tour/${encodeURIComponent(screen.id)}${screen.from ? `?from=${encodeURIComponent(screen.from)}` : ''}`;
+    case 'exits':
+      return '/exits';
     case 'dev-qr':
       return '/test-qr';
     case 'dev-info':

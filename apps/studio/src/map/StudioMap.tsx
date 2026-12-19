@@ -12,6 +12,7 @@ import {
   decorMapLabel,
   decorPolygon,
   defaultTheme,
+  EXIT_NAMES,
   dragRectCorner,
   gridLines,
   gridOf,
@@ -42,7 +43,7 @@ import {
 } from '@campus-nav/core';
 import { boundsOf, fromLatLng, toLatLng, toLatLngs } from './adapter';
 
-export type Tool = 'select' | 'calibrate' | 'room' | 'path' | 'door' | 'landmark' | 'sticker' | 'gps' | 'decor' | 'grid';
+export type Tool = 'select' | 'calibrate' | 'room' | 'path' | 'door' | 'landmark' | 'sticker' | 'gps' | 'decor' | 'grid' | 'closure' | 'exit';
 export type Selection = { kind: 'room' | 'node' | 'edge' | 'landmark' | 'sticker' | 'decor'; id: string };
 export type DecorKind = DecorShape['kind'];
 
@@ -77,6 +78,19 @@ interface Props {
   decorKind: DecorKind; // the shape the Decor tool draws
   onDecorDrawn: (shape: DecorShape) => void;
   onGridAligned: (doc: StudioDoc) => void;
+  closures: StudioClosures; // time-limited closures drawn on this floor
+  closureMode: 'lines' | 'area'; // what the Closure tool does: pick path lines, or draw an area
+  onClosureEdge: (edgeId: string) => void;
+  onClosureArea: (area: Point[]) => void;
+  onExitAt: (at: Point) => void;
+  onExitMoved: (id: string, to: Point) => void;
+}
+
+/** The closures on the floor being edited: the one being changed stands out. */
+export interface StudioClosures {
+  active: Set<string>; // path lines of the closure being edited
+  other: Set<string>; // path lines of the other closures
+  areas: Point[][];
 }
 
 const SMALL_BLOCK_PX = 48; // blocks smaller than this on screen get their move handle above them, not on top
@@ -97,6 +111,10 @@ const UI = {
   hint: theme.route.destinationColor,
   grid: theme.ui.primary,
   gridOpacity: theme.outdoor.contextOpacity,
+  closure: theme.extras.closureColor,
+  closureWidth: theme.extras.closureWidthPx,
+  closureArea: theme.extras.closureAreaOpacity,
+  exit: theme.extras.exitColor,
 };
 
 function divIcon(className: string, size: number, html = ''): L.DivIcon {
@@ -190,9 +208,14 @@ export default function StudioMap(props: Props) {
         line: 'Click along the line, then press Enter to finish.',
       }[props.decorKind] + ' Decoration never changes rooms or routes. Hold Alt to place it without snapping.',
       grid: 'Click two points along a wall on the plan: the grid turns to match it.',
+      closure:
+        props.closureMode === 'area'
+          ? 'Click each corner of the closed area. Click the first corner again (or press Enter) to finish. Every path line crossing it is closed.'
+          : 'Click path lines to close them (click again to open). Set the reason and end time in the Visitors tab.',
+      exit: 'Click where an exit, assembly point or piece of safety equipment is (copy the evacuation plan). Drag to move. Phones show them for information only.',
     };
     props.onStatus(hints[props.tool]);
-  }, [props.tool, props.decorKind]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.tool, props.decorKind, props.closureMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Plan image ──
   useEffect(() => {
@@ -304,7 +327,8 @@ export default function StudioMap(props: Props) {
     const sel = (kind: Selection['kind'], id: string) => selection?.kind === kind && selection.id === id;
     const nodes = new Map(doc.floor.nodes.map((n) => [n.id, n]));
     const selectable = tool === 'select';
-    const drawsThrough = tool === 'path' || tool === 'decor' || tool === 'grid'; // clicks on points go to the tool
+    const drawsThrough = tool === 'path' || tool === 'decor' || tool === 'grid' || tool === 'exit' || tool === 'closure'; // clicks on points go to the tool
+    const pickLines = tool === 'closure' && props.closureMode === 'lines';
 
     /** Decoration: drawn under or over the rooms, only clickable with the Select tool. */
     const drawDecor = (layer: Decor['layer']) => {
@@ -370,18 +394,21 @@ export default function StudioMap(props: Props) {
       const a = nodes.get(e.from);
       const b = nodes.get(e.to);
       if (!a || !b) continue;
+      const shut = props.closures.active.has(e.id) ? 'active' : props.closures.other.has(e.id) ? 'other' : null;
       const line = L.polyline(toLatLngs([a, b]), {
-        color: sel('edge', e.id) ? UI.accent : e.closed ? theme.ui.warningText : UI.path,
-        weight: sel('edge', e.id) ? 6 : 4,
-        dashArray: e.closed ? '6 6' : !e.stepFree ? '2 6' : undefined,
+        color: sel('edge', e.id) ? UI.accent : shut ? UI.closure : e.closed ? theme.ui.warningText : UI.path,
+        weight: sel('edge', e.id) ? 6 : shut === 'active' ? UI.closureWidth + 2 : pickLines ? 6 : 4,
+        dashArray: shut === 'other' ? '8 6' : e.closed ? '6 6' : !e.stepFree ? '2 6' : undefined,
         opacity: 0.9,
-        bubblingMouseEvents: !selectable,
-        className: 'studio-edge',
+        bubblingMouseEvents: !(selectable || pickLines),
+        className: `studio-edge${shut ? ' studio-edge--closed' : ''}`,
       }).addTo(group);
-      if (selectable)
+      (line.getElement() as SVGElement | undefined)?.setAttribute('data-edge', e.id);
+      if (selectable || pickLines)
         line.on('click', (ev: L.LeafletMouseEvent) => {
           L.DomEvent.stop(ev);
-          props.onSelect({ kind: 'edge', id: e.id });
+          if (pickLines) propsRef.current.onClosureEdge(e.id);
+          else props.onSelect({ kind: 'edge', id: e.id });
         });
     }
 
@@ -431,6 +458,19 @@ export default function StudioMap(props: Props) {
       }
     }
 
+    // Closed areas (time-limited closures) and exits / safety equipment.
+    for (const area of props.closures.areas) L.polygon(toLatLngs(area), { color: UI.closure, weight: 2, dashArray: '8 6', fillColor: UI.closure, fillOpacity: UI.closureArea, interactive: false, className: 'studio-closure-area' }).addTo(group);
+    for (const x of doc.floor.exits) {
+      const m = L.marker(toLatLng(x), {
+        icon: divIcon('studio-exit', 24, (doc.theme ?? theme).extras.exitIcons[x.kind] || '⚑'),
+        draggable: (selectable || tool === 'exit') && !props.readOnly,
+        keyboard: false,
+        title: x.label ? `${EXIT_NAMES[x.kind]} — ${x.label}` : EXIT_NAMES[x.kind],
+      }).addTo(group);
+      m.on('click', (ev: L.LeafletMouseEvent) => L.DomEvent.stop(ev));
+      m.on('dragend', () => propsRef.current.onExitMoved(x.id, fromLatLng(m.getLatLng())));
+    }
+
     // QR stickers: a square on the wall with an arrow showing which way it faces.
     for (const q of doc.floor.qrRecords) {
       const m = L.marker(toLatLng(q), {
@@ -458,7 +498,7 @@ export default function StudioMap(props: Props) {
     if (routeLine && routeLine.length > 1) {
       L.polyline(toLatLngs(routeLine), { color: theme.route.stepColor, weight: 8, opacity: 0.85, interactive: false, lineCap: 'round', lineJoin: 'round' }).addTo(group);
     }
-  }, [props.doc, props.selection, props.tool, props.suggestions, props.routeLine, props.stickerSpots]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.doc, props.selection, props.tool, props.suggestions, props.routeLine, props.stickerSpots, props.closures, props.closureMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Corner handles for the selected room (drag a corner) and a centre handle (drag the whole room). */
   function addRoomHandles(group: L.LayerGroup, roomId: string, polygon: Point[], poly: L.Polygon) {
@@ -593,6 +633,13 @@ export default function StudioMap(props: Props) {
     } else if (tool === 'landmark') propsRef.current.onLandmarkAt(at);
     else if (tool === 'sticker') propsRef.current.onStickerAt(at);
     else if (tool === 'gps') propsRef.current.onGpsAt(at);
+    else if (tool === 'exit') propsRef.current.onExitAt(at);
+    else if (tool === 'closure' && propsRef.current.closureMode === 'area') {
+      const first = draft.current[0];
+      if (first && draft.current.length >= 3 && distance(first, at) < 0.6) return finishDraft();
+      draft.current = [...draft.current, at];
+      drawDraft();
+    }
   }
 
   function finishDraft() {
@@ -611,6 +658,11 @@ export default function StudioMap(props: Props) {
     } else if (tool === 'path') {
       pathPrev.current = null;
       drawDraft();
+    } else if (tool === 'closure' && draft.current.length >= 3) {
+      const area = draft.current;
+      draft.current = [];
+      drawDraft();
+      propsRef.current.onClosureArea(area);
     }
   }
 
@@ -632,6 +684,11 @@ export default function StudioMap(props: Props) {
       L.polygon(toLatLngs(pts), { color: UI.draft, weight: 2, dashArray: '6 4', fillOpacity: 0.1, interactive: false }).addTo(g);
       draft.current.forEach((p, i) => L.circleMarker(toLatLng(p), { radius: i === 0 ? 7 : 4, color: UI.draft, fillOpacity: 1, interactive: false }).addTo(g));
       if (next?.snapped) L.circleMarker(toLatLng(next.point), { radius: 8, color: UI.draft, fill: false, interactive: false }).addTo(g);
+    }
+    if (tool === 'closure' && draft.current.length) {
+      const pts = m ? [...draft.current, m] : draft.current;
+      L.polygon(toLatLngs(pts), { color: UI.closure, weight: 2, dashArray: '6 4', fillColor: UI.closure, fillOpacity: UI.closureArea, interactive: false }).addTo(g);
+      draft.current.forEach((p, i) => L.circleMarker(toLatLng(p), { radius: i === 0 ? 7 : 4, color: UI.closure, fillOpacity: 1, interactive: false }).addTo(g));
     }
     if (tool === 'room' && !draft.current.length && m) {
       const s = snapTo(m);

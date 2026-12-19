@@ -2,7 +2,18 @@
 // (lazy-loaded) map underneath, and shows the right sheet on top of it.
 import { Suspense, lazy, type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  activeClosures,
+  activeEvents,
   allStickers,
+  availableTours,
+  exitsShown,
+  floorName,
+  isExamDay,
+  nextClosureChange,
+  tourProgress,
+  tourStops,
+  untilText,
+  voiceText,
   defaultPresets,
   distanceToStepEnd,
   findSticker,
@@ -43,6 +54,11 @@ import { loadArView, startArSession, type XRSessionLike } from './nav/ar';
 import { navigate, pathFor, useScreen } from './router';
 import { logEvent } from './data/events';
 import { RepeatFilter } from '@campus-nav/core';
+import DisplaySettings, { DisplayIcon } from './components/DisplaySettings';
+import { ExitsScreen, TourScreen, ToursScreen } from './screens/Extras';
+import { getDisplay, setDisplay, subscribeDisplay } from './data/display';
+import { useVoices } from './hooks/useVoices';
+import { spokenStep } from './components/NavSheet';
 
 // The same sticker scan, route or arrival twice in ten minutes (a refresh, a re-route) counts once.
 const repeats = new RepeatFilter();
@@ -190,6 +206,27 @@ function Viewer() {
   const [youFloor, setYouFloor] = useState<string | null>(null); // the marker's floor while navigating
   const [gpsOn, setGpsOn] = useState(false);
   const mapStatus = useSyncExternalStore(subscribeMapStatus, getMapStatus);
+  const display = useSyncExternalStore(subscribeDisplay, getDisplay);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const voices = useVoices(campus.manifest.language);
+  const phoneReducesMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+
+  // The time that decides closures, today's events and exam days; moves on when a closure starts or ends
+  // (and at midnight), so routes re-plan on time.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const now = Date.now();
+    const midnight = new Date(now).setHours(24, 0, 0, 0);
+    const next = Math.min(nextClosureChange(campus.manifest, now) ?? Infinity, midnight);
+    const t = window.setTimeout(() => setClock(Date.now()), Math.min(Math.max(next - now + 50, 1000), 2 ** 31 - 1));
+    return () => window.clearTimeout(t);
+  }, [clock]);
+  const closuresNow = useMemo(() => activeClosures(campus.manifest, clock), [clock]);
+  const closureKey = closuresNow.map((c) => c.id).join(',');
+  const eventsNow = useMemo(() => (PREVIEW ? [] : activeEvents(campus.manifest, clock)), [clock]);
+  const examToday = !PREVIEW && isExamDay(campus.manifest, clock);
+  const toursNow = useMemo(() => availableTours(campus.manifest, clock), [clock]);
+  const exitsAvailable = exitsShown(campus.manifest) && [...campus.floors.values()].some((f) => f.exits.length > 0);
   const reducedMotion = usePrefersReducedMotion();
   const theme = useTheme();
 
@@ -218,8 +255,14 @@ function Viewer() {
   // The route anywhere on the campus: across floors, buildings and outdoor paths.
   const nav = useMemo(() => {
     if (screen.name !== 'nav' || !start || !dest) return null;
-    return planJourney(campus, start.key, roomKey(dest), { ...(start.facing !== null ? { startFacingDeg: start.facing } : {}), stepFreeOnly: stepFree });
-  }, [screen.name, fromRef, toId, stepFree]); // eslint-disable-line react-hooks/exhaustive-deps
+    return planJourney(campus, start.key, roomKey(dest), { ...(start.facing !== null ? { startFacingDeg: start.facing } : {}), stepFreeOnly: stepFree, now: clock });
+  }, [screen.name, fromRef, toId, stepFree, closureKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A tour being followed: /nav?…&tour=<id>&stop=<n> walks to stop n.
+  const tourId = screen.name === 'nav' ? screen.tour : screen.name === 'tour' ? screen.id : undefined;
+  const tour = tourId ? campus.manifest.tours.find((t) => t.id === tourId) : undefined;
+  const stops = useMemo(() => (tour ? tourStops(tour, pickableRooms) : []), [tour]);
+  const tourStop = screen.name === 'nav' ? screen.stop : undefined;
   // Only offer "Step-free" where it changes something (a campus with stairs or steps).
   const hasSteps = useMemo(() => campus.manifest.connections.some((c) => !c.stepFree) || [...campus.floors.values()].some((f) => f.edges.some((e) => !e.stepFree)), []);
   const noStepFreeRoute = screen.name === 'nav' && !nav && stepFree && !!start && !!dest && !!planJourney(campus, start.key, roomKey(dest));
@@ -258,9 +301,15 @@ function Viewer() {
     });
   }, [engine]);
   const destFloor = dest ? roomFloor.get(dest.id) : undefined;
-  const shownFloorId: string = viewFloor || youFloor || here?.floorId || destFloor || campus.order[0];
+  const exitsFloor = screen.name === 'exits' ? campus.order.find((id) => (campus.floors.get(id)?.exits.length ?? 0) > 0) : undefined;
+  const shownFloorId: string = viewFloor || youFloor || here?.floorId || destFloor || exitsFloor || campus.order[0];
   const marginM = theme.map.floorMarginM;
-  const scene = useMemo(() => sceneFor(campus, shownFloorId, theme), [shownFloorId, marginM]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showExits = screen.name === 'exits' && exitsAvailable;
+  const tourStopIds = screen.name === 'tour' || tourStop !== undefined ? stops.map((x) => x.roomId) : undefined;
+  const scene = useMemo(
+    () => sceneFor(campus, shownFloorId, theme, { closures: closuresNow, exits: showExits, events: eventsNow, ...(tourStopIds ? { tourStops: tourStopIds } : {}) }),
+    [shownFloorId, marginM, closureKey, showExits, eventsNow, tourStopIds?.join(), theme.extras], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const outdoorShown = scene.outdoor;
   const gps = useGpsDot(campus.manifest.gps?.controlPoints, gpsOn && outdoorShown && !PREVIEW);
 
@@ -461,9 +510,26 @@ function Viewer() {
       if (scrubber) {
         scrubber.style.setProperty('--progress', `${t.length > 0 ? (distance / t.length) * 100 : 100}%`);
         if (!scrubbing.current) scrubber.value = String(distance);
+        const said = `${Math.round(distance)} of ${Math.round(t.length)} metres`;
+        if (scrubber.getAttribute('aria-valuetext') !== said) scrubber.setAttribute('aria-valuetext', said);
       }
     });
   }, [engine]);
+
+  // Voice guidance: say each new step (and the arrival) out loud, in the chosen language.
+  const voiceLang = display.voiceLang && voices?.some((v) => v.lang === display.voiceLang) ? display.voiceLang : 'en';
+  const voiceOn = display.voice && !!voices?.length && !PREVIEW && !!nav;
+  useEffect(() => {
+    if (!voiceOn || !nav || !dest) return;
+    const step = nav.steps[ui.stepIndex];
+    const text = ui.arrived ? (voiceLang === 'en' ? spokenStep(nav.steps, ui, roomTitle(dest)) : null) : step && voiceText(step, voiceLang);
+    if (!text) return;
+    const voiceName = voices?.find((v) => v.lang === voiceLang)?.voiceName ?? null;
+    void import('./nav/speech').then((m) => m.speak(text, voiceLang, voiceName));
+  }, [voiceOn, nav, ui.stepIndex, ui.arrived, voiceLang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!voiceOn) void import('./nav/speech').then((m) => m.hush());
+  }, [voiceOn]);
 
   // Moving again after Overview / panning away brings the camera back to the marker.
   const resumeFollow = useCallback(() => {
@@ -534,7 +600,12 @@ function Viewer() {
     ...(timetable?.sections.length ? [{ label: 'My timetable', onClick: () => navigate({ name: 'timetable' }) }] : []),
     ...(features.examLookup && cloudConfigured() ? [{ label: 'Exam seat', onClick: () => navigate({ name: 'exam' }) }] : []),
     ...(features.reports && cloudConfigured() ? [{ label: 'Report wrong info', onClick: () => navigate({ name: 'report', room: null }) }] : []),
+    ...(toursNow.length ? [{ label: 'Tours', onClick: () => navigate({ name: 'tours' }) }] : []),
+    ...(exitsAvailable && !PREVIEW ? [{ label: 'Exits', onClick: () => navigate({ name: 'exits' }) }] : []),
+    ...(!PREVIEW ? [{ label: 'Display & accessibility', onClick: () => setDisplayOpen(true) }] : []),
   ];
+  const examHalls = (campus.manifest.exam?.hallIds ?? []).map((id) => findPickable(id)).filter((r): r is Room => !!r);
+  const tourPurpose = useRef<string | null>(null); // a sticker scan to start this tour
 
   // --- Actions ---
   const goTo = (room: Room) => {
@@ -565,6 +636,13 @@ function Viewer() {
   const onScanned = (shortId: string) => {
     const purpose = scanFor;
     setScanFor(null);
+    if (tourPurpose.current && findSticker(campus, shortId)) {
+      const t = campus.manifest.tours.find((x) => x.id === tourPurpose.current);
+      tourPurpose.current = null;
+      const first = t && tourStops(t, pickableRooms)[0];
+      if (t && first) return navigate({ name: 'nav', from: `qr:${shortId}`, to: first.roomId, tour: t.id, stop: 0 });
+    }
+    tourPurpose.current = null;
     if (purpose === 'lost') logEvent({ kind: 'lost', sticker: shortId.toLowerCase(), ...(findSticker(campus, shortId) ? { floor: findSticker(campus, shortId)!.floorId } : {}) });
     anchorToSticker(shortId);
     const known = !!findSticker(campus, shortId);
@@ -610,7 +688,30 @@ function Viewer() {
   } else if (screen.name === 'report' && features.reports && cloudConfigured()) {
     const room = screen.room ? (allRoomsById.get(screen.room) ?? null) : null;
     sheet = <ReportScreen ref={sheetRef} campusId={campus.manifest.campusId} room={room} floorId={room ? (roomFloor.get(room.id) ?? null) : null} onBack={() => history.back()} />;
+  } else if (screen.name === 'tours') {
+    sheet = <ToursScreen ref={sheetRef} tours={toursNow} events={eventsNow} onOpen={(t) => navigate({ name: 'tour', id: t.id, from: null })} onBack={() => navigate({ name: 'home', from: null })} />;
+  } else if (screen.name === 'tour' && tour && stops.length >= 2) {
+    const tourStart = resolveStart(screen.from);
+    sheet = (
+      <TourScreen
+        ref={sheetRef}
+        tour={tour}
+        stops={stops.map((x) => ({ room: findPickable(x.roomId)!, ...(x.note ? { note: x.note } : {}) }))}
+        startLabel={tourStart ? (tourStart.kind === 'qr' ? tourStart.qr.label : roomTitle(tourStart.room)) : null}
+        onStart={() => navigate({ name: 'nav', from: screen.from!, to: stops[0].roomId, tour: tour.id, stop: 0 })}
+        onStartAtFirst={() => navigate({ name: 'nav', from: stops[0].roomId, to: stops[1].roomId, tour: tour.id, stop: 1 })}
+        onScan={() => {
+          tourPurpose.current = tour.id;
+          setScanFor('start');
+        }}
+        onBack={() => navigate({ name: 'tours' })}
+      />
+    );
+  } else if (screen.name === 'exits' && exitsAvailable) {
+    sheet = <ExitsScreen ref={sheetRef} floorId={shownFloorId} exits={campus.floors.get(shownFloorId)?.exits ?? []} signedOff={campus.manifest.exitsSignOff!} onBack={() => history.back()} />;
   } else if (screen.name === 'nav' && nav && dest) {
+    const progress = tour && tourStop !== undefined && stops[tourStop]?.roomId === dest.id ? tourProgress(stops, tourStop) : null;
+    const nextStop = progress?.next !== null && progress ? findPickable(stops[progress.next].roomId) : null;
     sheet = (
       <NavSheet
         ref={sheetRef}
@@ -648,6 +749,19 @@ function Viewer() {
         stepFree={stepFree}
         onStepFree={hasSteps ? changeStepFree : undefined}
         ar={{ stickerLabel: start?.kind === 'qr' && ui.atStart ? start.qr.label : null, starting: arStarting, onStart: startAr }}
+        detours={nav.detours.map((c) => ({ id: c.id, reason: c.reason, until: untilText(c, clock) }))}
+        {...(voices?.length && !PREVIEW ? { voice: { on: display.voice, onToggle: () => setDisplay({ voice: !display.voice }) } } : {})}
+        {...(progress && tour
+          ? {
+              tour: {
+                name: tour.name,
+                stop: progress.stop,
+                of: progress.of,
+                ...(stops[tourStop!].note ? { note: stops[tourStop!].note } : {}),
+                ...(nextStop ? { nextName: roomTitle(nextStop), onNext: () => navigate({ name: 'nav', from: dest.id, to: nextStop.id, tour: tour.id, stop: progress.next! }) } : {}),
+              },
+            }
+          : {})}
       />
     );
   } else if (noStepFreeRoute) {
@@ -702,6 +816,11 @@ function Viewer() {
         onToggleFavourite={flipFavourite}
         onScan={() => setScanFor('start')}
         links={studentLinks}
+        {...(examToday && (examHalls.length || campus.manifest.exam?.message)
+          ? { examDay: { ...(campus.manifest.exam?.message ? { message: campus.manifest.exam.message } : {}), halls: examHalls, ...(features.examLookup && cloudConfigured() ? { onSeat: () => navigate({ name: 'exam' }) } : {}) } }
+          : {})}
+        events={eventsNow.map((e) => ({ id: e.id, name: e.name, onOpen: () => navigate({ name: 'tours' }) }))}
+        closures={closuresNow.map((c) => `${c.reason}, ${floorName(campus, c.floorId)} (${untilText(c, clock)})`)}
       />
     );
   }
@@ -751,6 +870,21 @@ function Viewer() {
         onThreeD={(on) => changeCamera({ ...camera, threeD: on })}
         bearing={bearing}
         onResetNorth={() => mapRef.current?.resetNorth()}
+        leading={
+          !PREVIEW && (
+          <button
+            type="button"
+            aria-label="Display and accessibility"
+            aria-haspopup="dialog"
+            title="Display and accessibility"
+            className="grid h-11 w-11 place-items-center rounded-full bg-[var(--ui-sheet)] text-[var(--ui-text)] shadow-[var(--ui-shadow)]"
+            onClick={() => setDisplayOpen(true)}
+            data-testid="display-button"
+          >
+            <DisplayIcon />
+          </button>
+          )
+        }
       >
         {outdoorShown && campus.manifest.gps && !PREVIEW && (
           <button
@@ -769,7 +903,9 @@ function Viewer() {
         )}
       </MapControls>
       <div className="absolute left-3 z-[1000]" style={{ top: padTop + 8 + ((camera.mode === 'facing' && ['needs-permission', 'denied', 'no-data'].includes(sensors.status)) ? 56 : 0) }}>
+        <div className="map-chrome">
         <FloorPicker campus={campus} shownFloorId={shownFloorId} youFloorId={track ? youFloor : (here?.floorId ?? null)} onPick={(id) => setViewFloor(id === (youFloor ?? here?.floorId) ? null : id)} />
+        </div>
       </div>
       {gpsOn && outdoorShown && gps.status !== 'on' && gps.status !== 'off' && (
         <p role="status" className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-sheet)] px-3 py-1.5 text-xs text-[var(--ui-muted)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>
@@ -829,6 +965,8 @@ function Viewer() {
       )}
 
       {sheet}
+
+      {displayOpen && <DisplaySettings onClose={() => setDisplayOpen(false)} voices={voices} phoneReducesMotion={phoneReducesMotion} />}
 
       {toast && (
         <p role="status" aria-live="polite" className="absolute inset-x-6 z-[1500] break-all rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-3 text-center text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>

@@ -79,11 +79,11 @@ try {
   // 2. Airplane mode: open the route link and walk it with Steps / the floor-change buttons.
   await context.setOffline(true);
   await page.goto(BASE + 'nav?from=qr:m1en&to=B2-F2-R201');
-  await page.locator('[aria-live=polite]').waitFor({ timeout: 10000 });
+  await page.locator('[data-testid=instruction]').waitFor({ timeout: 10000 });
   await page.waitForFunction(() => document.querySelector('.maplibregl-canvas'));
   const walked = [];
   for (let i = 0; i < 20; i++) {
-    const text = (await page.locator('[aria-live=polite]').innerText()).split('\n')[0];
+    const text = (await page.locator('[data-testid=instruction]').innerText()).split('\n')[0];
     const floor = await page.getByTestId('shown-floor').innerText();
     walked.push(`${text} [${floor}]`);
     const done = page.getByTestId('floor-change-done');
@@ -98,7 +98,7 @@ try {
   console.log('  ' + walked.join('\n  '));
   const changes = walked.filter((w) => /^(Go outside|Go in through|Take the (stairs|elevator))/.test(w));
   check(changes.length === 3, 'route out of Main Block, across, into Science Block and up, offline', `${changes.length} floor changes`);
-  const final = await page.locator('[aria-live=polite]').innerText();
+  const final = await page.locator('[data-testid=instruction]').innerText();
   const finalFloor = await page.getByRole('button', { name: 'Floor 2', exact: true }).getAttribute('aria-pressed');
   check(/You have arrived/.test(final) && /Robotics Lab/.test(final) && /Science Block/.test(walked[walked.length - 1]) && finalFloor === 'true', 'arrives at Robotics Lab on Science Block Floor 2 in airplane mode');
   const shot = 'screenshots/offline-route-arrived.png';

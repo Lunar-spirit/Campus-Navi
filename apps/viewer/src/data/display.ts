@@ -1,0 +1,75 @@
+// display.ts — the visitor's own display and accessibility choices (kept on this phone): high contrast,
+// text size, reduced motion and voice guidance. The look itself still comes from the theme: high
+// contrast is the theme's high-contrast preset laid over the campus look, and the text scales are theme values.
+import { resolveTheme, themeOverride, themePresets, type Theme } from '@campus-nav/core';
+
+export type TextSize = 'normal' | 'large' | 'largest';
+
+export interface Display {
+  contrast: boolean; // high contrast
+  text: TextSize;
+  motion: 'system' | 'reduce'; // follow the phone's setting, or always reduce
+  voice: boolean; // speak each step
+  voiceLang: string | null; // "en", or the campus's language (e.g. "kn-IN"); null = English
+}
+
+const KEY = 'campus-nav:display';
+const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null };
+
+function load(): Display {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Display>;
+    return {
+      contrast: v.contrast === true,
+      text: v.text === 'large' || v.text === 'largest' ? v.text : 'normal',
+      motion: v.motion === 'reduce' ? 'reduce' : 'system',
+      voice: v.voice === true,
+      voiceLang: typeof v.voiceLang === 'string' ? v.voiceLang : null,
+    };
+  } catch {
+    return DEFAULT;
+  }
+}
+
+let display: Display = load();
+const listeners = new Set<() => void>();
+
+export const getDisplay = (): Display => display;
+export function subscribeDisplay(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function setDisplay(patch: Partial<Display>): void {
+  display = { ...display, ...patch };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(display));
+  } catch {
+    /* not remembered */
+  }
+  listeners.forEach((l) => l());
+}
+
+const HIGH_CONTRAST = themeOverride(themePresets.find((p) => p.id === 'high-contrast')!.theme);
+
+/** How much bigger text gets for a text size (from the theme). */
+export function textScale(theme: Theme, size: TextSize): number {
+  return size === 'largest' ? theme.access.largestTextScale : size === 'large' ? theme.access.largeTextScale : 1;
+}
+
+const cache = new WeakMap<Theme, Map<string, Theme>>();
+
+/** The campus look with this visitor's choices applied (cached, so the map only restyles when they change). */
+export function lookFor(theme: Theme, d: Pick<Display, 'contrast' | 'text'>): Theme {
+  if (!d.contrast && d.text === 'normal') return theme;
+  const key = `${d.contrast}|${d.text}`;
+  let byKey = cache.get(theme);
+  if (!byKey) cache.set(theme, (byKey = new Map()));
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const base = d.contrast ? resolveTheme({ ...HIGH_CONTRAST, name: theme.name }, theme) : theme;
+  const scale = textScale(base, d.text);
+  const look = scale === 1 ? base : resolveTheme({ labels: { fontSizePx: base.labels.fontSizePx * scale }, ui: { instructionSizePx: base.ui.instructionSizePx * scale } }, base);
+  byKey.set(key, look);
+  return look;
+}

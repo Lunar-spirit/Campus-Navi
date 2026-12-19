@@ -7,16 +7,26 @@ import App from './App';
 import { reopenLastCampus } from './data/campusLink';
 import { loadPublishedMap, markAppCached, subscribeTheme, theme } from './data/floor';
 import { applyThemeCssVars } from './theme/cssVars';
+import { currentLook } from './theme/useTheme';
+import { getDisplay, subscribeDisplay, textScale } from './data/display';
 import { PREVIEW, startPreview } from './preview';
 import { flushEventsLater } from './data/events';
 
 const exposeTheme = () => {
   if (import.meta.env.DEV) Object.assign(window, { __campusTheme: theme, __campusThemeAt: Date.now() }); // for automated checks
 };
+/** The look with the visitor's display choices: CSS variables, and the text scale for everything written (rem). */
+const applyLook = () => {
+  const look = currentLook();
+  applyThemeCssVars(look);
+  document.documentElement.style.setProperty('--text-scale', String(PREVIEW ? 1 : textScale(look, getDisplay().text)));
+  document.documentElement.dataset.contrast = !PREVIEW && getDisplay().contrast ? 'high' : 'normal';
+};
 subscribeTheme(() => {
-  applyThemeCssVars(theme);
+  applyLook();
   exposeTheme();
 });
+subscribeDisplay(applyLook);
 // Offline: the service worker (production builds) keeps the app; the map store keeps the maps.
 if (import.meta.env.PROD && !PREVIEW && 'serviceWorker' in navigator) {
   const { registerSW } = await import('virtual:pwa-register');
@@ -31,7 +41,7 @@ if (import.meta.env.PROD && !PREVIEW && 'serviceWorker' in navigator) {
 if (!PREVIEW && reopenLastCampus()) await new Promise(() => undefined); // the page is changing
 if (PREVIEW) await startPreview();
 else await loadPublishedMap();
-applyThemeCssVars(theme);
+applyLook();
 exposeTheme();
 
 flushEventsLater(); // anonymous counts left from an earlier visit (offline), once the app is up

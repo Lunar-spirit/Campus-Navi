@@ -11,6 +11,8 @@ export const TOOL_TIPS: Partial<Record<Tool, TipText>> = {
   landmark: { title: 'Landmark', text: 'Names something people can see, used in the directions.', example: '“Turn left at the water cooler.”' },
   sticker: { title: 'QR sticker', text: 'Click the wall where the sticker will hang. Scanning it tells a phone where it is and which way it faces.', example: 'Good spots: by the stairs, at entrances, where corridors meet.' },
   decor: { title: 'Decor', text: 'Lawns, pillars, parking, floor markings: things that make the map look like the place. They never change routes.', example: 'Give one a name and turn on “Show in search” to make it a destination.' },
+  closure: { title: 'Closure', text: 'Closes a corridor or area until a set time: phones route round it and forget it afterwards.', example: 'Floor cleaning until 6 pm: click the corridor lines, then set the time in the Visitors tab.' },
+  exit: { title: 'Exit', text: 'Marks exits, assembly points and safety equipment from the evacuation plan. Phones show them for information only, never as a route.', example: 'A safety officer signs them off in the Visitors tab before phones show them.' },
 };
 
 export const TAB_TIPS: Record<string, TipText> = {
@@ -19,5 +21,6 @@ export const TAB_TIPS: Record<string, TipText> = {
   check: { title: 'Check', text: 'Finds mistakes a visitor would run into, such as a room no route can reach. Red ones must be fixed before publishing.' },
   route: { title: 'Route test', text: 'Pick two rooms and see the route and the directions a visitor gets.' },
   files: { title: 'Files', text: 'Keep a copy of the project on this computer, or open one.' },
+  visitors: { title: 'Visitors', text: 'What phones show besides the map: closures with an end time, exits, tours, events, exam days and the voice language.' },
   online: { title: 'Online', text: 'Save for the whole team, see who changed what, send for review, and publish to phones.' },
 };

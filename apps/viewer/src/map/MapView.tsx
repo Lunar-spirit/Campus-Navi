@@ -265,7 +265,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
     map.on('load', () => {
       readyRef.current = true;
-      labelsRef.current = new LabelLayer(map, shownScene.current.floor, propsRef.current.theme);
+      labelsRef.current = new LabelLayer(map, shownScene.current.floor, propsRef.current.theme, shownScene.current.pins);
       labelsRef.current.setThreeD(propsRef.current.threeD);
       marker.setLngLat(toLngLat(allPoints[0])).addTo(map);
     });
@@ -319,7 +319,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       if (appliedStyle.current) restyle(map, appliedStyle.current, style);
       appliedStyle.current = style;
       labelsRef.current?.destroy();
-      labelsRef.current = new LabelLayer(map, scene.floor, theme);
+      labelsRef.current = new LabelLayer(map, scene.floor, theme, scene.pins);
       labelsRef.current.setThreeD(threeD);
       if (arrivedRoom.current) arrivedRoom.current = null;
       fade.current.clear();

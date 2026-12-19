@@ -33,9 +33,13 @@
     "check:cloud": "node scripts/cloud-check.mjs",
     "check:team": "node scripts/team-check.mjs",
     "check:supabase": "node scripts/supabase-check.mjs",
-    "check:stickers": "node scripts/stickers-check.mjs"
+    "check:stickers": "node scripts/stickers-check.mjs",
+    "check:a11y": "node scripts/a11y-check.mjs",
+    "check:extras": "node scripts/extras-check.mjs",
+    "check:visitors": "node scripts/visitors-check.mjs"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "jsqr": "^1.4.0",
     "pdfjs-dist": "^6.5.438",
     "playwright": "^1.65.2",

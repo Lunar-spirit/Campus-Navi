@@ -19,6 +19,7 @@ const vars: Record<string, string> = {
   '--studio-muted': defaultTheme.ui.textMuted,
   '--studio-qr': defaultTheme.ui.text,
   '--studio-gps': defaultTheme.outdoor.gpsColor,
+  '--studio-exit': defaultTheme.extras.exitColor,
 };
 for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
 

@@ -78,7 +78,7 @@ for (const camera of [
         await new Promise((res) => setTimeout(res, 1600));
       }
     }
-    const textAtRelease = document.querySelector('[aria-live]').innerText;
+    const textAtRelease = document.querySelector('[data-testid="instruction"]').innerText;
     await new Promise((res) => setTimeout(res, 500));
     running = false;
     // Over any 100 ms window: how far the camera moved and how much it turned.

@@ -229,3 +229,15 @@
     animation: none;
   }
 }
+
+/* Exits and safety equipment (Visitors): shown on phones for information only */
+.studio-exit {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 2px solid var(--studio-exit);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  cursor: move;
+}

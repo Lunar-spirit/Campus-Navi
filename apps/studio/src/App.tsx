@@ -5,8 +5,17 @@ import DesignPanel from './design/DesignPanel';
 import PhonePreview from './design/PhonePreview';
 import { sendThemeToPreview } from './design/previewChannel';
 import {
+  addClosure,
   addDecor,
+  addExit,
   addLandmark,
+  closedEdgesHere,
+  extrasOf,
+  updateClosure,
+  updateExit,
+  toggleClosureEdge,
+  EXIT_NAMES,
+  type ExitKind,
   addRoom,
   calibrate,
   createPracticeDoc,
@@ -59,6 +68,7 @@ import { DecorToolOptions, GridBar } from './panels/DecorPanel';
 import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
 import { CheckPanel, EditPanel, FilesPanel, RoutePanel } from './panels/Panels';
+import VisitorsPanel, { type ClosureMode } from './panels/VisitorsPanel';
 import CloudPanel, { type OnlinePage } from './cloud/CloudPanel';
 import { useSession } from './cloud/session';
 import TeamBar from './cloud/TeamBar';
@@ -105,9 +115,13 @@ const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
   { id: 'landmark', label: 'Landmark', key: 'L' },
   { id: 'sticker', label: 'QR sticker', key: 'S' },
   { id: 'decor', label: 'Decor', key: 'B' },
+  { id: 'closure', label: 'Closure', key: 'K' },
+  { id: 'exit', label: 'Exit', key: 'X' },
 ];
+/** Tools the practice floor leaves out. */
+const NOT_IN_PRACTICE: Tool[] = ['decor', 'closure', 'exit'];
 
-type Tab = 'edit' | 'campus' | 'check' | 'route' | 'files' | 'online';
+type Tab = 'edit' | 'campus' | 'visitors' | 'check' | 'route' | 'files' | 'online';
 type Mode = 'map' | 'design';
 const MODE_KEY = 'campus-studio:mode';
 
@@ -185,6 +199,9 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
   const [decorKind, setDecorKind] = useState<DecorKind>('rect');
   const [decorPreset, setDecorPreset] = useState('lawn');
   const clipboard = useRef<{ decor: Decor; floorId: string; pastes: number } | null>(null); // a copied block (works across floors)
+  const [activeClosure, setActiveClosure] = useState<string | null>(null); // the closure the Closure tool changes
+  const [closureMode, setClosureMode] = useState<ClosureMode>('lines');
+  const [exitKind, setExitKind] = useState<ExitKind>('exit');
 
   const onPractice = (on: boolean) => {
     saveDoc(doc, practice); // the last change may not be saved yet
@@ -373,6 +390,15 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     if (line) setRouteTested(true);
   }, []);
   const suggestions = useMemo(() => (tool === 'door' ? suggestDoors(doc) : []), [doc, tool]);
+  // Time-limited closures on this floor; the one being changed (only if it is on this floor) stands out.
+  const extras = projectOf(doc).extras;
+  const shownClosure = extras?.closures.find((c) => c.id === activeClosure && c.floorId === doc.floor.id) ?? null;
+  const closuresHere = useMemo(() => {
+    const here = extrasOf(doc).closures.filter((c) => c.floorId === doc.floor.id);
+    const active = new Set(shownClosure ? closedEdgesHere(doc, shownClosure) : []);
+    const other = new Set(here.filter((c) => c !== shownClosure).flatMap((c) => closedEdgesHere(doc, c)));
+    return { active, other, areas: here.flatMap((c) => (c.area ? [c.area] : [])) };
+  }, [doc.floor, extras, shownClosure]); // eslint-disable-line react-hooks/exhaustive-deps
   const stickerSpots = useMemo(() => (showSpots || tool === 'sticker' ? suggestStickerSpots(doc.floor) : []), [doc.floor, showSpots, tool]);
   const context = useMemo<Context>(
     () => ({
@@ -501,7 +527,7 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
         {/* Tools */}
         <div className={`flex min-h-0 flex-col gap-3 border-r border-slate-200 bg-white p-2 ${showGuide && guideOpen ? 'w-72' : 'w-36'}`}>
         <nav className={`grid gap-1 ${showGuide && guideOpen ? 'grid-cols-2' : ''}`} aria-label="Tools">
-          {TOOLS.filter((t) => !practice || t.id !== 'decor').map((t) => (
+          {TOOLS.filter((t) => !practice || !NOT_IN_PRACTICE.includes(t.id)).map((t) => (
             <Tip key={t.id} tip={{ ...TOOL_TIPS[t.id]!, shortcut: t.key }} side="right">
             {(tip) => <button
               aria-describedby={tip}
@@ -516,6 +542,32 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
             </Tip>
           ))}
           {tool === 'decor' && <DecorToolOptions theme={theme} kind={decorKind} onKind={setDecorKind} preset={decorPreset} onPreset={setDecorPreset} />}
+          {tool === 'closure' && (
+            <div className="col-span-full mt-2 grid gap-1 text-xs" aria-label="Closure options">
+              <p className="text-slate-600">{shownClosure ? <>Changing “{shownClosure.reason}”.</> : 'Your first click starts a new closure (until tomorrow; change it in Visitors).'}</p>
+              {(['lines', 'area'] as const).map((m) => (
+                <label key={m} className="flex items-center gap-1">
+                  <input type="radio" name="closure-mode" checked={closureMode === m} onChange={() => setClosureMode(m)} />
+                  {m === 'lines' ? 'Pick path lines' : 'Draw an area'}
+                </label>
+              ))}
+              <button className="text-left text-indigo-700 underline" onClick={() => setTab('visitors')}>
+                Reason and end time…
+              </button>
+            </div>
+          )}
+          {tool === 'exit' && (
+            <label className="col-span-full mt-2 text-xs text-slate-600">
+              What to place
+              <select className="mt-1 w-full rounded border border-slate-300 px-1 py-1 text-sm" value={exitKind} onChange={(e) => setExitKind(e.target.value as ExitKind)}>
+                {(Object.keys(EXIT_NAMES) as ExitKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {EXIT_NAMES[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {tool === 'door' && suggestions.length > 0 && (
             <button
               className="col-span-full mt-2 rounded bg-emerald-600 px-3 py-2 text-left text-sm font-semibold text-white"
@@ -588,6 +640,42 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
               setTab('edit');
               setStatus('Block added. Change its look on the right, draw another one, or press V to move it.');
             }}
+            closures={closuresHere}
+            closureMode={closureMode}
+            onClosureEdge={(edgeId) => {
+              let d = doc;
+              let id = shownClosure?.id;
+              if (!id) {
+                const until = new Date(Date.now() + 24 * 3600 * 1000);
+                until.setMinutes(0, 0, 0);
+                const r = addClosure(d, { until: until.toISOString() });
+                d = r.doc;
+                id = r.closureId;
+                setActiveClosure(id);
+              }
+              edit(toggleClosureEdge(d, id, edgeId));
+              setStatus('Path line closed or opened again. Set the reason and end time in the Visitors tab.');
+            }}
+            onClosureArea={(area) => {
+              let d = doc;
+              let id = shownClosure?.id;
+              if (!id) {
+                const until = new Date(Date.now() + 24 * 3600 * 1000);
+                until.setMinutes(0, 0, 0);
+                const r = addClosure(d, { until: until.toISOString() });
+                d = r.doc;
+                id = r.closureId;
+                setActiveClosure(id);
+              }
+              edit(updateClosure(d, id, { area: area.map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })) }));
+              setStatus('Area closed: every path line crossing it is closed too. Set the reason and end time in the Visitors tab.');
+            }}
+            onExitAt={(at) => {
+              const r = addExit(doc, { x: Math.round(at.x * 100) / 100, y: Math.round(at.y * 100) / 100 }, exitKind);
+              edit(r.doc);
+              setStatus(`${EXIT_NAMES[exitKind]} placed. Add where it is in the Visitors tab; phones show exits only after a safety officer signs them off.`);
+            }}
+            onExitMoved={(id, to) => edit(updateExit(doc, id, { x: Math.round(to.x * 100) / 100, y: Math.round(to.y * 100) / 100 }))}
             onGridAligned={(d) => {
               edit(d);
               setTool('select');
@@ -648,13 +736,14 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
               [
                 ['edit', 'Edit'],
                 ['campus', 'Campus'],
+                ['visitors', 'Visitors'],
                 ['check', `Check${errorCount ? ` (${errorCount})` : ''}`],
                 ['route', 'Route test'],
                 ['files', 'Files'],
                 ['online', 'Online'],
               ] as Array<[Tab, string]>
             )
-              .filter(([id]) => !practice || (id !== 'files' && id !== 'online'))
+              .filter(([id]) => !practice || (id !== 'files' && id !== 'online' && id !== 'visitors'))
               .map(([id, label], i) => (
                 <Tip key={id} tip={TAB_TIPS[id]} side={i < 2 ? 'below' : 'below-end'} className="flex flex-1">
                   {(tip) => (
@@ -696,6 +785,21 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
                   setSelection({ kind: 'sticker', id });
                 }}
               />
+            )}
+            {tab === 'visitors' && (
+              <fieldset disabled={team.readOnly} className="contents">
+                <VisitorsPanel
+                  doc={doc}
+                  onEdit={edit}
+                  activeClosure={shownClosure?.id ?? null}
+                  onPickClosure={(id, m) => {
+                    setActiveClosure(id);
+                    setClosureMode(m);
+                    setTool('closure');
+                  }}
+                  onExitTool={() => setTool('exit')}
+                />
+              </fieldset>
             )}
             {tab === 'check' && <CheckPanel doc={doc} onEdit={edit} onShow={showIssue} />}
             {tab === 'route' && <RoutePanel doc={doc} onRoute={showRoute} />}

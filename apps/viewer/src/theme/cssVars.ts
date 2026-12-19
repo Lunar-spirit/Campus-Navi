@@ -40,6 +40,11 @@ export function themeCssVars(theme: Theme): Record<string, string> {
     '--marker-shadow': marker.shadow,
     '--fade-opacity': String(fading.opacity),
     '--fade-ms': `${fading.transitionMs}ms`,
+    '--exit-color': theme.extras.exitColor,
+    '--event-color': theme.extras.eventColor,
+    '--tour-color': theme.extras.tourColor,
+    '--closure-color': theme.extras.closureColor,
+    '--pin-text': ui.primaryText,
   };
 }
 

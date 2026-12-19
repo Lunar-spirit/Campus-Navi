@@ -68,7 +68,7 @@ async function phone({ mode = 'auto', denyMotion = false, noPermissionApi = fals
   );
   return { context, page };
 }
-const card = (page) => page.locator('[aria-live="polite"]').first().innerText();
+const card = (page) => page.locator('[data-testid="instruction"]').first().innerText();
 
 // 1. A 27 m route with 2 left corners (sticker m1en → Room 101): walk it with the sensors.
 {
@@ -87,7 +87,7 @@ const card = (page) => page.locator('[aria-live="polite"]').first().innerText();
   const cards = [];
   await page.exposeFunction('__card', (t) => cards.push(t.split('\n')[0]));
   await page.evaluate(() => {
-    const el = document.querySelector('[aria-live="polite"]');
+    const el = document.querySelector('[data-testid="instruction"]');
     new MutationObserver(() => window.__card(el.innerText)).observe(el, { childList: true, subtree: true, characterData: true });
   });
   const steps = await page.evaluate((legs) => window.__walk([{ meters: 0.01, turnDeg: 150 }, ...legs], { stepLengthM: 0.66, seed: 4 }), legs);

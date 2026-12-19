@@ -162,7 +162,7 @@ try {
     await p.waitForSelector('.nav-marker', { state: 'attached', timeout: 30000 });
     await p.waitForTimeout(800);
     const line = await p.evaluate(async () => JSON.stringify(await window.__map.getSource('route').getData()));
-    const text = await p.locator('[aria-live="polite"]').first().innerText();
+    const text = await p.locator('[data-testid="instruction"]').first().innerText();
     await p.context().close();
     return { line, text };
   };
@@ -318,7 +318,7 @@ try {
   await hit.getByRole('button', { name: /Main Lawn/ }).first().click();
   await p.waitForFunction(() => location.pathname === '/nav' && location.search.includes('B1-F1-D001'), null, { timeout: 5000 }).catch(() => {});
   await p.waitForTimeout(2500);
-  check('and people are guided to it', p.url().includes('to=B1-F1-D001') && (await p.locator('[aria-live="polite"]').first().innerText()).length > 5, p.url());
+  check('and people are guided to it', p.url().includes('to=B1-F1-D001') && (await p.locator('[data-testid="instruction"]').first().innerText()).length > 5, p.url());
   await p.screenshot({ path: 'screenshots/decor-5-phone-3d-start.png' });
   for (let i = 0; i < 8; i++) {
     const next = p.getByRole('button', { name: 'Next', exact: true });
@@ -328,7 +328,7 @@ try {
   }
   await p.waitForTimeout(1500);
   await p.screenshot({ path: 'screenshots/decor-6-phone-3d-arrived.png' });
-  check('arrives at the lawn', /arrived/i.test(await p.locator('body').innerText()), await p.locator('[aria-live="polite"]').first().innerText());
+  check('arrives at the lawn', /arrived/i.test(await p.locator('body').innerText()), await p.locator('[data-testid="instruction"]').first().innerText());
   const states = await p.evaluate(() => ({ lawn: window.__map.getFeatureState({ source: 'decor', id: 'B1-F1-D001' }).arrived, far: window.__map.getFeatureState({ source: 'rooms', id: 'B1-F1-R002' }).fade }));
   check('the lawn is highlighted on arrival', states.lawn === true, states);
   await p.getByRole('button', { name: 'Overview' }).click();

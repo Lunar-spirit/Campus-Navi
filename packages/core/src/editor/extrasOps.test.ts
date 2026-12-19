@@ -14,6 +14,7 @@ import {
   addTourStop,
   closedEdgesHere,
   deleteExit,
+  draftExtrasIssues,
   extrasOf,
   isoToLocalInput,
   localInputToIso,
@@ -125,6 +126,19 @@ describe('extras in the Studio', () => {
     expect(during.route.legs[0].exit?.connection.kind).toBe('elevator');
     expect(during.detours.map((c) => c.id)).toEqual([a.closureId]);
     expect(after.route.legs[0].exit?.connection.kind).toBe('stairs');
+  });
+
+  it('the Check tab warns about unfinished or ended extras, and exits without a sign-off', () => {
+    const now = Date.parse('2027-01-01T00:00:00Z');
+    let doc = setExtras(sampleDoc(), { exitsSignOff: undefined });
+    doc = addClosure(switchFloor(doc, 'B2-F1'), { reason: 'Painting', until: '2026-12-01T00:00:00.000Z' }).doc;
+    doc = addTour(doc, 'Short').doc;
+    const text = draftExtrasIssues(doc, now).map((i) => i.message).join('\n');
+    expect(text).toMatch(/Painting.*closes nothing yet/);
+    expect(text).toMatch(/Painting.*has ended/);
+    expect(text).toMatch(/Short.*at least 2 stops/);
+    expect(text).toMatch(/exit\(s\) drawn.*signs them off/);
+    expect(draftExtrasIssues(sampleDoc(), now)).toEqual([]);
   });
 
   it('date-time boxes and ISO times convert both ways', () => {

@@ -357,12 +357,12 @@ export const defaultTheme: Theme = {
     sheet: '#ffffff',
     surface: '#f1f2f6',
     text: '#111827',
-    textMuted: '#6b7280',
+    textMuted: '#596170', // 4.5:1 or better on the sheet and on button backgrounds (WCAG AA)
     primary: '#4f46e5',
     primaryText: '#ffffff',
     primarySoft: '#eef0ff',
     border: '#d7dae2',
-    success: '#10b981',
+    success: '#047857', // white text on it reads at 5.5:1 (WCAG AA)
     successSoft: '#e7f8f1',
     successText: '#065f46',
     warning: '#fde68a',
