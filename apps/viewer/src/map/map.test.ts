@@ -3,7 +3,7 @@ import { FloorSchema, defaultTheme, resolveTheme } from '@campus-nav/core';
 import floorJson from '@campus-nav/core/samples/sample-floor.json';
 import { boundsOf, fromLngLat, pxPerMeterAtZoom, toLngLat, toRing, zoomForPxPerMeter } from './adapter';
 import { floorScene } from './scene';
-import { buildStyle, floorSources, flowDashFrames, layerVisibility, restyle, LAYERS, SOURCES } from './style';
+import { buildStyle, floorSources, flowDashFrames, flowLayerId, FLOW_FRAMES, layerVisibility, restyle, LAYERS, SOURCES } from './style';
 import { themeCssVars } from '../theme/cssVars';
 
 const floor = floorScene(FloorSchema.parse(floorJson), 3);
@@ -121,6 +121,19 @@ describe('flowDashFrames', () => {
   });
 });
 
+describe('flowing route dashes', () => {
+  // Stepping line-dasharray on one layer makes MapLibre rebuild the route tiles every frame (~20/s);
+  // on a phone left on a route for minutes that piled up until the tab died.
+  it('one prebuilt layer per dash frame, exactly one shown, swapped without blending', () => {
+    const layers = buildStyle(floor, defaultTheme, false).layers.filter((l) => l.id.startsWith(`${LAYERS.routeFlow}-`));
+    expect(layers.map((l) => l.id)).toEqual(Array.from({ length: FLOW_FRAMES }, (_, k) => flowLayerId(k)));
+    const paints = layers.map((l) => (l as { paint: Record<string, unknown> }).paint);
+    expect(paints.map((p) => p['line-dasharray'])).toEqual(flowDashFrames(defaultTheme.route.flowDash));
+    expect(paints.filter((p) => p['line-opacity'] === 1)).toHaveLength(1);
+    expect(paints.every((p) => (p['line-opacity-transition'] as { duration: number }).duration === 0)).toBe(true);
+  });
+});
+
 describe('theme CSS variables', () => {
   it('maps theme values to CSS custom properties', () => {
     const vars = themeCssVars(resolveTheme({ ui: { primary: '#112233' }, fading: { transitionMs: 250 } }));
@@ -152,7 +165,7 @@ describe('restyle (Design Studio preview)', () => {
     expect(map.calls).toEqual(['paint route-line line-color "#ff00aa"']);
   });
 
-  it('updates room colours and light, never the route data or the animated dashes', () => {
+  it('updates room colours, light and dash shape, never the route data or which dash frame shows', () => {
     const before = buildStyle(floor, defaultTheme, true);
     const after = buildStyle(
       floor,
@@ -163,7 +176,8 @@ describe('restyle (Design Studio preview)', () => {
     restyle(map, before, after);
     expect(map.calls).toContain(`data ${SOURCES.rooms}`);
     expect(map.calls).toContain('light');
-    expect(map.calls.some((c) => c.includes(SOURCES.route) || c.includes('line-dasharray'))).toBe(false);
+    expect(map.calls.some((c) => c === `data ${SOURCES.route}` || c.includes('line-opacity'))).toBe(false);
+    expect(map.calls).toContain(`paint ${flowLayerId(1)} line-dasharray ${JSON.stringify(flowDashFrames([2, 2])[1])}`);
   });
 
   it('the same theme changes nothing', () => {

@@ -28,7 +28,7 @@ export const LAYERS = {
   walls2d: 'walls-2d',
   rooms3d: 'rooms-3d',
   walls3d: 'walls-3d',
-  routeFlow: 'route-flow',
+  routeFlow: 'route-flow', // + frame number: one layer per dash frame (see flowLayerId)
   // Decoration. 2D: everything flat, under or over the rooms. 3D: flat blocks under the rooms stay
   // painted on the floor, all others become blocks.
   decorUnderFill: 'decor-under-fill',
@@ -157,8 +157,16 @@ function lightPosition(theme: Theme): [number, number, number] {
   return [1.5, theme.map.light.azimuthDeg, 90 - theme.map.light.altitudeDeg];
 }
 
+/** How many dash frames the flowing route line cycles through. */
+export const FLOW_FRAMES = 16;
+
+/** The layer that draws dash frame `k` of the flowing route line. */
+export function flowLayerId(k: number): string {
+  return `${LAYERS.routeFlow}-${k}`;
+}
+
 /** Dash patterns that, shown one after another, make the dashes flow along the route. */
-export function flowDashFrames(dash: [number, number], frames = 16): number[][] {
+export function flowDashFrames(dash: [number, number], frames = FLOW_FRAMES): number[][] {
   const [d, g] = dash;
   const total = d + g;
   const out: number[][] = [];
@@ -321,13 +329,24 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': r.stepColor, 'line-width': r.stepWidthPx },
     },
-    {
-      id: LAYERS.routeFlow,
-      type: 'line',
-      source: SOURCES.route,
-      layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': r.flowColor, 'line-width': r.flowWidthPx, 'line-dasharray': flowDashFrames(r.flowDash)[0] },
-    },
+    // Flowing dashes: one layer per dash frame, built once per route; the animation only switches which
+    // one is opaque. (Changing line-dasharray instead makes MapLibre rebuild the route tiles on every
+    // frame, ~20 times a second, which grinds a phone down and eventually kills the tab.)
+    ...flowDashFrames(r.flowDash).map(
+      (dash, k): LayerSpecification => ({
+        id: flowLayerId(k),
+        type: 'line',
+        source: SOURCES.route,
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': r.flowColor,
+          'line-width': r.flowWidthPx,
+          'line-dasharray': dash,
+          'line-opacity': k === 0 ? 1 : 0,
+          'line-opacity-transition': { duration: 0, delay: 0 }, // frames swap, never blend
+        },
+      }),
+    ),
     {
       id: 'destination',
       type: 'circle',
@@ -399,7 +418,7 @@ export interface RestylableMap {
 }
 
 const LIVE_SOURCES = new Set<string>([SOURCES.route, SOURCES.routeStep, SOURCES.destination, SOURCES.gps, SOURCES.halo]); // set by navigation, not the theme
-const ANIMATED_PAINT = new Set(['line-dasharray']); // the flowing dashes are stepped every frame
+const isFlowLayer = (id: string) => id.startsWith(`${LAYERS.routeFlow}-`);
 
 /**
  * Applies a new theme's style to a running map by changing only what differs (paint, layout, light,
@@ -413,7 +432,7 @@ export function restyle(map: RestylableMap, prev: StyleSpecification, next: Styl
     const before = prevLayers.get(layer.id) as { paint?: Record<string, unknown>; layout?: Record<string, unknown> } | undefined;
     const after = layer as { paint?: Record<string, unknown>; layout?: Record<string, unknown> };
     for (const [key, value] of Object.entries(after.paint ?? {})) {
-      if (ANIMATED_PAINT.has(key) || same(before?.paint?.[key], value)) continue;
+      if ((key === 'line-opacity' && isFlowLayer(layer.id)) || same(before?.paint?.[key], value)) continue; // which dash frame shows is the animation's
       map.setPaintProperty(layer.id, key, value);
       changes++;
     }

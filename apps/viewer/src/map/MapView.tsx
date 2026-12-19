@@ -25,7 +25,7 @@ import {
   type Theme,
 } from '@campus-nav/core';
 import { boundsOf, fromLngLat, toLngLat, zoomForPxPerMeter } from './adapter';
-import { buildStyle, circleFeature, gpsFeature, flowDashFrames, layerVisibility, linesFeature, restyle, LAYERS, SOURCES, emptyCollection } from './style';
+import { buildStyle, circleFeature, gpsFeature, flowLayerId, FLOW_FRAMES, layerVisibility, linesFeature, restyle, SOURCES, emptyCollection } from './style';
 import type { Scene } from './scene';
 import { LabelLayer } from './LabelLayer';
 import type { NavEngine } from '../nav/useNavEngine';
@@ -455,7 +455,6 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
   // 5. Every frame.
   useEffect(() => {
-    const frames = flowDashFrames(props.theme.route.flowDash);
     return props.engine.subscribe(({ distance, dt, now }) => {
       const map = mapRef.current;
       const { track, here, theme, reducedMotion, keepRoomsForStep, destRoomId } = propsRef.current;
@@ -539,10 +538,16 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
       // Flowing dashes (a handful of pattern swaps per second; off for reduced motion).
       if (track && !reducedMotion && theme.route.flowSpeed > 0) {
-        const i = Math.floor((now / 1000) * theme.route.flowSpeed * frames.length) % frames.length;
+        const i = Math.floor((now / 1000) * theme.route.flowSpeed * FLOW_FRAMES) % FLOW_FRAMES;
         if (i !== dashFrame.current) {
+          // Show one prebuilt dash layer, hide the one before: an opacity change needs no tile rebuild.
+          // After a restyle (-1) which one shows is unknown, so set them all once.
+          if (dashFrame.current < 0) for (let k = 0; k < FLOW_FRAMES; k++) map.setPaintProperty(flowLayerId(k), 'line-opacity', k === i ? 1 : 0);
+          else {
+            map.setPaintProperty(flowLayerId(dashFrame.current), 'line-opacity', 0);
+            map.setPaintProperty(flowLayerId(i), 'line-opacity', 1);
+          }
           dashFrame.current = i;
-          map.setPaintProperty(LAYERS.routeFlow, 'line-dasharray', frames[i]);
         }
       }
 

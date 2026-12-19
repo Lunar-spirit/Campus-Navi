@@ -109,6 +109,58 @@ for (const camera of [
   if (r.maxMarkerOffRouteM > 0.1 || !r.arrived || r.maxCameraMoveIn100msM > limit) failed = true;
   await page.close();
 }
+
+// Regression: a page left on a route must stay quiet. The flowing dashes once changed line-dasharray
+// ~20 times a second, which made MapLibre rebuild the route tiles in its worker each time (~40 messages
+// a second); after a few minutes the headless page crashed. Now: no worker traffic while idle, exactly
+// one dash frame shown and still moving, and quick Next presses (every 400 ms) reach the end.
+{
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('campus-nav:use-sample', '1');
+    localStorage.setItem('campus-nav:camera', JSON.stringify({ mode: 'north', threeD: false }));
+    localStorage.setItem('campus-nav:nav-mode', 'steps');
+    window.__workerMsgs = 0;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...a) {
+      window.__workerMsgs++;
+      return post.apply(this, a);
+    };
+  });
+  const page = await ctx.newPage();
+  let crashed = false;
+  page.on('crash', () => (crashed = true));
+  await page.goto(BASE + 'nav?from=qr%3Am1en&to=B1-F2-R214');
+  await page.waitForFunction(() => window.__map && window.__map.isStyleLoaded());
+  await page.waitForTimeout(1500);
+  const shownFlow = () =>
+    page.evaluate(() => window.__map.getStyle().layers.filter((l) => l.id.startsWith('route-flow-') && window.__map.getPaintProperty(l.id, 'line-opacity') === 1).map((l) => l.id));
+  const before = await page.evaluate(() => window.__workerMsgs);
+  const seen = new Set();
+  const shownCounts = [];
+  for (let i = 0; i < 20; i++) {
+    const shown = await shownFlow();
+    shownCounts.push(shown.length);
+    shown.forEach((id) => seen.add(id));
+    await page.waitForTimeout(250);
+  }
+  const idleMsgs = (await page.evaluate(() => window.__workerMsgs)) - before;
+  let presses = 0;
+  for (; presses < 30 && !crashed; presses++) {
+    if (await page.getByText('You have arrived').isVisible()) break;
+    // Next, or "Tap when you reach Floor 2" at the stairs; whichever is there and enabled.
+    await page.evaluate(() =>
+      (document.querySelector('[data-testid="floor-change-done"]') ?? [...document.querySelectorAll('button')].find((b) => b.textContent === 'Next' && !b.disabled))?.click(),
+    );
+    await page.waitForTimeout(400);
+  }
+  await page.waitForTimeout(1500);
+  const arrived = !crashed && (await page.getByText('You have arrived').isVisible());
+  results['quick-next-and-idle'] = { idleWorkerMessagesIn5s: idleMsgs, flowFramesSeen: seen.size, shownAtOnce: [...new Set(shownCounts)], presses, arrived, crashed };
+  if (crashed || !arrived || idleMsgs > 5 || seen.size < 3 || shownCounts.some((n) => n !== 1)) failed = true;
+  await ctx.close();
+}
+
 await browser.close();
 console.log(JSON.stringify(results, null, 2));
 if (failed) process.exitCode = 1;
