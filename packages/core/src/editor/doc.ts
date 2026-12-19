@@ -68,6 +68,7 @@ export const ProjectSchema = z.object({
   connections: z.array(ConnectionSchema).default([]),
   gps: z.array(GpsDraftSchema).max(3).default([]),
   mapVersion: z.number().int().min(0).default(0), // last version sent to the phone app
+  printedStickers: z.record(z.string(), z.string()).optional(), // shortId → what its printed sheet showed (print/select.ts)
 });
 export type Project = z.infer<typeof ProjectSchema>;
 

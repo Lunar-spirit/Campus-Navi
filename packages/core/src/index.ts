@@ -64,3 +64,8 @@ export * from './cloud';
 
 // Several people on one campus and several campuses: merging, visual differences, checklist, practice floor.
 export * from './team';
+
+// Stickers to print (the PDF itself: '@campus-nav/core/print', loaded only when printing) and usage
+// statistics: anonymous events from phones, the Studio dashboard, failed search → room alias.
+export * from './print/select';
+export * from './stats';

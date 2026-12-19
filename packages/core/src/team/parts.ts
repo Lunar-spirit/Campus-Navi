@@ -161,7 +161,7 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
       ...shell,
       ...(theme ? { theme } : {}),
       campusName: name ? name.value : mine.campusName,
-      project: { ...pm, gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion) },
+      project: { ...pm, gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
     },
     floors,
     buildings,

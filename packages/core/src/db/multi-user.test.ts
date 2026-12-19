@@ -95,6 +95,7 @@ const ACTIONS: Case[] = [
   ['see published versions', `select version from public.map_versions where campus_id = 'college-a'`, [], VIEW],
   ['read the timetable draft', `select data from public.timetables where campus_id = 'college-a'`, [], VIEW],
   ['read wrong-info reports', `select id from public.reports where campus_id = 'college-a'`, [], VIEW],
+  ['read the usage dashboard', `select * from public.event_summary('college-a', current_date - 30, current_date)`, [], VIEW, `insert into public.events (campus_id, day, kind, sticker) values ('college-a', current_date, 'scan', 'aaaa')`],
   ['see plan images', `select name from storage.objects where bucket_id = 'blueprints' and name like 'college-a/%'`, [], VIEW],
   // edit
   ['save the draft', `select public.save_draft('college-a', $1::jsonb, 1)`, [project({ f1: '102' })], EDIT],
@@ -104,6 +105,7 @@ const ACTIONS: Case[] = [
   ['save timetables', `update public.timetables set data = '{"sections":[1]}' where campus_id = 'college-a' returning campus_id`, [], EDIT],
   ['add timetables', `insert into public.timetables (campus_id, data) values ('college-a', '{}') returning campus_id`, [], EDIT, `delete from public.timetables`],
   ['close a report', `update public.reports set status = 'done' where campus_id = 'college-a' returning id`, [], EDIT],
+  ['mark a report seen, with a note', `update public.reports set status = 'seen', note = 'on it' where campus_id = 'college-a' returning id`, [], EDIT],
   ['delete a report', `delete from public.reports where campus_id = 'college-a' returning id`, [], EDIT],
   ['upload a plan image', `insert into storage.objects (bucket_id, name) values ('blueprints', 'college-a/B1-F2') returning id`, [], EDIT],
   ['withdraw the editor’s review', `select public.withdraw_review(2)`, [], EDIT],
@@ -141,6 +143,7 @@ const ACTIONS: Case[] = [
   ['look up an exam seat', `select public.exam_lookup('college-a', 'X', 'Y')`, [], EVERYONE],
   ['report wrong info', `select public.submit_report('college-a', null, null, 'wrong room')`, [], EVERYONE],
   ['find a sticker’s campus', `select public.sticker_campus('aaaa')`, [], EVERYONE],
+  ['send usage events (anonymous)', `select r from public.log_events('college-a', ('[{"kind":"scan","day":"' || current_date || '","sticker":"aaaa"}]')::jsonb) r where r ->> 'status' = 'ok'`, [], EVERYONE],
 ];
 
 /** Writes straight at the tables, past every function and button: refused for all of them. */
@@ -188,7 +191,7 @@ describe('each role can do exactly its own actions, and the database refuses the
     const open = fns.filter((f) => f.anon || f.user).map((f) => f.name);
     const helpers = ['has_role', 'student_role', 'is_platform_admin']; // answer only yes / no about the caller
     expect(open.filter((n) => !helpers.includes(n) && !sql.includes(`public.${n}(`))).toEqual([]);
-    expect(fns.filter((f) => f.anon).map((f) => f.name)).toEqual(['exam_lookup', 'sticker_campus', 'submit_report']);
+    expect(fns.filter((f) => f.anon).map((f) => f.name)).toEqual(['exam_lookup', 'log_events', 'sticker_campus', 'submit_report']);
     const anonTables = await as(null, `select table_name from information_schema.role_table_grants where grantee = 'anon' and table_schema = 'public'`);
     expect(anonTables).toEqual([]);
   });

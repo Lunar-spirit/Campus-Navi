@@ -30,7 +30,10 @@
     "check:supabase": "node scripts/supabase-check.mjs"
   },
   "devDependencies": {
+    "jsqr": "^1.4.0",
+    "pdfjs-dist": "^6.5.438",
     "playwright": "^1.65.2",
+    "pngjs": "^7.0.0",
     "wrangler": "^4.171.0"
   },
   "engines": {

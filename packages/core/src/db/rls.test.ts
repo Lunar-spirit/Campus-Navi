@@ -10,7 +10,7 @@ const EDITOR = '00000000-0000-0000-0000-000000000002';
 const VIEWER = '00000000-0000-0000-0000-000000000003';
 const STRANGER = '00000000-0000-0000-0000-000000000004';
 const PUBLISHER = '00000000-0000-0000-0000-000000000005';
-const PRIVATE_TABLES = ['campuses', 'campus_members', 'drafts', 'map_versions', 'timetables', 'exam_seats', 'lookup_limits', 'reports', 'platform_admins', 'floor_locks', 'activity', 'draft_snapshots', 'reviews', 'invites', 'stickers'];
+const PRIVATE_TABLES = ['campuses', 'campus_members', 'drafts', 'map_versions', 'timetables', 'exam_seats', 'lookup_limits', 'reports', 'platform_admins', 'floor_locks', 'activity', 'draft_snapshots', 'reviews', 'invites', 'stickers', 'events'];
 
 let db: TestDb;
 const as = <T = Record<string, unknown>>(who: string | 'anon' | null, sql: string, params: unknown[] = [], ip?: string) => db.as<T>(who, sql, params, ip);
@@ -42,6 +42,7 @@ beforeAll(async () => {
     ]),
   ]);
   await as('anon', `select public.submit_report('city-college', 'B1-F1', 'B1-F1-R001', 'Room 101 is now the staff room')`);
+  await as('anon', `select public.log_events('city-college', ('[{"kind":"scan","day":"' || current_date || '","sticker":"a3f9"}]')::jsonb)`);
   await as(PUBLISHER, `select public.record_publish('city-college', 1, '{"campusId":"city-college","mapVersion":1}'::jsonb, 'first')`);
 }, 60_000);
 
@@ -59,7 +60,7 @@ describe('the public (anon) key', () => {
     expect(await refused('anon', `delete from public.exam_seats`)).toMatch(/permission denied/);
   });
 
-  it('may call only exam_lookup, submit_report and sticker_campus', async () => {
+  it('may call only exam_lookup, submit_report, sticker_campus and log_events', async () => {
     for (const call of [
       `select public.create_campus('x-college', 'X')`,
       `select public.import_exam_seats('city-college', '[]'::jsonb, true)`,
@@ -67,6 +68,8 @@ describe('the public (anon) key', () => {
       `select public.exam_seat_count('city-college')`,
       `select public.has_role('city-college', 'viewer')`,
       `select public.note_failure('exam:usn:city-college:x', 5, interval '1 minute')`,
+      `select * from public.event_summary('city-college', current_date - 1, current_date)`,
+      `select public.clean_term('x y')`,
     ])
       expect(await refused('anon', call)).toMatch(/permission denied/);
   });
