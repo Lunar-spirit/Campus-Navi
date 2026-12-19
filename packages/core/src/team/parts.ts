@@ -4,7 +4,7 @@
 // that person; a floor both changed needs a decision (the floor locks make that rare).
 import type { Connection } from '../schema';
 import { newShortId } from '../stickers';
-import type { ParkedFloor, ProjectBuilding, StudioDoc } from '../editor/doc';
+import type { ParkedFloor, ProjectBuilding, ProjectExtras, StudioDoc } from '../editor/doc';
 import { allShortIds, projectFloorName, projectFloors, projectOf, type ProjectFloor } from '../editor/project';
 import { syncShafts } from '../editor/shafts';
 
@@ -45,7 +45,7 @@ export function changedFloors(before: StudioDoc, after: StudioDoc): string[] {
 
 const campusPart = (doc: StudioDoc) => {
   const p = projectOf(doc);
-  return { name: doc.campusName, theme: doc.theme, buildings: p.buildings, connections: p.connections, gps: p.gps };
+  return { name: doc.campusName, theme: doc.theme, buildings: p.buildings, connections: p.connections, gps: p.gps, extras: p.extras };
 };
 /** Did anything that belongs to the whole campus change (names, buildings, links, GPS, look)? */
 export const campusChanged = (before: StudioDoc, after: StudioDoc): boolean => stableJson(campusPart(before)) !== stableJson(campusPart(after));
@@ -121,6 +121,25 @@ function mergeById<T extends { id: string }>(base: T[], mine: T[], theirs: T[]):
   });
 }
 
+/** Closures, events and tours merged one by one; exam days, language and sign-off: the side that changed (else mine). */
+function mergeExtras(base: ProjectExtras | undefined, mine: ProjectExtras | undefined, theirs: ProjectExtras | undefined): ProjectExtras | undefined {
+  if (!mine && !theirs) return undefined;
+  const [b, m, t] = [base ?? EMPTY_EXTRAS, mine ?? EMPTY_EXTRAS, theirs ?? EMPTY_EXTRAS];
+  const one = <K extends 'exam' | 'language' | 'exitsSignOff'>(k: K) => (pick(b[k], m[k], t[k], sameJson) ?? { value: m[k] }).value;
+  const exam = one('exam');
+  const language = one('language');
+  const exitsSignOff = one('exitsSignOff');
+  return {
+    closures: mergeById(b.closures, m.closures, t.closures),
+    events: mergeById(b.events, m.events, t.events),
+    tours: mergeById(b.tours, m.tours, t.tours),
+    ...(exam ? { exam } : {}),
+    ...(language ? { language } : {}),
+    ...(exitsSignOff ? { exitsSignOff } : {}),
+  };
+}
+const EMPTY_EXTRAS: ProjectExtras = { closures: [], events: [], tours: [] };
+
 /**
  * base = the version my copy started from, mine = my copy, theirs = the newest saved one.
  * choices: which side to keep for a part both changed ("B1-F2": "theirs").
@@ -154,6 +173,7 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
   const theme = look ? look.value : choices.look === 'theirs' ? theirs.theme : mine.theme;
   const name = pick(base.campusName, mine.campusName, theirs.campusName, sameJson);
   const gps = pick(pb.gps, pm.gps, pt.gps, sameJson);
+  const extras = mergeExtras(pb.extras, pm.extras, pt.extras);
 
   const { theme: _theme, ...shell } = mine;
   const doc = assemble(
@@ -161,7 +181,7 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
       ...shell,
       ...(theme ? { theme } : {}),
       campusName: name ? name.value : mine.campusName,
-      project: { ...pm, gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
+      project: { ...pm, ...(extras ? { extras } : {}), gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
     },
     floors,
     buildings,

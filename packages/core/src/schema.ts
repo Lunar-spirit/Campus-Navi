@@ -135,6 +135,29 @@ export const LandmarkSchema = z.object({
 });
 export type Landmark = z.infer<typeof LandmarkSchema>;
 
+/**
+ * Safety equipment and ways out, SHOWN on the map (never routed to: an out-of-date map must not send
+ * anyone the wrong way in an emergency). Phones show them only once the campus records a safety
+ * officer's sign-off (CampusManifest.exitsSignOff).
+ */
+export const ExitKindSchema = z.enum([
+  'exit', // emergency exit door
+  'assembly', // assembly point (usually outdoors)
+  'extinguisher', // fire extinguisher
+  'first-aid', // first-aid kit
+  'alarm', // fire alarm call point
+]);
+export type ExitKind = z.infer<typeof ExitKindSchema>;
+
+export const ExitSchema = z.object({
+  id: IdSchema, // stable ID, e.g. "B1-F2-X002"
+  kind: ExitKindSchema,
+  x: z.number(), // meters from the left
+  y: z.number(), // meters from the bottom
+  label: z.string().min(1).optional(), // e.g. "East stairs exit"
+});
+export type Exit = z.infer<typeof ExitSchema>;
+
 // ─────────────────────────────────────────────────────────────
 // Decoration blocks: lawns, pillars, parking, floor markings... Only for looks (and, when "solid",
 // for the linter and AR). Never part of routing, and they never need doors.
@@ -206,6 +229,7 @@ export const FloorSchema = z.object({
   landmarks: z.array(LandmarkSchema).default([]), // named spots for instructions
   qrRecords: z.array(QrRecordSchema).default([]), // stickers on this floor (published copy)
   decor: z.array(DecorSchema).default([]), // decoration blocks, drawn in this order (not rooms, not routed on)
+  exits: z.array(ExitSchema).default([]), // exits and safety equipment, shown only (never routed to)
 });
 export type Floor = z.infer<typeof FloorSchema>;
 
@@ -277,6 +301,62 @@ export const PresetSchema = z
   .refine((p) => p.roomType !== undefined || p.match !== undefined, { message: 'A preset needs roomType or match' });
 export type Preset = z.infer<typeof PresetSchema>;
 
+// ─────────────────────────────────────────────────────────────
+// Visitor extras: closures, events, tours, exam days (all in campus.json, so a change reaches phones
+// without new floor files)
+// ─────────────────────────────────────────────────────────────
+
+/** A calendar day, "2026-12-21" (the phone's own date decides "today"). */
+export const CalendarDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-21');
+/** A moment, as an ISO time with its offset, e.g. "2026-12-21T18:00:00+05:30" or "...Z". */
+export const MomentSchema = z.string().refine((s) => /^\d{4}-\d{2}-\d{2}T/.test(s) && !Number.isNaN(Date.parse(s)), 'Use a date and time like 2026-12-21T18:00:00Z');
+
+/**
+ * A corridor closure until a set time: path lines (by id) and/or an area (every path line crossing it)
+ * on one floor, and/or stairs / lifts. Routing goes around it while it lasts, then it simply stops.
+ */
+export const ClosureFieldsSchema = z.object({
+    id: IdSchema,
+    floorId: IdSchema, // the floor of edgeIds and area
+    edgeIds: z.array(IdSchema).default([]), // closed path lines on that floor
+    area: z.array(PointSchema).min(3).optional(), // closed area, in that floor's own meters
+    connectionIds: z.array(IdSchema).default([]), // closed stairs / elevators / entrances
+    reason: z.string().min(1), // shown to visitors, e.g. "Floor cleaning"
+    from: MomentSchema.optional(), // missing = closed now
+    until: MomentSchema, // always ends: open-ended closures are a map change, not a closure
+});
+export const ClosureSchema = ClosureFieldsSchema.refine((c) => c.edgeIds.length > 0 || c.area !== undefined || c.connectionIds.length > 0, { message: 'A closure needs path lines, an area or stairs/lifts' });
+export type Closure = z.infer<typeof ClosureSchema>;
+
+/** A guided tour: rooms in order, each with an optional note shown on arrival. */
+export const TourSchema = z.object({
+  id: IdSchema,
+  name: z.string().min(1), // e.g. "Open day tour"
+  description: z.string().optional(),
+  stops: z.array(z.object({ roomId: IdSchema, note: z.string().optional() })).min(2),
+});
+export type Tour = z.infer<typeof TourSchema>;
+
+/** A dated event layer (fest, open day): highlighted places on the map and its tours, shown only on its days. */
+export const EventSchema = z.object({
+  id: IdSchema,
+  name: z.string().min(1), // e.g. "Tech Fest"
+  description: z.string().optional(),
+  from: CalendarDaySchema, // first day (inclusive)
+  until: CalendarDaySchema, // last day (inclusive)
+  places: z.array(z.object({ roomId: IdSchema, label: z.string().min(1).optional() })).default([]), // e.g. "Robotics stall"
+  tourIds: z.array(IdSchema).default([]), // tours offered during the event
+});
+export type CampusEvent = z.infer<typeof EventSchema>;
+
+/** Exam mode: on these days the app opens with the exam halls first (and the seat lookup, when turned on). */
+export const ExamModeSchema = z.object({
+  days: z.array(CalendarDaySchema).default([]),
+  hallIds: z.array(IdSchema).default([]), // exam halls (room ids)
+  message: z.string().optional(), // e.g. "Arrive 30 minutes early with your hall ticket."
+});
+export type ExamMode = z.infer<typeof ExamModeSchema>;
+
 export const CampusManifestSchema = z.object({
   schemaVersion: z.literal(1), // version of THIS data format (bump only if the format changes)
   mapVersion: z.number().int().min(1), // goes up by 1 on every publish
@@ -304,5 +384,12 @@ export const CampusManifestSchema = z.object({
       reports: z.boolean().default(false), // "Report wrong info"
     })
     .optional(),
+  // Visitor extras (step 12).
+  closures: z.array(ClosureSchema).default([]), // temporary closures; expired ones are ignored by routing
+  events: z.array(EventSchema).default([]), // dated event layers
+  tours: z.array(TourSchema).default([]), // guided tours
+  exam: ExamModeSchema.optional(), // exam days
+  language: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, 'Use a language code like kn-IN').optional(), // local language for voice guidance (besides English)
+  exitsSignOff: z.object({ by: z.string().min(1), on: CalendarDaySchema }).optional(), // safety officer's sign-off; without it phones show no exits
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;

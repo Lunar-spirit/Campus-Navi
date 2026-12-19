@@ -4,7 +4,7 @@
 // A step ends only where the walker has something to notice or decide (a "decision point"):
 //   - a real turn (30° or more),
 //   - a corridor junction (3+ corridors meet),
-//   - a landmark,
+//   - a landmark (unless it is just before the next turn: "then turn left after the water cooler"),
 //   - the destination.
 // Everywhere else, straight bits are merged into one longer "walk straight" step.
 // (Floor changes — "take the stairs up" — come in step 5.2, when routes can span floors.)
@@ -21,7 +21,23 @@ export interface Step {
   nodeIds: string[]; // every node in this step, start to end (used to draw this part of the line)
   endAction: Turn | 'arrive'; // what happens at the end: a turn, going straight on, or arriving
   change?: FloorChange; // set on a floor-change step ("Take the stairs up to Floor 2")
+  parts?: StepParts; // the sentence's pieces (voice guidance says them in other languages)
 }
+
+/** The pieces a walking step's sentence is made of. */
+export interface StepParts {
+  firstTurn?: Turn; // facing a sticker: the turn to make before walking
+  leave?: string; // the room you start at ("Room 201")
+  walkM: number; // whole meters; 0 with `leave` = just step out
+  to?: string; // the landmark the step ends at ("water cooler")
+  after?: string; // a landmark just before the step's end ("turn left after the water cooler")
+  towards?: string; // stairs / lift / entrance the step ends at ("the stairs", "Stairs A")
+  then?: Turn; // what to do at the end (missing when arriving or reaching stairs)
+  arrive?: { place?: string; side: Turn }; // the destination and which side it is on
+}
+
+/** A landmark this close before a turn (or the destination) is mentioned there instead of ending its own step. */
+export const LANDMARK_LEAD_M = 15;
 
 /** Going to another floor, into a building or outside. */
 export interface FloorChange {
@@ -78,11 +94,9 @@ export function makeSteps(route: Route, floor: Floor, options: MakeStepsOptions 
   const firstBearing = (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI; // clockwise from up
   const clockwise = ((((firstBearing - options.startFacingDeg) % 360) + 540) % 360) - 180; // + = to the right
   const turn = classifyTurn(-clockwise); // classifyTurn: + = left
-  const lead =
-    turn === 'left' ? 'Turn left' : turn === 'right' ? 'Turn right' : turn === 'uturn' ? 'Turn around, so the sticker is behind you' : 'Go straight ahead';
   const first = steps[0];
-  const rest = first.text.charAt(0).toLowerCase() + first.text.slice(1);
-  return [{ ...first, text: `${lead}, then ${rest}` }, ...steps.slice(1)];
+  const parts: StepParts = { ...first.parts!, firstTurn: turn };
+  return [{ ...first, text: stepSentence(parts), parts }, ...steps.slice(1)];
 }
 
 function makeRouteSteps(route: Route, floor: Floor, options: MakeStepsOptions = {}): Step[] {
@@ -126,16 +140,33 @@ function makeRouteSteps(route: Route, floor: Floor, options: MakeStepsOptions = 
   for (let i = 1; i < last; i++) {
     // every node between start and destination
     const id = ids[i]; // this node's ID
-    if (turnAt(i) !== 'straight' || isJunction(id) || landmarkAt(id)) breaks.push(i); // a decision point
+    if (turnAt(i) !== 'straight' || isJunction(id)) breaks.push(i); // a decision point
   }
   breaks.push(last); // the destination always ends the last step
+  // Landmarks: just before the next break → "turn left after the water cooler"; otherwise a step of their own.
+  const after = new Map<number, string>(); // break position → landmark just before it
+  const along = (i: number, j: number) => {
+    let m = 0;
+    for (let k = i; k < j; k++) m += distance(node(ids[k]), node(ids[k + 1]));
+    return m;
+  };
+  for (let i = 1; i < last; i++) {
+    const name = landmarkAt(ids[i]);
+    if (!name || breaks.includes(i)) continue;
+    const j = breaks.find((b) => b > i)!;
+    if (!after.has(j) && !landmarkAt(ids[j]) && along(i, j) <= LANDMARK_LEAD_M) after.set(j, name);
+    else breaks.push(i);
+  }
+  breaks.sort((a, b) => a - b);
 
   // 2. Which side is the destination door on? Look at the turn into it from the node before.
   const arrivalTurn: Turn = last >= 2 ? turnAt(last - 1) : 'straight'; // no node before → straight ahead
   if (destRoom && breaks.length > 2 && breaks[breaks.length - 2] === last - 1) {
     // The final turn is just the 1-step hop into the door, so don't make it its own step:
     // "Walk straight 12 m. Room 214 is on your right." reads better than "turn right, walk 1 m".
-    breaks.splice(breaks.length - 2, 1); // remove that break; the last step now ends at the door
+    const hop = breaks.splice(breaks.length - 2, 1)[0]; // remove that break; the last step now ends at the door
+    if (after.has(hop) && !after.has(last)) after.set(last, after.get(hop)!);
+    else if (landmarkAt(ids[hop]) && !after.has(last)) after.set(last, landmarkAt(ids[hop])!);
   }
 
   // 3. Build one step for each pair of neighbouring breaks.
@@ -150,36 +181,45 @@ function makeRouteSteps(route: Route, floor: Floor, options: MakeStepsOptions = 
     for (let i = from; i < to; i++) meters += distance(node(ids[i]), node(ids[i + 1]));
     const m = Math.round(meters); // whole meters for the sentence
 
-    // The "walking" part of the sentence.
-    let walk: string;
-    if (k === 0 && startRoom) {
-      // first step, starting at a room's door
-      walk = to === 1 ? `Leave ${startRoom}` : `Leave ${startRoom} and walk straight ${m} m`; // tiny hop → no distance
-    } else {
-      walk = `Walk straight ${m} m`; // a normal step
-    }
-
-    let text: string; // the full sentence for this step
-    if (to === last && options.towards) {
-      text = `${walk} to ${options.towards}.`; // "Walk straight 12 m to the stairs."
-    } else if (to === last) {
-      // this step reaches the destination
-      text = destRoom
-        ? `${walk}. ${destRoom} is ${sideText(arrivalTurn)}.` // e.g. "Room 214 is on your right."
-        : `${walk}. You have arrived.`; // destination isn't a room door
-    } else {
-      // this step ends at a decision point
+    const parts: StepParts = { walkM: k === 0 && startRoom && to === 1 ? 0 : m };
+    if (k === 0 && startRoom) parts.leave = startRoom; // first step, starting at a room's door
+    const lead = after.get(to);
+    if (lead) parts.after = lead;
+    if (to === last && options.towards) parts.towards = options.towards; // "Walk straight 12 m to the stairs."
+    else if (to === last) parts.arrive = { ...(destRoom ? { place: destRoom } : {}), side: arrivalTurn };
+    else {
       const landmark = landmarkAt(ids[to]); // is there a landmark here?
-      if (landmark) walk += ` to the ${landmark}`; // "...to the water cooler"
-      const joiner = k === 0 && startRoom && to === 1 ? ' and ' : ', then '; // "Leave Room 201 and turn right"
-      text = `${walk}${joiner}${actionText(turnAt(to))}`; // "..., then turn left"
+      if (landmark) parts.to = landmark;
+      parts.then = turnAt(to);
     }
 
     const endAction = to === last ? (options.towards ? 'straight' : 'arrive') : turnAt(to); // what the walker does at the end of this step
-    steps.push({ text, distanceM: meters, endNodeId: ids[to], nodeIds: stepIds, endAction }); // save the step
+    steps.push({ text: stepSentence(parts), distanceM: meters, endNodeId: ids[to], nodeIds: stepIds, endAction, parts }); // save the step
   }
 
   return steps; // all done
+}
+
+/** The English sentence for a walking step. */
+export function stepSentence(p: StepParts): string {
+  // The "walking" part: "Leave Room 201" (tiny hop), "Leave Room 201 and walk straight 12 m", "Walk straight 12 m".
+  let walk = p.leave ? (p.walkM === 0 ? `Leave ${p.leave}` : `Leave ${p.leave} and walk straight ${p.walkM} m`) : `Walk straight ${p.walkM} m`;
+  let text: string;
+  if (p.towards) text = `${walk}${p.after ? `, past the ${p.after},` : ''} to ${p.towards}.`;
+  else if (p.arrive) {
+    const near = p.after ? `, just after the ${p.after}` : '';
+    text = p.arrive.place ? `${walk}. ${p.arrive.place} is ${sideText(p.arrive.side)}${near}.` : `${walk}${p.after ? `, past the ${p.after}` : ''}. You have arrived.`;
+  } else {
+    if (p.to) walk += ` to the ${p.to}`; // "...to the water cooler"
+    const joiner = p.leave && p.walkM === 0 ? ' and ' : ', then '; // "Leave Room 201 and turn right"
+    const turn = p.then ?? 'straight';
+    const landmark = p.after ? (turn === 'straight' ? ` past the ${p.after}` : ` after the ${p.after}`) : '';
+    text = `${walk}${joiner}${actionText(turn)}${landmark}`; // "..., then turn left after the water cooler"
+  }
+  if (p.firstTurn === undefined) return text;
+  const lead =
+    p.firstTurn === 'left' ? 'Turn left' : p.firstTurn === 'right' ? 'Turn right' : p.firstTurn === 'uturn' ? 'Turn around, so the sticker is behind you' : 'Go straight ahead';
+  return `${lead}, then ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }
 
 /** What to say at a decision point. */

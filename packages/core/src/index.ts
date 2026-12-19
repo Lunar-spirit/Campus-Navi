@@ -69,3 +69,8 @@ export * from './team';
 // statistics: anonymous events from phones, the Studio dashboard, failed search → room alias.
 export * from './print/select';
 export * from './stats';
+
+// Visitor extras: closures with end dates (routing goes around them while they last), event layers,
+// tours, exam days and exits (shown, never routed to); voice guidance sentences and voice choice.
+export * from './extras';
+export * from './voice';

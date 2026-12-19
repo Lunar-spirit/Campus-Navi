@@ -1,7 +1,7 @@
 // doc.ts — the Studio's working document: one floor being traced, plus how the plan image maps to
 // meters and the counters that hand out stable IDs (numbers are never reused after a delete).
 import { z } from 'zod';
-import { ConnectionSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
+import { CampusManifestSchema, ClosureFieldsSchema, ConnectionSchema, TourSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
 import { defaultTheme, mergeTheme, ThemeSchema } from '../theme';
 
 export const CalibrationSchema = z.object({
@@ -19,6 +19,7 @@ export const CountersSchema = z.object({
   wall: z.number().int().min(0),
   landmark: z.number().int().min(0),
   decor: z.number().int().min(0).default(0),
+  exit: z.number().int().min(0).default(0),
 });
 export type Counters = z.infer<typeof CountersSchema>;
 export type IdKind = keyof Counters;
@@ -69,7 +70,18 @@ export const ProjectSchema = z.object({
   gps: z.array(GpsDraftSchema).max(3).default([]),
   mapVersion: z.number().int().min(0).default(0), // last version sent to the phone app
   printedStickers: z.record(z.string(), z.string()).optional(), // shortId → what its printed sheet showed (print/select.ts)
+  extras: z.lazy(() => ProjectExtrasSchema).optional(), // closures, events, tours, exam days, voice language, exits sign-off (extrasOps.ts)
 });
+
+/**
+ * The visitor extras of a project, exported into campus.json. Drafts may be unfinished (a closure with
+ * nothing picked yet, a tour with one stop): the export leaves those out.
+ */
+export const ProjectExtrasSchema = CampusManifestSchema.pick({ events: true, exam: true, language: true, exitsSignOff: true }).extend({
+  closures: z.array(ClosureFieldsSchema).default([]),
+  tours: z.array(TourSchema.extend({ stops: z.array(TourSchema.shape.stops.element) })).default([]),
+});
+export type ProjectExtras = z.infer<typeof ProjectExtrasSchema>;
 export type Project = z.infer<typeof ProjectSchema>;
 
 export const StudioDocSchema = z.object({
@@ -90,7 +102,7 @@ export const StudioDocSchema = z.object({
 });
 export type StudioDoc = z.infer<typeof StudioDocSchema>;
 
-const PREFIX: Record<IdKind, string> = { room: 'R', node: 'N', edge: 'E', wall: 'W', landmark: 'L', decor: 'D' };
+const PREFIX: Record<IdKind, string> = { room: 'R', node: 'N', edge: 'E', wall: 'W', landmark: 'L', decor: 'D', exit: 'X' };
 
 export interface NewDocOptions {
   campusId?: string;
@@ -116,7 +128,7 @@ export function createStudioDoc(o: NewDocOptions = {}): StudioDoc {
     floorLabel: o.floorLabel ?? 'Floor 1',
     elevationM: o.elevationM ?? 0,
     floor,
-    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0 },
+    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0, exit: 0 },
     calibration: null,
     plan: { opacity: 0.5, visible: true },
   };
@@ -132,6 +144,7 @@ export function nextId(doc: StudioDoc, kind: IdKind): { id: string; doc: StudioD
     ...doc.floor.walls.map((w) => w.id),
     ...doc.floor.landmarks.map((l) => l.id),
     ...doc.floor.decor.map((d) => d.id),
+    ...doc.floor.exits.map((x) => x.id),
   ]
     .filter((id) => id.startsWith(prefix))
     .map((id) => Number(id.slice(prefix.length)))

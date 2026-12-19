@@ -166,6 +166,7 @@ export const themePresets: ThemePreset[] = [
       destinationStroke: '#000000',
     },
     marker: { color: '#0000cc', ringColor: '#ffffff', ringWidthPx: 4, dotSizePx: 24, coneColor: '#0000cc', coneOpacity: 0.45, shadow: '0 0 0 2px #000000' },
+    extras: { closureColor: '#d00000', closureWidthPx: 8, closureAreaOpacity: 0.35, eventColor: '#a0005a', tourColor: '#00566b', exitColor: '#006b3c' },
     fading: { distanceM: 25, opacity: 0.55 },
     ui: {
       sheet: '#ffffff',

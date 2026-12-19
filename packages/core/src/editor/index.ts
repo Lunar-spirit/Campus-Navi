@@ -8,3 +8,4 @@ export * from './project';
 export * from './shafts';
 export * from './grid';
 export * from './decorOps';
+export * from './extrasOps';

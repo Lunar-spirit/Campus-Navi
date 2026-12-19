@@ -166,6 +166,20 @@ export const ThemeSchema = z.object({
     wallHeightM: Meters, // invisible walls hide arrows up to this height
     pulseSpeed: z.number().min(0), // arrows ripple forward this many times per second (0 = still)
   }),
+  extras: z.object({
+    closureColor: Colour, // closed corridors and areas on the map
+    closureWidthPx: Px,
+    closureAreaOpacity: Fraction, // fill of a closed area
+    eventColor: Colour, // places of today's event
+    eventIcon: z.string().max(16), // before an event place's name
+    tourColor: Colour, // tour stops
+    exitColor: Colour, // exits and safety equipment (shown, never routed to)
+    exitIcons: z.object({ exit: z.string().max(16), assembly: z.string().max(16), extinguisher: z.string().max(16), 'first-aid': z.string().max(16), alarm: z.string().max(16) }),
+  }),
+  access: z.object({
+    largeTextScale: z.number().min(1).max(2), // "Large text": everything written grows this much
+    largestTextScale: z.number().min(1).max(3), // "Largest text"
+  }),
   ui: z.object({
     fontFamily: z.string().min(1),
     sheet: Colour,
@@ -327,6 +341,17 @@ export const defaultTheme: Theme = {
     wallHeightM: 2.6,
     pulseSpeed: 0.8,
   },
+  extras: {
+    closureColor: '#dc2626',
+    closureWidthPx: 6,
+    closureAreaOpacity: 0.25,
+    eventColor: '#be185d',
+    eventIcon: '🎪',
+    tourColor: '#0e7490',
+    exitColor: '#15803d',
+    exitIcons: { exit: '🚪', assembly: '🟢', extinguisher: '🧯', 'first-aid': '⛑️', alarm: '🔔' },
+  },
+  access: { largeTextScale: 1.25, largestTextScale: 1.5 },
   ui: {
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     sheet: '#ffffff',

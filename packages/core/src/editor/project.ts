@@ -89,7 +89,7 @@ function withProject(doc: StudioDoc, p: Project): StudioDoc {
 function emptyFloor(doc: StudioDoc, buildingId: string, id: string, label: string, elevationM: number): ParkedFloor {
   return {
     floor: FloorSchema.parse({ campusId: doc.floor.campusId, buildingId, id }),
-    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0 },
+    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0, exit: 0 },
     calibration: null,
     plan: emptyPlan,
     floorLabel: label,

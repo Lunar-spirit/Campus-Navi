@@ -46,6 +46,7 @@ export function placeFloor(floor: Floor, placement: Building['placement']): Floo
     nodes: floor.nodes.map((n) => ({ ...n, ...pp(n) })),
     qrRecords: floor.qrRecords.map((q) => ({ ...q, ...pp(q), bearing: placeBearing(q.bearing, placement) })),
     decor: floor.decor.map((d) => ({ ...d, shape: mapDecorShape(d.shape, pp) })),
+    exits: floor.exits.map((x) => ({ ...x, ...pp(x) })),
   };
 }
 
@@ -175,6 +176,7 @@ export interface CampusGraph extends Graph {
 
 export interface CampusGraphOptions {
   stepFreeOnly?: boolean; // leave out stairs and edges with steps
+  blocked?: { edges: Set<string>; connections: Set<string> }; // closures in force: "floorId|edgeId" and connection ids (extras.ts)
 }
 
 /** One graph for the whole campus. Node ids are "floorId|nodeId"; positions are campus meters. */
@@ -190,7 +192,7 @@ export function buildCampusGraph(campus: Campus, options: CampusGraphOptions = {
       floorOf.set(key, floorId);
     }
     for (const e of floor.edges) {
-      if (e.closed || (options.stepFreeOnly && !e.stepFree)) continue;
+      if (e.closed || (options.stepFreeOnly && !e.stepFree) || options.blocked?.edges.has(nodeKey(floorId, e.id))) continue;
       const a = nodes.get(nodeKey(floorId, e.from));
       const b = nodes.get(nodeKey(floorId, e.to));
       if (!a || !b) throw new Error(`Edge ${e.id} on ${floorId} points at a node that doesn't exist`);
@@ -201,7 +203,7 @@ export function buildCampusGraph(campus: Campus, options: CampusGraphOptions = {
   }
   const height = (floorId: string) => campus.info.get(floorId)?.elevationM ?? 0;
   for (const c of campus.manifest.connections) {
-    if (c.closed || (options.stepFreeOnly && !c.stepFree)) continue;
+    if (c.closed || (options.stepFreeOnly && !c.stepFree) || options.blocked?.connections.has(c.id)) continue;
     const a = nodes.get(nodeKey(c.from.floorId, c.from.nodeId));
     const b = nodes.get(nodeKey(c.to.floorId, c.to.nodeId));
     if (!a || !b) continue; // a floor that isn't loaded (or a stale link): skip it

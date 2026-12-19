@@ -2,7 +2,7 @@
 // GPS) into the files the viewer loads, and read them back.
 import { CampusManifestSchema, FloorSchema, type CampusManifest, type Floor } from '../schema';
 import { lintFloor, type LintIssue } from './lint';
-import { createStudioDoc, StudioDocSchema, type ParkedFloor, type Project, type StudioDoc } from './doc';
+import { createStudioDoc, StudioDocSchema, type ParkedFloor, type Project, type ProjectExtras, type StudioDoc } from './doc';
 import { resolveTheme, themeOverride } from '../theme';
 import { OUTDOOR_ID, buildCampus, type Campus } from '../campus';
 import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, projectOf, type ProjectFloor } from './project';
@@ -65,6 +65,26 @@ export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
   return { ok: true, files: { campus: campus.data!, floor: active.floor, floorFile: active.file, floors: out }, warnings };
 }
 
+/** The extras for campus.json: closures only on included floors (and links), the rest as entered. */
+function extrasFor(x: ProjectExtras | undefined, floorIds: Set<string>, connectionIds: Set<string>): Partial<CampusManifest> {
+  if (!x) return {};
+  const closures = (x.closures ?? [])
+    .filter((c) => floorIds.has(c.floorId))
+    .map((c) => ({ ...c, connectionIds: c.connectionIds.filter((id) => connectionIds.has(id)) }))
+    .filter((c) => c.edgeIds.length || c.area || c.connectionIds.length);
+  const tours = (x.tours ?? []).filter((t) => t.stops.length >= 2);
+  const tourIds = new Set(tours.map((t) => t.id));
+  const events = (x.events ?? []).map((e) => ({ ...e, tourIds: e.tourIds.filter((id) => tourIds.has(id)) }));
+  return {
+    ...(closures.length ? { closures } : {}),
+    ...(events.length ? { events } : {}),
+    ...(tours.length ? { tours } : {}),
+    ...(x.exam && (x.exam.days.length || x.exam.hallIds.length) ? { exam: x.exam } : {}),
+    ...(x.language ? { language: x.language } : {}),
+    ...(x.exitsSignOff ? { exitsSignOff: x.exitsSignOff } : {}),
+  };
+}
+
 /** campus.json for the given floors (links to floors left out, or to deleted points, are dropped). */
 function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number): { manifest: CampusManifest; broken: number } {
   const p = projectOf(doc);
@@ -92,8 +112,12 @@ function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number
     buildings,
     ...(ids.has(OUTDOOR_ID) ? { outdoor: { file: fileOf(OUTDOOR_ID) } } : {}),
     connections,
+    closures: [],
+    events: [],
+    tours: [],
     ...(gps ? { gps: { controlPoints: gps } } : {}),
     ...(Object.keys(theme).length ? { theme } : {}),
+    ...extrasFor(p.extras, ids, new Set(connections.map((c) => c.id))),
   };
   return { manifest, broken: broken.size };
 }
@@ -164,7 +188,7 @@ export function importMap(json: unknown | unknown[], campusJson?: unknown): Impo
   }
   const parked: ParkedFloor[] = sorted.slice(1).map((f) => ({
     floor: f,
-    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0 }, // nextId also counts the ids already used
+    counters: { room: 0, node: 0, edge: 0, wall: 0, landmark: 0, decor: 0, exit: 0 }, // nextId also counts the ids already used
     calibration: null,
     plan: { opacity: 0.5, visible: true },
     floorLabel: f.id === OUTDOOR_ID ? 'Outside' : (entryOf(f)?.label ?? f.id),
@@ -177,6 +201,7 @@ export function importMap(json: unknown | unknown[], campusJson?: unknown): Impo
     connections: (m?.connections ?? []).filter((c) => loaded.has(c.from.floorId) && loaded.has(c.to.floorId)),
     gps: m?.gps?.controlPoints.map((c) => ({ map: c.map, lat: c.lat, lng: c.lng })) ?? [],
     mapVersion: m?.mapVersion ?? 0,
+    ...(m ? { extras: { closures: m.closures, events: m.events, tours: m.tours, ...(m.exam ? { exam: m.exam } : {}), ...(m.language ? { language: m.language } : {}), ...(m.exitsSignOff ? { exitsSignOff: m.exitsSignOff } : {}) } } : {}),
   };
   return { ok: true, doc: { ...base, floor: first, ...(theme ? { theme } : {}), project } };
 }

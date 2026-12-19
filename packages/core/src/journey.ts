@@ -14,36 +14,46 @@ import {
   type RouteLeg,
 } from './campus';
 import { makeSteps, type FloorChange, type Step } from './steps';
+import { activeClosures, blockedBy } from './extras';
+import type { Closure } from './schema';
 import { buildTrackFrom, type RouteTrack } from './track';
 
 export interface Journey {
   route: CampusRoute;
   steps: Step[];
   track: RouteTrack;
+  /** Closures in force that this route goes around (the best route without them would cross them). */
+  detours: Closure[];
 }
 
 export interface JourneyOptions {
   startFacingDeg?: number; // facing a scanned sticker: the first step starts with the turn to make
   stepFreeOnly?: boolean; // no stairs, no edges with steps
+  now?: number; // the time (ms) that decides which closures are in force; default: the clock now
 }
 
-/** Graphs per option set, built once per campus (routing is then fast). */
+/** Graphs per option set and set of closures in force, built once per campus (routing is then fast). */
 const graphCache = new WeakMap<Campus, Map<string, CampusGraph>>();
-export function campusGraph(campus: Campus, stepFreeOnly = false): CampusGraph {
+export function campusGraph(campus: Campus, stepFreeOnly = false, closures: Closure[] = []): CampusGraph {
   let byOption = graphCache.get(campus);
   if (!byOption) graphCache.set(campus, (byOption = new Map()));
-  const k = stepFreeOnly ? 'step-free' : 'all';
+  const k = `${stepFreeOnly ? 'step-free' : 'all'}|${closures.map((c) => c.id).sort().join(',')}`;
   let g = byOption.get(k);
-  if (!g) byOption.set(k, (g = buildCampusGraph(campus, { stepFreeOnly })));
+  if (!g) {
+    if (byOption.size > 16) byOption.clear(); // closures come and go: keep the cache small
+    byOption.set(k, (g = buildCampusGraph(campus, { stepFreeOnly, ...(closures.length ? { blocked: blockedBy(campus, closures) } : {}) })));
+  }
   return g;
 }
 
 /** Plans a journey between two campus nodes ("floorId|nodeId"). Null when there is no way. */
 export function planJourney(campus: Campus, from: string, to: string, options: JourneyOptions = {}): Journey | null {
-  const graph = campusGraph(campus, options.stepFreeOnly ?? false);
+  const closures = activeClosures(campus.manifest, options.now ?? Date.now());
+  const graph = campusGraph(campus, options.stepFreeOnly ?? false, closures);
   if (!graph.nodes.has(from) || !graph.nodes.has(to)) return null;
   const route = findCampusRoute(campus, graph, from, to);
   if (!route) return null;
+  const detours = closures.length ? closuresAvoided(campus, from, to, closures, options.stepFreeOnly ?? false, route) : [];
   const steps = journeySteps(campus, route, options.startFacingDeg);
   const track = buildTrackFrom(
     route.keys,
@@ -53,7 +63,26 @@ export function planJourney(campus: Campus, from: string, to: string, options: J
     },
     steps,
   );
-  return { route, steps, track };
+  return { route, steps, track, detours };
+}
+
+/** Which closures the route had to go around: those on the route it would take without any closures. */
+function closuresAvoided(campus: Campus, from: string, to: string, closures: Closure[], stepFreeOnly: boolean, taken: CampusRoute): Closure[] {
+  const open = findCampusRoute(campus, campusGraph(campus, stepFreeOnly), from, to);
+  if (!open || open.keys.join() === taken.keys.join()) return [];
+  const usedEdges = new Set<string>();
+  const usedConnections = new Set<string>();
+  const openGraph = campusGraph(campus, stepFreeOnly);
+  for (let i = 0; i < open.keys.length - 1; i++) {
+    const e = openGraph.adjacency.get(open.keys[i])?.find((x) => x.to === open.keys[i + 1]);
+    if (!e) continue;
+    if (e.connectionId) usedConnections.add(e.connectionId);
+    else usedEdges.add(nodeKey(openGraph.floorOf.get(open.keys[i])!, e.edgeId));
+  }
+  return closures.filter((c) => {
+    const b = blockedBy(campus, [c]);
+    return [...b.edges].some((k) => usedEdges.has(k)) || [...b.connections].some((k) => usedConnections.has(k));
+  });
 }
 
 const GENERIC_NAMES = new Set(['stairs', 'stair', 'staircase', 'stairway', 'lift', 'lifts', 'elevator', 'elevators']);

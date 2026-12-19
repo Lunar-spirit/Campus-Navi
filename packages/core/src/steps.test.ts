@@ -143,16 +143,46 @@ describe('makeSteps on tiny floors', () => {
     expect(stepsOnTiny(floor, 'A', 'C')).toHaveLength(1);
   });
 
-  it('ends a step at a landmark', () => {
+  it('ends a step at a landmark far from the next turn', () => {
     const floor = tinyFloor(
-      [['A', 0, 0], ['B', 10, 0], ['C', 20, 0]],
+      [['A', 0, 0], ['B', 10, 0], ['C', 30, 0]],
       [['A', 'B'], ['B', 'C']],
       [{ id: 'L1', nodeId: 'B', name: 'notice board' }],
     );
     expect(stepsOnTiny(floor, 'A', 'C').map((s) => s.text)).toEqual([
       'Walk straight 10 m to the notice board, then keep going straight',
-      'Walk straight 10 m. You have arrived.',
+      'Walk straight 20 m. You have arrived.',
     ]);
+  });
+
+  it('says "turn left after the water cooler" for a landmark just before a turn', () => {
+    const floor = tinyFloor(
+      [['A', 0, 0], ['W', 16, 0], ['B', 20, 0], ['C', 20, 10]],
+      [['A', 'W'], ['W', 'B'], ['B', 'C']],
+      [{ id: 'L1', nodeId: 'W', name: 'water cooler' }],
+    );
+    const steps = stepsOnTiny(floor, 'A', 'C');
+    expect(steps.map((s) => s.text)).toEqual(['Walk straight 20 m, then turn left after the water cooler', 'Walk straight 10 m. You have arrived.']);
+    expect(steps[0].parts).toMatchObject({ walkM: 20, after: 'water cooler', then: 'left' });
+  });
+
+  it('says "past" for a landmark just before a junction you go straight through', () => {
+    const floor = tinyFloor(
+      [['A', 0, 0], ['W', 6, 0], ['J', 10, 0], ['S', 10, -10], ['C', 30, 0]],
+      [['A', 'W'], ['W', 'J'], ['J', 'S'], ['J', 'C']],
+      [{ id: 'L1', nodeId: 'W', name: 'notice board' }],
+    );
+    expect(stepsOnTiny(floor, 'A', 'C')[0].text).toBe('Walk straight 10 m, then keep going straight past the notice board');
+  });
+
+  it('names a landmark just before the destination door', () => {
+    const floor = tinyFloor(
+      [['A', 0, 0], ['W', 12, 0], ['B', 20, 0], ['D', 20, -1, 'door']],
+      [['A', 'W'], ['W', 'B'], ['B', 'D']],
+      [{ id: 'L1', nodeId: 'W', name: 'notice board' }],
+    );
+    const withRoom = FloorSchema.parse({ ...floor, rooms: [{ id: 'R1', label: '105', type: 'classroom', polygon: [{ x: 18, y: -1 }, { x: 22, y: -1 }, { x: 22, y: -5 }, { x: 18, y: -5 }], doorNodes: ['D'] }] });
+    expect(stepsOnTiny(withRoom, 'A', 'D').map((s) => s.text)).toEqual(['Walk straight 21 m. Room 105 is on your right, just after the notice board.']);
   });
 
   it('says "turn around" for a U-turn', () => {
