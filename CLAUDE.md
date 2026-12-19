@@ -80,7 +80,11 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 
 ## Stack
 
-- Node.js LTS, npm workspaces, TypeScript (strict), Vite, React, Tailwind CSS v4
+- Node.js 24 LTS, npm workspaces, TypeScript (strict), Vite, React, Tailwind CSS v4
+- **Always install with npm 10.9.2** (what Cloudflare Workers Builds uses; `packageManager` and `engines` in the root package.json):
+  `npx -y npm@10.9.2 install <pkg> -w <workspace>`, never the local npm 11, which drops optional entries such as
+  `@emnapi/runtime` from package-lock.json and makes Cloudflare's `npm ci` fail ("Missing … from lock file"). After any
+  install, check `npx -y npm@10.9.2 ci` from scratch.
 - Vitest + Zod in core; Playwright for UI screenshots
 - Viewer map: **MapLibre GL 6** (rotation, tilt, 3D extrusions), lazy-loaded; style built from the
   theme in `apps/viewer/src/map/style.ts`; its worker is served as a plain file (see
