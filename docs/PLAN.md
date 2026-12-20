@@ -266,3 +266,32 @@ Done when: accessibility tests find no serious issues, TalkBack or VoiceOver rea
 **Check:** navigate with TalkBack or VoiceOver on; close a corridor, publish, and check the detour.
 
 **Built:** no SQL this time (closures, events, tours, exam days and the voice language travel in `campus.json`; exits in the floor files). Checks: `npm test`, `npm run check:a11y` (axe on every viewer screen in the default, high-contrast and large-text looks, plus the route screen's accessibility tree, saved as `screenshots/a11y-route-read-aloud.txt`), `npm run check:extras` (fake clock: closure detour and on-time expiry, exam and event days, a full tour, voice, exits, display settings), `npm run check:visitors` (Studio Visitors tab and Closure / Exit tools, sent to the phone). Decided: closures end at a set moment in the phone's own clock and need no new publish to expire; a closure is path lines, an area (every line crossing it) and/or stairs and lifts; event and exam days follow the phone's date; tours an event offers show only during it; exits are shown, never routed to, always under the disclaimer, and only after a named safety officer signs them off; a landmark up to 15 m before a turn joins it ("then turn left after the water cooler"); voice is off until switched on, speaks the step when it changes, in English or the campus language (Hindi and Kannada sentences written for now; they need a native speaker's check) when the phone has that voice; display choices (high contrast = the theme's high-contrast preset over the campus look, text ×1.25 / ×1.5 from the theme, reduce motion) stay on the phone; the default theme's muted text and success colours were darkened to pass AA.
+
+## 13. Camera guide, better AR, guidance settings
+
+```text
+Follow CLAUDE.md.
+
+Goal: camera-based guidance on every phone, more accurate AR where it's supported, and Studio switches for both.
+
+Must have:
+- Camera guide (no WebXR, iPhones too): rear camera full screen, the route in perspective on the floor with arrows,
+  turned by the gyro, moved by Auto mode; instruction card and a small map; stickers in the picture correct the
+  position and heading with no Scan tap.
+- AR: stickers the camera reads re-anchor it silently; lost tracking falls back to the Camera guide and back,
+  on the same step.
+- Shared: corridor snapping and heading correction while walking straight; GPS + compass outdoors; raise the phone
+  for the camera, lower it for the map; camera only while shown, no frames leave the phone; "Look up" and
+  "Stairs ahead" reminders.
+- Studio: Guidance modes per campus, building and floor (Inherit / On / Off), readiness check with "Show me",
+  only owners and publishers may change them, in the history, published with the map; the viewer offers a mode
+  only where it is on and switches to the map on a floor where it is off.
+
+Done when: on for one floor and off for another, published, the phone shows the button only there; arrows stay
+down the corridor while turning; a sticker in view corrects the position; lowering shows the map; AR re-anchors
+at a sticker and falls back to the Camera guide when tracking is lost.
+```
+
+**Check:** turn the Camera guide on for one floor in the Studio, publish, walk it holding the phone up; point it at a sticker; lower it.
+
+**Built:** `supabase/migrations/20261220000000_guidance_modes.sql` (run it once: `docs/SUPABASE.md`, step 2). Checks: `npm test`, `npm run check:camera` (pretend camera showing a sticker's code and pretend sensors on the phone; pretend WebXR phone for AR; then the Studio switches sent to the phone; screenshots `camera-*.png`). Decided: guidance is part of `campus.json` (`guidance`: campus switches plus building and floor overrides, the floor wins, then the building, then the campus); a map without it has both off, and new campuses start with both off; the mode buttons are called **Camera** (Camera guide) and **AR**; readiness only warns (sticker not on a wall within 0.25 m, facing more than 15° off the wall, height outside 0.5–2.5 m, size outside 40–400 mm, a floor without walls or without stickers); the database refuses changes to guidance from editors (`guidance_locked`) and writes each change to the history; the camera is assumed 1.35 m above the floor with a 64° field of view on the picture's long side (no camera calibration); a sticker counts when its code is at least 20 px wide, within 6 m and seen less than 65° from the side, and moves you onto the nearest point of the route 10 m back to 25 m ahead (4 m sideways at most), otherwise it re-plans from that sticker (at most every 10 s); one correction per sticker per 2.5 s; raised = camera looking less than 40° down, lowered = more than 58° down, held 0.45 s ("Raise for camera" in display settings, on by default; off = a Show camera button); the heading is pulled to the corridor only while the phone holds within 12° for 2 s (the 2D Facing map keeps its old behaviour); turns while standing still (no step for 3 s) never warn about a wrong turn; outdoors a GPS fix better than 20 m moves you along the route; AR tracking lost for 2 s hands over to the Camera guide; jsQR runs in a worker on a ≤ 640 px copy of the frame when the phone has no `BarcodeDetector`; the Camera guide and jsQR are built into `assets/camera/` and not kept for offline use.

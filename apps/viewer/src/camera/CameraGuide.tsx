@@ -375,7 +375,7 @@ function drawMinimap(canvas: HTMLCanvasElement, m: ReturnType<typeof minimapItem
   ctx.clip();
   const to = (q: { x: number; y: number }) => [r + q.x * r, r - q.y * r] as const;
   ctx.strokeStyle = theme.walls.color;
-  ctx.lineWidth = Math.max(1, S / 90);
+  ctx.lineWidth = Math.max(1, S / 60);
   for (const [a, b] of m.walls) {
     ctx.beginPath();
     ctx.moveTo(...to(a));

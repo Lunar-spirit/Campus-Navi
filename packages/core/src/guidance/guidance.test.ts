@@ -325,5 +325,8 @@ describe('shared accuracy and comfort', () => {
     expect(Math.abs(next.x)).toBeLessThan(1e-6);
     expect(next.y).toBeGreaterThan(0);
     expect(m.done.length).toBe(1);
+    // A long wall whose ends are both far away still shows where it passes close by.
+    const long = { ...floor, walls: [{ id: 'W-long', start: { x: here.x - 60, y: here.y + 2 }, end: { x: here.x + 60, y: here.y + 2 }, openings: [] }] } as Floor;
+    expect(minimapItems(long, track, d, 'B1-F2', here.headingDeg, 18).walls.length).toBe(1);
   });
 });

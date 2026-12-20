@@ -11,6 +11,7 @@ export type AutoStatus = 'off' | 'starting' | 'needs-permission' | 'active' | 'd
 
 const STEP_KEY = 'campus-nav:step-length';
 const NO_DATA_AFTER_MS = 2500;
+const STANDING_AFTER_MS = 3000; // no step for this long = standing still
 const EASE_PER_S = 6; // how quickly the marker catches up with the tracker
 
 type PermissionApi = { requestPermission?: () => Promise<'granted' | 'denied'> };
@@ -98,6 +99,7 @@ export function useAutoTracking(enabled: boolean, engine: NavEngine, track: Rout
     const counter = new StepCounter();
     const turns = new TurnDetector();
     let gotMotion = false;
+    let lastStepAt = -Infinity;
     setStatus('starting');
     const sync = () => {
       const t = trackerRef.current;
@@ -115,6 +117,7 @@ export function useAutoTracking(enabled: boolean, engine: NavEngine, track: Rout
       }
       const n = counter.add(e.timeStamp || performance.now(), Math.hypot(a.x, a.y, a.z));
       if (n > 0 && trackerRef.current) {
+        lastStepAt = performance.now();
         stepsRef.current += n;
         trackerRef.current.step(n);
         sync();
@@ -128,7 +131,10 @@ export function useAutoTracking(enabled: boolean, engine: NavEngine, track: Rout
       const t = trackerRef.current;
       if (turn && t) {
         const before = t.stepLength;
-        t.turn(turn.angleDeg);
+        const warned = t.warning;
+        const r = t.turn(turn.angleDeg);
+        // Turning while standing still is looking around (or at a sticker through the camera), not a wrong turn.
+        if (!r.snapped && performance.now() - lastStepAt > STANDING_AFTER_MS) t.warning = warned;
         if (t.stepLength !== before) saveStepLength(t.stepLength);
         sync();
       }

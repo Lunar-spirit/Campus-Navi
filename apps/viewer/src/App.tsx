@@ -355,7 +355,9 @@ function Viewer() {
       const t = engine.state.track;
       if (!t || (camera.mode !== 'facing' && mode !== 'camera' && !arLost) || sensors.status !== 'active') return;
       if (sensors.filter.heading !== null) straight.add(now / 1000, sensors.filter.heading);
-      if (!sensors.isWalking() || !straight.isStraight(now / 1000)) return;
+      // Through the camera people look around while they walk: correct only while the phone holds steady.
+      const guiding = mode === 'camera' || arLost;
+      if (!sensors.isWalking() || (guiding && !straight.isStraight(now / 1000))) return;
       sensors.filter.alignToCorridor(pointAtDistance(t, distance).headingDeg, dt);
     });
   }, [engine, camera.mode, mode, arLost, sensors, straight]);

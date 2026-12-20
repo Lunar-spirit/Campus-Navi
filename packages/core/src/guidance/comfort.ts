@@ -197,7 +197,13 @@ export function minimapItems(floor: Floor | undefined, track: RouteTrack, d: num
     const dy = p.y - here.y;
     return { x: (dx * c - dy * s) / radiusM, y: (dx * s + dy * c) / radiusM };
   };
-  const near = (a: Point, b: Point) => Math.min(Math.hypot(a.x - here.x, a.y - here.y), Math.hypot(b.x - here.x, b.y - here.y)) <= radiusM * 1.5;
+  // A wall counts when any part of it is near (corridor walls are long: their ends may be far away).
+  const near = (a: Point, b: Point) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const k = Math.max(0, Math.min(1, ((here.x - a.x) * dx + (here.y - a.y) * dy) / (dx * dx + dy * dy || 1e-12)));
+    return Math.hypot(a.x + k * dx - here.x, a.y + k * dy - here.y) <= radiusM * 1.5;
+  };
   const walls = floor ? wallPieces(floor).filter(([a, b]) => near(a, b)).map(([a, b]) => [to(a), to(b)] as [Point, Point]) : [];
   const part = (from: number, until: number) => {
     const out: Point[][] = [];

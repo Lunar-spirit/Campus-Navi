@@ -79,6 +79,10 @@ the route screen's accessibility tree in `screenshots/a11y-route-read-aloud.txt`
 served by the check, fake clock: closure detour and expiry, exam / event days, a tour first → last stop, voice with a stand-in speech engine, exits,
 display settings; `extras-*.png`). `npm run check:visitors` (own Studio 5193 / viewer 5194: Closure and Exit tools, Visitors tab, sent to the phone,
 detour there; `visitors-*.png`).
+`npm run check:camera` (own viewer 5195: pretend rear camera showing sticker a3f9's code + pretend sensors: arrows stay down the corridor while
+turning, a sticker in view corrects the position, lowering shows the map and stops the camera, a floor with the Camera guide off switches to the map;
+pretend WebXR phone: a sticker read re-anchors AR, lost tracking → Camera guide and back; then its own Studio 5196 / viewer 5197: switches per floor,
+sent, the button only there; `camera-*.png`).
 `npm run check:supabase` checks the real project with the public key
 (private tables refused, exam lookup locks after 5 wrong tries); setup steps in `docs/SUPABASE.md`.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
@@ -114,7 +118,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 
 ## Architecture rules
 
-- **Navigation modes (Steps / Walk / Auto / AR) only drive one number: distance along the
+- **Navigation modes (Steps / Walk / Auto / Camera / AR) only drive one number: distance along the
   route** (`RouteTrack` in core). Marker, camera, instruction card and fading all derive from it.
   The marker is always on the route line.
 - Routing, instructions, track, navigation and AR transform math are pure functions in core,
@@ -123,7 +127,7 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   Cancel animation frames on unmount. Target: steady 60 fps on a mid-range Android phone.
 - Viewer URLs, each also behind `/c/<campusId>/` (that college's map; without it `VITE_CAMPUS_ID`; `router.ts` keeps the prefix, `data/campusLink.ts`): `/` (pick destination, `?from=`), `/q/:shortId` (scanned sticker), `/to/:roomId` (shared link),
   `/timetable`, `/exam`, `/report?room=` (student features, shown only when published / turned on),
-  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/info` (build settings, manifest URL, map version + source, app build, clear cache), `/dev/record` (record a real walk for Auto mode),
+  `/nav?from=…&to=…` (navigating; from = `qr:<shortId>` or a room id), `/dev/qr` (printable stickers), `/dev/info` (build settings, manifest URL, map version + source, app build, guidance modes per floor, clear cache), `/dev/record` (record a real walk for Auto mode),
   `/survey` (AR phones: mark real positions for the Studio).
   `/test-qr` (= `/dev/qr`): test QR codes for the live site. Hosting: two Cloudflare Workers with static assets, built from GitHub
   (`apps/*/wrangler.jsonc`, `npm run deploy:viewer|studio`, `docs/DEPLOY.md`); `not_found_handling: single-page-application`
@@ -174,6 +178,13 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   camera-access); three.js and the AR view live in `src/ar/` (lazy, built into `assets/ar/`, left out of the precache).
   `ArExperience` sets the nav engine distance from the AR position; at stairs it pauses, then lines up at a sticker
   upstairs; drift goes to localStorage `campus-nav:ar-drift`. Desktop testing: Immersive Web Emulator (`docs/AR.md`).
+- Guidance modes (step 13): `campus.json` `guidance` (AR / Camera guide per campus, building, floor; missing = off), pure in
+  `packages/core/src/guidance/` (settings + readiness, camera projection `cameraGuideFrame`, sticker pose from its corners and AR re-anchoring,
+  corridor snapping, straight-walk, raise / lower, look-up, stairs ahead, small map). Studio: Campus tab → Guidance modes (`GuidancePanel.tsx`,
+  `editor/guidanceOps.ts`); only owners / publishers (trigger `guard_guidance`, logged as `guidance` in the history). Viewer: nav mode `camera`
+  (`src/camera/`, lazy, `assets/camera/`, not precached: rear camera only while shown and visible, QR by `BarcodeDetector` or jsQR in a worker,
+  frames never leave the phone), moved by the Auto tracker and turned by the Facing heading; `usePhoneTilt` raise / lower; a floor with the mode off
+  → Auto + note. AR (`ArExperience`): a read sticker re-anchors it (`reanchorFromSticker`), lost tracking 2 s → Camera guide overlay, back on the same step.
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run
@@ -227,6 +238,6 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
 
 QR stickers for indoor position (no indoor GPS) · GPS dot outdoors only · rooms as shapes, paths as
 a hand-placed node/edge graph · MapLibre in the viewer, Leaflet in the Studio · theme-driven look ·
-Steps / Walk / Auto (motion sensors) / AR navigation modes, AR only where `immersive-ar` is
-supported · static versioned map files + manifest, offline after one visit · Cloudflare Workers (static assets)
+Steps / Walk / Auto (motion sensors) / Camera guide / AR navigation modes, AR only where `immersive-ar` is
+supported, Camera guide and AR only where the campus turns them on · static versioned map files + manifest, offline after one visit · Cloudflare Workers (static assets)
 hosting · Supabase for accounts, drafts and publishing.

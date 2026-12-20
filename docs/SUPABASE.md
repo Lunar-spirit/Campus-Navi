@@ -22,10 +22,10 @@ The public ("anon" / publishable) key is inside both apps and is **not** a secre
 Level Security on with no policy for visitors, and visitors have no table rights at all: the only
 things the public key can do are `exam_lookup`, `submit_report` and `log_events` (anonymous usage counts), all rate limited, and `sticker_campus` (which
 college a sticker belongs to; nothing else). All of this is in `supabase/migrations/` (`20261207000000_campus_nav.sql`,
-`20261208000000_table_grants.sql`, `20261213000000_multi_user.sql`, `20261219000000_stickers_analytics.sql`, in that order), tested against a real Postgres with
+`20261208000000_table_grants.sql`, `20261213000000_multi_user.sql`, `20261219000000_stickers_analytics.sql`, `20261220000000_guidance_modes.sql`, in that order), tested against a real Postgres with
 no automatic table grants (like a new Supabase project) in `packages/core/src/db/`: `rls.test.ts`, and
 `multi-user.test.ts`, which tries every action as every role, as an outsider and as a visitor, and `analytics.test.ts`
-(usage events and report statuses) (part of `npm test`).
+(usage events and report statuses) and `guidance.test.ts` (only owners and publishers change the guidance modes) (part of `npm test`).
 
 ## Who can do what
 
@@ -88,6 +88,9 @@ Online → Dashboard).
    Then **New query**: paste the whole of `supabase/migrations/20261219000000_stickers_analytics.sql`, **Run**, **once**
    (usage counts and report statuses; without it the Studio dashboard says it needs this update and phones simply keep
    their counts to themselves).
+   Then **New query**: paste the whole of `supabase/migrations/20261220000000_guidance_modes.sql`, **Run**, **once**
+   (only owners and publishers may turn AR or the Camera guide on or off; each change goes into the history).
+   Without it any editor's draft could change them.
    Last (only the first time), make yourself the platform owner (use your own Studio sign-in address):
    ```sql
    insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';

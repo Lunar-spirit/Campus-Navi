@@ -36,7 +36,8 @@
     "check:stickers": "node scripts/stickers-check.mjs",
     "check:a11y": "node scripts/a11y-check.mjs",
     "check:extras": "node scripts/extras-check.mjs",
-    "check:visitors": "node scripts/visitors-check.mjs"
+    "check:visitors": "node scripts/visitors-check.mjs",
+    "check:camera": "node scripts/camera-check.mjs && node scripts/camera-studio-check.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",
