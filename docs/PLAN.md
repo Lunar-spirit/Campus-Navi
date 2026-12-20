@@ -295,3 +295,32 @@ at a sticker and falls back to the Camera guide when tracking is lost.
 **Check:** turn the Camera guide on for one floor in the Studio, publish, walk it holding the phone up; point it at a sticker; lower it.
 
 **Built:** `supabase/migrations/20261220000000_guidance_modes.sql` (run it once: `docs/SUPABASE.md`, step 2). Checks: `npm test`, `npm run check:camera` (pretend camera showing a sticker's code and pretend sensors on the phone; pretend WebXR phone for AR; then the Studio switches sent to the phone; screenshots `camera-*.png`). Decided: guidance is part of `campus.json` (`guidance`: campus switches plus building and floor overrides, the floor wins, then the building, then the campus); a map without it has both off, and new campuses start with both off; the mode buttons are called **Camera** (Camera guide) and **AR**; readiness only warns (sticker not on a wall within 0.25 m, facing more than 15° off the wall, height outside 0.5–2.5 m, size outside 40–400 mm, a floor without walls or without stickers); the database refuses changes to guidance from editors (`guidance_locked`) and writes each change to the history; the camera is assumed 1.35 m above the floor with a 64° field of view on the picture's long side (no camera calibration); a sticker counts when its code is at least 20 px wide, within 6 m and seen less than 65° from the side, and moves you onto the nearest point of the route 10 m back to 25 m ahead (4 m sideways at most), otherwise it re-plans from that sticker (at most every 10 s); one correction per sticker per 2.5 s; raised = camera looking less than 40° down, lowered = more than 58° down, held 0.45 s ("Raise for camera" in display settings, on by default; off = a Show camera button); the heading is pulled to the corridor only while the phone holds within 12° for 2 s (the 2D Facing map keeps its old behaviour); turns while standing still (no step for 3 s) never warn about a wrong turn; outdoors a GPS fix better than 20 m moves you along the route; AR tracking lost for 2 s hands over to the Camera guide; jsQR runs in a worker on a ≤ 640 px copy of the frame when the phone has no `BarcodeDetector`; the Camera guide and jsQR are built into `assets/camera/` and not kept for offline use.
+
+## 14. Themes for viewers
+
+```text
+Follow CLAUDE.md.
+
+Goal: visitors choose a look in Display & accessibility, from a list the map editor controls in the Studio's
+Design tab. A large set of polished built-in themes; the campus's own look stays the default.
+
+Must have:
+- Built-in themes (core): the campus look as "Campus default" plus at least 14 complete looks, each setting every
+  theme field, with a name, a short description, a generated thumbnail and a light/dark flag; every one passes the
+  readability checks (text AA, route visible against rooms), the high-contrast ones AAA; a colour-blind safe look.
+- Studio, Design tab → Themes for viewers: every look with thumbnails, tick the ones visitors may pick, the default,
+  optional "Follow phone's light/dark setting" with a light and a dark look, "Keep campus brand"; High contrast
+  (light / dark) and Dark always offered (accessibility); duplicate any look into a custom one and edit it with the
+  usual controls. Published with the map; only owners and publishers change what visitors may pick.
+- Phone, Display & accessibility: a grid of the offered looks (+ "Automatic" with the pair); picking applies at
+  once with a smooth transition and is kept on the phone; a look the new map no longer offers falls back to the
+  default with a note once; prefers-contrast and prefers-color-scheme respected until the visitor picks.
+
+Done when: 5 looks allowed and a default set in the Studio, published; the phone shows exactly those 5 plus the
+always-available accessibility looks; picking one changes the map and app at once and stays after reopening; all
+theme screenshots look polished.
+```
+
+**Check:** in the Studio allow 5 looks, set the default, publish; on the phone open Display & accessibility, pick one, close and reopen the app.
+
+**Built:** `supabase/migrations/20261221000000_viewer_themes.sql` (run it once: `docs/SUPABASE.md`, step 1). Checks: `npm test`, `npm run check:themes` (own Studio 5198 / viewer 5199: older map offers only the campus look, 5 allowed + default, a duplicated and edited custom look, sent to the phone; exactly those plus the accessibility looks, picking restyles map and app at once, stays after reload, fallback note once, phone dark / light / more contrast; screenshots `themes-*.png`), `npm run screenshots:themes` (every look at start, middle and 3D in `docs/screenshots/themes/` with a README contact sheet). Decided: 15 built-in looks (Light, Dark, High contrast (light), High contrast (dark), Pastel, Game, Minimal, Blueprint, Night (OLED black), Sepia paper, Ocean, Forest, Sunset, Monochrome, Colour-blind safe) built from palettes in `design/presets.ts`, replacing the six Design presets (Clean became Light, High contrast became High contrast (light)); campus.json `viewerThemes` (`allowed`, `default`, `followPhone`, `keepBrand`, `custom`), missing = only the campus look and no picker, as before; the always-offered looks are High contrast (light), High contrast (dark) and Dark; nothing picked: a phone asking for more contrast gets the matching high-contrast look, with the pair the phone's light/dark setting decides, otherwise the default (without the pair a dark phone still gets the campus default); the "High contrast" switch now uses the high-contrast look matching the chosen look's brightness; built-in and custom looks keep the campus's own room kinds and decoration presets, coloured like that look's nearest built-in kind; "Keep campus brand" carries the campus accent colour (nudged to stay readable) and typeface to every look except the high-contrast ones (the app has no logo); custom looks are stored as changes over the built-in default look, editors may make and edit them, only those phones may pick are published; a deleted custom look is dropped from the settings when exported; the choice is kept per campus in `campus-nav:display`; colour-blind safety tested by simulating protanopia, deuteranopia and tritanopia (Machado 2009); the database refuses changes from editors (`viewer_themes_locked`) and writes each change to the history (`viewer_themes`).
