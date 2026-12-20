@@ -8,6 +8,7 @@ import { OUTDOOR_ID, buildCampus, type Campus } from '../campus';
 import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, projectOf, type ProjectFloor } from './project';
 import { lintShafts } from './shafts';
 import { pruneGuidance } from '../guidance/settings';
+import { exportViewerThemes, importViewerThemes } from './viewerThemeOps';
 
 export interface ExportedMap {
   campus: CampusManifest; // campus.json
@@ -105,6 +106,7 @@ function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number
   const connections = p.connections.filter((c) => !broken.has(c.id) && ids.has(c.from.floorId) && ids.has(c.to.floorId));
   const gps = gpsControlPoints(doc);
   const theme = doc.theme ? themeOverride(doc.theme) : {};
+  const viewerThemes = exportViewerThemes(p);
   const manifest: CampusManifest = {
     schemaVersion: 1,
     mapVersion,
@@ -120,6 +122,7 @@ function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number
     ...(Object.keys(theme).length ? { theme } : {}),
     ...extrasFor(p.extras, ids, new Set(connections.map((c) => c.id))),
     ...(p.guidance ? { guidance: pruneGuidance(p.guidance, new Set([...buildings.map((b) => b.id), OUTDOOR_ID]), ids) } : {}),
+    ...(viewerThemes ? { viewerThemes } : {}),
   };
   return { manifest, broken: broken.size };
 }
@@ -205,6 +208,7 @@ export function importMap(json: unknown | unknown[], campusJson?: unknown): Impo
     mapVersion: m?.mapVersion ?? 0,
     ...(m ? { extras: { closures: m.closures, events: m.events, tours: m.tours, ...(m.exam ? { exam: m.exam } : {}), ...(m.language ? { language: m.language } : {}), ...(m.exitsSignOff ? { exitsSignOff: m.exitsSignOff } : {}) } } : {}),
     ...(m?.guidance ? { guidance: m.guidance } : {}),
+    ...importViewerThemes(m?.viewerThemes),
   };
   return { ok: true, doc: { ...base, floor: first, ...(theme ? { theme } : {}), project } };
 }

@@ -72,8 +72,8 @@ describe('theme override (what campus.json stores)', () => {
 });
 
 describe('presets', () => {
-  it('has the six looks', () => {
-    expect(themePresets.map((p) => p.name)).toEqual(['Clean', 'Dark', 'High contrast', 'Pastel', 'Game', 'Minimal']);
+  it('has the built-in looks', () => {
+    expect(themePresets.map((p) => p.name)).toEqual(['Light', 'Dark', 'High contrast (light)', 'High contrast (dark)', 'Pastel', 'Game', 'Minimal', 'Blueprint', 'Night (OLED black)', 'Sepia paper', 'Ocean', 'Forest', 'Sunset', 'Monochrome', 'Colour-blind safe']);
   });
 
   it.each(themePresets.map((p) => [p.name, p.theme] as const))('%s is valid and passes every readability check', (_name, theme) => {

@@ -262,3 +262,37 @@ export function fixAllReadability(theme: Theme): Theme {
   }
   return t;
 }
+
+/**
+ * The lowest contrast of any text in the look: the panel texts, button and note texts, and room
+ * numbers over every room colour. AA needs 4.5:1, AAA (the high-contrast looks) 7:1.
+ */
+export function lowestTextContrast(theme: Theme): { value: number; what: string } {
+  const u = theme.ui;
+  const pairs: [string, string, string][] = [
+    ['panel text', u.text, u.sheet],
+    ['grey panel text', u.textMuted, u.sheet],
+    ['button text', u.primaryText, u.primary],
+    ['search list numbers', u.primary, u.primarySoft],
+    ['arrived message', u.successText, u.successSoft],
+    ['warning notes', u.warningText, u.warning],
+  ];
+  let best = { value: Infinity, what: '' };
+  for (const [what, fg, bg] of pairs) {
+    const c = contrastRatio(fg, bg);
+    if (c < best.value) best = { value: c, what };
+  }
+  const labels = labelContrast(theme);
+  if (labels.value < best.value) best = { value: labels.value, what: `room numbers on ${labels.worst}` };
+  return best;
+}
+
+/** Lowest ΔE between the route and the floor, any room colour or decoration preset (MIN_ROUTE_DISTANCE is enough). */
+export function routeSeparationFromRooms(theme: Theme, see: (color: string) => string = (c) => c): number {
+  return Math.min(...mapBackgrounds(theme).map((bg) => colorDistance(see(flattenHex(theme.route.color, theme.map.floor)), see(flattenHex(bg.color, theme.map.floor)))));
+}
+
+function flattenHex(color: string, over: string): string {
+  const c = flattenOver(color, over);
+  return c ? rgbString(c) : color;
+}

@@ -4,3 +4,6 @@ export * from './readability';
 export * from './fields';
 export * from './demo';
 export * from './themeFile';
+export * from './viewerThemes';
+export * from './thumbnail';
+export * from './colourBlind';

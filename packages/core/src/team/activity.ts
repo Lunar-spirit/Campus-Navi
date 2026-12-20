@@ -1,5 +1,6 @@
 // activity.ts — the change history in words. The database writes one line per action (kind + details).
 import { guidanceChangeText } from '../guidance/settings';
+import { viewerThemesChangeText } from '../design/viewerThemes';
 export interface ActivityEntry {
   id: number;
   at: string; // ISO time
@@ -49,6 +50,8 @@ export function activityText({ kind, details: d }: Pick<ActivityEntry, 'kind' | 
       return `removed ${text(d.email) || 'someone'} from the team`;
     case 'guidance':
       return guidanceChangeText(d.before as never, d.after as never);
+    case 'viewer_themes':
+      return viewerThemesChangeText(d.before as never, d.after as never, (d.custom as never) ?? []);
     case 'student_data':
       return d.allowed ? 'allowed student data for this campus' : 'turned student data off for this campus';
     default:

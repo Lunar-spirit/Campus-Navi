@@ -379,6 +379,38 @@ export const GuidanceSchema = z.object({
 });
 export type Guidance = z.infer<typeof GuidanceSchema>;
 
+/** A look phones can offer: "campus" (the campus's own look), a built-in theme id ("dark") or a custom one ("custom-…"). */
+export const ViewerThemeIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,47}$/, 'Use a theme id like "dark" or "custom-night-shift"');
+
+/** A campus's own theme for viewers: made in the Design tab, usually by duplicating a built-in one. */
+export const CustomThemeSchema = z.object({
+  id: z.string().regex(/^custom-[a-z0-9-]{1,40}$/, 'Custom theme ids start with "custom-"'),
+  name: z.string().min(1).max(40),
+  description: z.string().max(160).default(''),
+  dark: z.boolean().default(false), // a dark look (for "follow the phone's light/dark setting")
+  theme: z.record(z.string(), z.unknown()), // what differs from the built-in default look (checked by resolveTheme)
+});
+export type CustomTheme = z.infer<typeof CustomThemeSchema>;
+
+/**
+ * Which looks visitors may pick in Display & accessibility, set by owners / publishers in the Studio's
+ * Design tab. The high-contrast looks and one dark look are always offered too. A map without it
+ * (published before theme choice existed) offers only the campus look.
+ */
+export const ViewerThemeSettingsSchema = z.object({
+  allowed: z.array(ViewerThemeIdSchema).max(64).default(['campus']), // besides the always-available ones
+  default: ViewerThemeIdSchema.default('campus'), // what phones show until the visitor picks one
+  followPhone: z.object({ light: ViewerThemeIdSchema, dark: ViewerThemeIdSchema }).optional(), // "Automatic": light / dark by the phone's setting
+  keepBrand: z.boolean().default(false), // every look keeps the campus accent colour and typeface
+});
+export type ViewerThemeSettings = z.infer<typeof ViewerThemeSettingsSchema>;
+
+/** As published in campus.json: the settings plus the custom looks they name. */
+export const ViewerThemesSchema = ViewerThemeSettingsSchema.extend({
+  custom: z.array(CustomThemeSchema).max(32).default([]),
+});
+export type ViewerThemes = z.infer<typeof ViewerThemesSchema>;
+
 export const CampusManifestSchema = z.object({
   schemaVersion: z.literal(1), // version of THIS data format (bump only if the format changes)
   mapVersion: z.number().int().min(1), // goes up by 1 on every publish
@@ -414,5 +446,6 @@ export const CampusManifestSchema = z.object({
   language: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, 'Use a language code like kn-IN').optional(), // local language for voice guidance (besides English)
   exitsSignOff: z.object({ by: z.string().min(1), on: CalendarDaySchema }).optional(), // safety officer's sign-off; without it phones show no exits
   guidance: GuidanceSchema.optional(), // AR / Camera guide on or off per campus, building, floor; missing = both off
+  viewerThemes: ViewerThemesSchema.optional(), // looks visitors may pick (Display & accessibility); missing = only the campus look
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;

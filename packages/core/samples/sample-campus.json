@@ -288,5 +288,17 @@
         "camera": false
       }
     }
+  },
+  "viewerThemes": {
+    "allowed": [
+      "campus",
+      "ocean",
+      "forest",
+      "sunset",
+      "sepia"
+    ],
+    "default": "campus",
+    "keepBrand": false,
+    "custom": []
   }
 }
