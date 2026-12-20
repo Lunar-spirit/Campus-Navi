@@ -87,6 +87,8 @@ try {
     const floor = await page.getByTestId('shown-floor').innerText();
     walked.push(`${text} [${floor}]`);
     const done = page.getByTestId('floor-change-done');
+    const FLOOR_CHANGE = /^(Go outside|Go in through|Take the (stairs|elevator))/;
+    if (FLOOR_CHANGE.test(text)) await done.waitFor({ timeout: 5000 }).catch(() => {}); // the button can follow the text a moment later
     if (await done.count()) await done.click();
     else {
       const next = page.getByRole('button', { name: 'Next', exact: true });
