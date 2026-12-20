@@ -357,6 +357,28 @@ export const ExamModeSchema = z.object({
 });
 export type ExamMode = z.infer<typeof ExamModeSchema>;
 
+/**
+ * Camera guidance switches for one building or floor: missing = follow the level above (campus →
+ * building → floor). Used by GuidanceSchema.
+ */
+export const GuidanceOverrideSchema = z.object({
+  ar: z.boolean().optional(), // AR arrows on the real floor (phones with WebXR immersive-ar)
+  camera: z.boolean().optional(), // Camera guide (every phone with a camera)
+});
+export type GuidanceOverride = z.infer<typeof GuidanceOverrideSchema>;
+
+/**
+ * Which camera guidance modes phones offer, set by the campus's owners / publishers in the Studio. A map
+ * without it (published before guidance settings existed) offers neither.
+ */
+export const GuidanceSchema = z.object({
+  ar: z.boolean().default(false), // campus-wide default for AR
+  camera: z.boolean().default(false), // campus-wide default for Camera guide
+  buildings: z.record(IdSchema, GuidanceOverrideSchema).default({}), // building id → override
+  floors: z.record(IdSchema, GuidanceOverrideSchema).default({}), // floor id → override (wins over its building)
+});
+export type Guidance = z.infer<typeof GuidanceSchema>;
+
 export const CampusManifestSchema = z.object({
   schemaVersion: z.literal(1), // version of THIS data format (bump only if the format changes)
   mapVersion: z.number().int().min(1), // goes up by 1 on every publish
@@ -391,5 +413,6 @@ export const CampusManifestSchema = z.object({
   exam: ExamModeSchema.optional(), // exam days
   language: z.string().regex(/^[a-z]{2,3}(-[A-Z]{2})?$/, 'Use a language code like kn-IN').optional(), // local language for voice guidance (besides English)
   exitsSignOff: z.object({ by: z.string().min(1), on: CalendarDaySchema }).optional(), // safety officer's sign-off; without it phones show no exits
+  guidance: GuidanceSchema.optional(), // AR / Camera guide on or off per campus, building, floor; missing = both off
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;

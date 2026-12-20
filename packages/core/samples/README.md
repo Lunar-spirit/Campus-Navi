@@ -10,7 +10,8 @@ graph-paper drawing later. Keep the same IDs where you can, so tests stay meanin
   decoration: the searchable “Main Lawn” with a pond on it). `sample-floor.json` also has one decoration block, a solid pillar.
 - `sample-campus.json`: the campus manifest (the "table of contents"): both buildings with their floors and heights,
   Science Block placed at (60, −10) and turned 30°, the stairs / lift / entrance links, 3 GPS points, and a theme that adds a
-  campus room kind, `utility` (⚡), used by the Electrical room.
+  campus room kind, `utility` (⚡), used by the Electrical room; guidance settings with AR and the Camera guide on campus-wide
+  except the Camera guide on Science Block Floor 2 (`B2-F2`), so checks can walk onto a floor where it is off.
 - `sample.ts`: all of the above checked with the schemas (`@campus-nav/core/sample`).
 
 The done-check route for step 5 is sticker `m1en` (Main Block entrance) → `B2-F2-R201` (Robotics Lab): out of Main

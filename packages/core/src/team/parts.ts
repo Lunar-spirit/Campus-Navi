@@ -4,7 +4,7 @@
 // that person; a floor both changed needs a decision (the floor locks make that rare).
 import type { Connection } from '../schema';
 import { newShortId } from '../stickers';
-import type { ParkedFloor, ProjectBuilding, ProjectExtras, StudioDoc } from '../editor/doc';
+import type { ParkedFloor, Project, ProjectBuilding, ProjectExtras, StudioDoc } from '../editor/doc';
 import { allShortIds, projectFloorName, projectFloors, projectOf, type ProjectFloor } from '../editor/project';
 import { syncShafts } from '../editor/shafts';
 
@@ -45,7 +45,7 @@ export function changedFloors(before: StudioDoc, after: StudioDoc): string[] {
 
 const campusPart = (doc: StudioDoc) => {
   const p = projectOf(doc);
-  return { name: doc.campusName, theme: doc.theme, buildings: p.buildings, connections: p.connections, gps: p.gps, extras: p.extras };
+  return { name: doc.campusName, theme: doc.theme, buildings: p.buildings, connections: p.connections, gps: p.gps, extras: p.extras, guidance: p.guidance };
 };
 /** Did anything that belongs to the whole campus change (names, buildings, links, GPS, look)? */
 export const campusChanged = (before: StudioDoc, after: StudioDoc): boolean => stableJson(campusPart(before)) !== stableJson(campusPart(after));
@@ -138,6 +138,7 @@ function mergeExtras(base: ProjectExtras | undefined, mine: ProjectExtras | unde
     ...(exitsSignOff ? { exitsSignOff } : {}),
   };
 }
+const withoutGuidance = ({ guidance: _g, ...rest }: Project): Omit<Project, 'guidance'> => rest;
 const EMPTY_EXTRAS: ProjectExtras = { closures: [], events: [], tours: [] };
 
 /**
@@ -174,6 +175,8 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
   const name = pick(base.campusName, mine.campusName, theirs.campusName, sameJson);
   const gps = pick(pb.gps, pm.gps, pt.gps, sameJson);
   const extras = mergeExtras(pb.extras, pm.extras, pt.extras);
+  // Guidance settings: the side that changed them; both → the saved one (only publishers may change them).
+  const guidance = pick(pb.guidance, pm.guidance, pt.guidance, sameJson) ?? { value: pt.guidance };
 
   const { theme: _theme, ...shell } = mine;
   const doc = assemble(
@@ -181,7 +184,7 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
       ...shell,
       ...(theme ? { theme } : {}),
       campusName: name ? name.value : mine.campusName,
-      project: { ...pm, ...(extras ? { extras } : {}), gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
+      project: { ...withoutGuidance(pm), ...(extras ? { extras } : {}), ...(guidance.value ? { guidance: guidance.value } : {}), gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
     },
     floors,
     buildings,

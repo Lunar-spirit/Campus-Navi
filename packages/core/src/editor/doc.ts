@@ -1,7 +1,7 @@
 // doc.ts — the Studio's working document: one floor being traced, plus how the plan image maps to
 // meters and the counters that hand out stable IDs (numbers are never reused after a delete).
 import { z } from 'zod';
-import { CampusManifestSchema, ClosureFieldsSchema, ConnectionSchema, TourSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
+import { CampusManifestSchema, ClosureFieldsSchema, ConnectionSchema, GuidanceSchema, TourSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
 import { defaultTheme, mergeTheme, ThemeSchema } from '../theme';
 
 export const CalibrationSchema = z.object({
@@ -71,6 +71,9 @@ export const ProjectSchema = z.object({
   mapVersion: z.number().int().min(0).default(0), // last version sent to the phone app
   printedStickers: z.record(z.string(), z.string()).optional(), // shortId → what its printed sheet showed (print/select.ts)
   extras: z.lazy(() => ProjectExtrasSchema).optional(), // closures, events, tours, exam days, voice language, exits sign-off (extrasOps.ts)
+  // AR / Camera guide on or off per campus, building and floor (guidanceOps.ts). Missing = both off. Only owners and
+  // publishers may change it: the database refuses a draft that changes it from anyone else.
+  guidance: GuidanceSchema.optional(),
 });
 
 /**

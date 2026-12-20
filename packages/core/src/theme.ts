@@ -166,6 +166,23 @@ export const ThemeSchema = z.object({
     wallHeightM: Meters, // invisible walls hide arrows up to this height
     pulseSpeed: z.number().min(0), // arrows ripple forward this many times per second (0 = still)
   }),
+  cameraGuide: z.object({
+    pathColor: Colour, // the soft band along the floor ahead (Camera guide: position is estimated)
+    pathOpacity: Fraction,
+    pathWidthM: z.number().positive(), // band width on the floor
+    edgeColor: Colour, // a faint outline so the band reads on light floors
+    arrowColor: Colour, // chevrons on the band
+    arrowOpacity: Fraction,
+    arrowSizeM: z.number().positive(),
+    arrowSpacingM: z.number().min(0.5),
+    aheadM: z.number().min(3).max(40), // how far ahead the band runs
+    turnColor: Colour, // the arrow at the next corner, and the turn hint at the screen edge
+    destinationColor: Colour, // the ring at the destination
+    minimapSizePx: Px, // the small map in the corner
+    minimapRadiusM: z.number().min(5).max(80), // meters shown from the centre to the edge
+    lookUpAfterS: z.number().min(5), // walking with the camera this long → "look up" reminder
+    stairsWarnM: z.number().min(2).max(40), // "Stairs ahead" this far before a floor change
+  }),
   extras: z.object({
     closureColor: Colour, // closed corridors and areas on the map
     closureWidthPx: Px,
@@ -340,6 +357,23 @@ export const defaultTheme: Theme = {
     floorLiftM: 0.02,
     wallHeightM: 2.6,
     pulseSpeed: 0.8,
+  },
+  cameraGuide: {
+    pathColor: '#4f46e5',
+    pathOpacity: 0.35,
+    pathWidthM: 0.9,
+    edgeColor: '#ffffff',
+    arrowColor: '#ffffff',
+    arrowOpacity: 0.85,
+    arrowSizeM: 0.55,
+    arrowSpacingM: 2,
+    aheadM: 14,
+    turnColor: '#f59e0b',
+    destinationColor: '#ef4444',
+    minimapSizePx: 112,
+    minimapRadiusM: 18,
+    lookUpAfterS: 30,
+    stairsWarnM: 10,
   },
   extras: {
     closureColor: '#dc2626',

@@ -74,3 +74,7 @@ export * from './stats';
 // tours, exam days and exits (shown, never routed to); voice guidance sentences and voice choice.
 export * from './extras';
 export * from './voice';
+
+// Camera guidance: AR / Camera guide settings per campus, building and floor, readiness check, camera
+// projection of the route, sticker pose from the picture, corridor snapping, raise-to-view, reminders.
+export * from './guidance';

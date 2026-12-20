@@ -278,5 +278,15 @@
     "by": "Sample safety officer",
     "on": "2026-12-01"
   },
-  "closures": []
+  "closures": [],
+  "guidance": {
+    "ar": true,
+    "camera": true,
+    "buildings": {},
+    "floors": {
+      "B2-F2": {
+        "camera": false
+      }
+    }
+  }
 }

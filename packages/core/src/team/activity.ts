@@ -1,4 +1,5 @@
 // activity.ts — the change history in words. The database writes one line per action (kind + details).
+import { guidanceChangeText } from '../guidance/settings';
 export interface ActivityEntry {
   id: number;
   at: string; // ISO time
@@ -46,6 +47,8 @@ export function activityText({ kind, details: d }: Pick<ActivityEntry, 'kind' | 
       return `made ${text(d.email)} ${d.role}`;
     case 'remove':
       return `removed ${text(d.email) || 'someone'} from the team`;
+    case 'guidance':
+      return guidanceChangeText(d.before as never, d.after as never);
     case 'student_data':
       return d.allowed ? 'allowed student data for this campus' : 'turned student data off for this campus';
     default:

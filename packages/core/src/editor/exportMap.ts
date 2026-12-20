@@ -7,6 +7,7 @@ import { resolveTheme, themeOverride } from '../theme';
 import { OUTDOOR_ID, buildCampus, type Campus } from '../campus';
 import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, projectOf, type ProjectFloor } from './project';
 import { lintShafts } from './shafts';
+import { pruneGuidance } from '../guidance/settings';
 
 export interface ExportedMap {
   campus: CampusManifest; // campus.json
@@ -118,6 +119,7 @@ function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number
     ...(gps ? { gps: { controlPoints: gps } } : {}),
     ...(Object.keys(theme).length ? { theme } : {}),
     ...extrasFor(p.extras, ids, new Set(connections.map((c) => c.id))),
+    ...(p.guidance ? { guidance: pruneGuidance(p.guidance, new Set([...buildings.map((b) => b.id), OUTDOOR_ID]), ids) } : {}),
   };
   return { manifest, broken: broken.size };
 }
@@ -202,6 +204,7 @@ export function importMap(json: unknown | unknown[], campusJson?: unknown): Impo
     gps: m?.gps?.controlPoints.map((c) => ({ map: c.map, lat: c.lat, lng: c.lng })) ?? [],
     mapVersion: m?.mapVersion ?? 0,
     ...(m ? { extras: { closures: m.closures, events: m.events, tours: m.tours, ...(m.exam ? { exam: m.exam } : {}), ...(m.language ? { language: m.language } : {}), ...(m.exitsSignOff ? { exitsSignOff: m.exitsSignOff } : {}) } } : {}),
+    ...(m?.guidance ? { guidance: m.guidance } : {}),
   };
   return { ok: true, doc: { ...base, floor: first, ...(theme ? { theme } : {}), project } };
 }
