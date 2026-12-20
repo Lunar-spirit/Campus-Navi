@@ -22,7 +22,8 @@ interface Props {
   steps: Step[];
   ui: NavUi;
   mode: NavMode;
-  arSupported: boolean;
+  arSupported: boolean; // AR works on this phone and is on for this floor
+  cameraSupported: boolean; // the Camera guide works on this phone and is on for this floor
   onModeChange: (mode: NavMode) => void;
   speed: number;
   onSpeedChange: (speed: number) => void;
@@ -54,6 +55,10 @@ interface Props {
     starting: boolean;
     onStart: () => void; // from the tap: AR sessions can only start from one
   };
+  cameraGuide?: {
+    raiseToView: boolean; // raise the phone to see the camera (else "Show camera")
+    onShow: () => void;
+  };
   detours?: Array<{ id: string; reason: string; until: string }>; // closures this route goes round ("until 6 pm today")
   voice?: { on: boolean; onToggle: () => void }; // missing on a phone that can't speak
   tour?: {
@@ -80,7 +85,7 @@ export function arrivedAtText(step: Step): string {
 }
 
 /** "Tap when you reach Floor 2". */
-function tapWhenText(step: Step): string {
+export function tapWhenText(step: Step): string {
   const c = step.change!;
   if (c.kind === 'entrance') return c.toName === 'Outside' ? 'Tap when you’re outside' : `Tap when you’re inside ${c.toName}`;
   return `Tap when you reach ${c.toName}`;
@@ -99,7 +104,7 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
   const listId = useId();
   const step = p.steps[p.ui.stepIndex];
   const changing = !!step.change && !p.ui.arrived; // at stairs / an elevator / an entrance
-  const modes = NAV_MODES.filter((m) => m.id !== 'ar' || p.arSupported);
+  const modes = NAV_MODES.filter((m) => (m.id !== 'ar' || p.arSupported) && (m.id !== 'camera' || p.cameraSupported));
   const comingSoon = NAV_MODES.find((m) => m.id === p.mode)?.comingSoon;
   const pill = (active: boolean) =>
     `min-h-9 flex-1 rounded-full px-2 text-sm font-semibold transition-colors ${active ? 'bg-[var(--ui-sheet)] text-[var(--ui-text)] shadow' : 'text-[var(--ui-muted)]'}`;
@@ -320,6 +325,16 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
               Next
             </button>
           </div>
+        </div>
+      ) : p.mode === 'camera' && p.cameraGuide ? (
+        <div className="mt-2 grid gap-2" data-testid="camera-controls">
+          <p className="text-center text-sm text-[var(--ui-muted)]">
+            {p.cameraGuide.raiseToView ? 'Hold the phone up to see the way through the camera; lower it for the map.' : 'The way, drawn over the camera picture.'}
+          </p>
+          <button type="button" onClick={p.cameraGuide.onShow} className={primaryBtn} data-testid="camera-show">
+            Show camera
+          </button>
+          {p.auto && <AutoControls auto={p.auto} ui={p.ui} onNext={p.onNext} onBack={p.onBack} />}
         </div>
       ) : p.mode === 'auto' && p.auto ? (
         <AutoControls auto={p.auto} ui={p.ui} onNext={p.onNext} onBack={p.onBack} />

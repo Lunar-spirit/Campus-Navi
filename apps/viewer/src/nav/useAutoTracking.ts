@@ -1,7 +1,8 @@
 // useAutoTracking — Auto mode: the phone's motion sensors (no camera, no GPS) move the marker along
 // the route. Steps and turns go into the core AutoTracker; every frame the marker eases towards its
 // distance. Next/Back, dragging the scrubber or confirming a floor change correct it. Sensors run only
-// while Auto is the chosen mode (AR, when it runs, drives the distance itself instead).
+// while Auto is the chosen mode, the Camera guide is on, or AR has lost its tracking (otherwise AR drives
+// the distance itself).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AutoTracker, StepCounter, TurnDetector, deviceYawDeg, routeCorners, simulateWalk, type AutoWarning, type RouteTrack } from '@campus-nav/core';
 import type { NavEngine } from './useNavEngine';
@@ -169,6 +170,7 @@ export function useAutoTracking(enabled: boolean, engine: NavEngine, track: Rout
         setInfo((i) => ({ ...i, uncertaintyM: t.uncertaintyM }));
         return;
       }
+      if (shown === null && Math.abs(t.distance - s.distance) > 0.05) t.correct(s.distance); // started mid-route (Camera guide, AR fallback)
       shown ??= s.distance;
       const next = Math.abs(t.distance - shown) < 0.01 ? t.distance : shown + (t.distance - shown) * (1 - Math.exp(-dt * EASE_PER_S));
       if (next !== s.distance) s.setDistance(next);

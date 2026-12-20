@@ -73,6 +73,7 @@ import CloudPanel, { type OnlinePage } from './cloud/CloudPanel';
 import { useSession } from './cloud/session';
 import TeamBar from './cloud/TeamBar';
 import { useTeam } from './cloud/useTeam';
+import { can } from './cloud/ui';
 import GuideCard, { type CardStep } from './guide/GuideCard';
 import Tip from './guide/Tip';
 import { TAB_TIPS, TOOL_TIPS } from './guide/tips';
@@ -783,6 +784,13 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
                   const q = doc.floor.qrRecords.find((x) => x.shortId === id);
                   if (q) setFocus({ at: q, key: Date.now() });
                   setSelection({ kind: 'sticker', id });
+                }}
+                guidanceLocked={team.active && !can(team.campus, 'publisher') ? 'Only owners and publishers can change the guidance modes.' : null}
+                onShowIssue={(issue) => {
+                  const d = issue.floorId === doc.floor.id ? doc : switchFloor(doc, issue.floorId);
+                  if (d !== doc) (edit(d), setRouteLine(null));
+                  if (issue.at) setFocus({ at: issue.at, key: Date.now() });
+                  setSelection(issue.target.kind === 'sticker' ? { kind: 'sticker', id: issue.target.id } : null);
                 }}
               />
             )}

@@ -11,10 +11,11 @@ export interface Display {
   motion: 'system' | 'reduce'; // follow the phone's setting, or always reduce
   voice: boolean; // speak each step
   voiceLang: string | null; // "en", or the campus's language (e.g. "kn-IN"); null = English
+  raiseToView: boolean; // Camera guide: raise the phone for the camera, lower it for the map
 }
 
 const KEY = 'campus-nav:display';
-const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null };
+const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, raiseToView: true };
 
 function load(): Display {
   try {
@@ -25,6 +26,7 @@ function load(): Display {
       motion: v.motion === 'reduce' ? 'reduce' : 'system',
       voice: v.voice === true,
       voiceLang: typeof v.voiceLang === 'string' ? v.voiceLang : null,
+      raiseToView: v.raiseToView !== false,
     };
   } catch {
     return DEFAULT;

@@ -13,6 +13,9 @@ const WORKER_FILE = 'maplibre-gl-worker.mjs';
 /** AR code and three.js: their own folder, so the service worker can leave them out (no AR offline). */
 const AR_DIR = 'assets/ar';
 const isArModule = (id: string) => /[\/]node_modules[\/]three[\/]/.test(id) || /[\/]src[\/]ar[\/]/.test(id);
+/** The Camera guide and its QR reading (jsQR): likewise online-only, in their own folder. */
+const CAMERA_DIR = 'assets/camera';
+const isCameraModule = (id: string) => /[\/]node_modules[\/]jsqr[\/]/.test(id) || /[\/]src[\/]camera[\/]/.test(id);
 
 /**
  * MapLibre's map worker must be served exactly as published: Vite's dev transforms add browser-only
@@ -71,7 +74,7 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest}'],
-        globIgnores: ['maps/**', `${AR_DIR}/**`], // AR is online-only: three.js is big and AR needs a fresh camera session anyway
+        globIgnores: ['maps/**', `${AR_DIR}/**`, `${CAMERA_DIR}/**`], // AR and the Camera guide are online-only: three.js is big, and camera guidance needs a fresh camera anyway
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024, // the map engine chunk is ~1.1 MB
         navigateFallback: 'index.html', // /q/…, /to/…, /nav?… open offline too
         navigateFallbackDenylist: [/^\/maps\//],
@@ -92,8 +95,11 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       output: {
         // Lazy AR chunks (the AR view, the survey tool, three.js) go to assets/ar/ (not precached).
-        chunkFileNames: (chunk) => (chunk.moduleIds.some(isArModule) ? `${AR_DIR}/[name]-[hash].js` : 'assets/[name]-[hash].js'),
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some(isArModule) ? `${AR_DIR}/[name]-[hash].js` : chunk.moduleIds.some(isCameraModule) ? `${CAMERA_DIR}/[name]-[hash].js` : 'assets/[name]-[hash].js',
       },
     },
   },
+  // The QR worker (jsQR) goes with the Camera guide.
+  worker: { format: 'es' as const, rollupOptions: { output: { entryFileNames: `${CAMERA_DIR}/[name]-[hash].js`, chunkFileNames: `${CAMERA_DIR}/[name]-[hash].js` } } },
 }));

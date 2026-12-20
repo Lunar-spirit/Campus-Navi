@@ -188,3 +188,16 @@ describe('WalkDetector', () => {
     expect(w.isWalking(32)).toBe(false);
   });
 });
+
+describe('HeadingFilter.anchorToHeading', () => {
+  it('sets a measured heading, or blends towards it; remembers the compass', () => {
+    const f = new HeadingFilter();
+    f.anchorToHeading(370);
+    expect(f.heading).toBe(10);
+    expect(f.source).toBe('sticker');
+    f.anchorToHeading(50, 0.5);
+    expect(f.heading).toBeCloseTo(30, 6);
+    f.updateCompass(123, 0.1);
+    expect(f.compassDeg).toBe(123);
+  });
+});

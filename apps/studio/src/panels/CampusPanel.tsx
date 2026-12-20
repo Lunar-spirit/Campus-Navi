@@ -6,6 +6,7 @@ import GpsPoints from './gpsPoints';
 import PrintStickers from './PrintStickers';
 import { stickerPrintState } from '../print/stickerLinks';
 import { ShaftsPart } from './ShaftsPanel';
+import GuidancePanel from './GuidancePanel';
 import {
   addBuilding,
   addConnection,
@@ -28,6 +29,7 @@ import {
   updateSticker,
   OUTDOOR_ID,
   SHAFT_LINK_PREFIX,
+  type ReadinessIssue,
   type StudioDoc,
 } from '@campus-nav/core';
 
@@ -120,6 +122,9 @@ interface CampusProps {
   onStickerTool: () => void;
   onShowSticker: (shortId: string) => void;
   onShowRoom: (floorId: string, roomId: string) => void;
+  /** Guidance modes: why this person can't change them (null = they can), and where a readiness issue is. */
+  guidanceLocked: string | null;
+  onShowIssue: (issue: ReadinessIssue) => void;
 }
 
 export function CampusPanel(p: CampusProps) {
@@ -132,6 +137,7 @@ export function CampusPanel(p: CampusProps) {
       <LinksPart {...p} />
       {outdoor ? <SitePart {...p} /> : null}
       <StickersPart {...p} />
+      <GuidancePanel doc={doc} onEdit={onEdit} locked={p.guidanceLocked} onShowIssue={p.onShowIssue} />
     </div>
   );
 }

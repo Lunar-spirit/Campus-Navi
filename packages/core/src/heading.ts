@@ -75,6 +75,20 @@ export class HeadingFilter {
     this.compassOffset = null; // relearn the compass relationship from this known direction
   }
 
+  /**
+   * A measured heading (the camera saw a sticker, or AR knew it): set it, or blend towards it by `weight`
+   * (1 = exactly). Counts like a sticker scan.
+   */
+  anchorToHeading(headingDeg: number, weight = 1): void {
+    const w = Math.min(1, Math.max(0, weight));
+    this.heading = this.heading === null || w >= 1 ? norm(headingDeg) : norm(this.heading + angleDiffDeg(this.heading, headingDeg) * w);
+    this.source = 'sticker';
+    this.compassOffset = null;
+  }
+
+  /** Last compass reading (degrees from magnetic north), for rough guidance outdoors. */
+  compassDeg: number | null = null;
+
   /** No sticker yet: assume you face along the route until something better arrives. */
   assumeRouteDirection(routeBearingDeg: number): void {
     if (this.source === 'sticker') return;
@@ -98,6 +112,7 @@ export class HeadingFilter {
 
   /** Compass heading (degrees from magnetic north). A light hint only, relative to the last sticker. */
   updateCompass(compassDeg: number, dtS: number): void {
+    this.compassDeg = compassDeg;
     if (this.heading === null) return;
     if (this.compassOffset === null) {
       if (this.source === 'sticker') this.compassOffset = angleDiffDeg(compassDeg, this.heading); // learn once per sticker

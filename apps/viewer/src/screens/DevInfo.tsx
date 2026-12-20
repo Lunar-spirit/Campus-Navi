@@ -1,9 +1,9 @@
 // DevInfo.tsx — /dev/info: what this build of the app loads and from where, for "why does my phone
 // still show the old map?". Build-time settings, the exact manifest URL and what is there right now,
 // the map on screen and its source, the copy saved on the phone, the app build the service worker
-// serves, and "Clear cache and reload".
+// serves, the guidance modes (AR / Camera guide) in effect on each floor, and "Clear cache and reload".
 import { useEffect, useState } from 'react';
-import { CampusManifestSchema } from '@campus-nav/core';
+import { CampusManifestSchema, guidanceTable } from '@campus-nav/core';
 import { LINK_CAMPUS } from '../data/campusLink';
 import { MANIFEST_URL, MAPS_BASE, MAP_CACHE, MAP_CONFIGURED, campus, mapProblem, mapSource, type MapSource } from '../data/floor';
 import { navigate } from '../router';
@@ -129,6 +129,7 @@ export default function DevInfo() {
         <Row label="Service worker" value={worker} testId="info-worker" />
         {sampleFlag && <Row label="Test setting" value="campus-nav:use-sample is on: this phone always shows the sample (cleared below)" bad />}
       </dl>
+      <Guidance />
       <div className="mt-4 grid gap-2">
         <button
           type="button"
@@ -146,5 +147,47 @@ export default function DevInfo() {
         </button>
       </div>
     </main>
+  );
+}
+
+const FROM = { floor: 'set on the floor', building: 'from the building', campus: 'from the campus', none: 'not in this map (off)' } as const;
+
+/** AR and Camera guide in effect on each floor of the map on screen, and which level decided it. */
+function Guidance() {
+  if (mapSource === 'missing') return null;
+  const rows = guidanceTable(campus.manifest);
+  const name = (floorId: string) => {
+    for (const b of campus.manifest.buildings) for (const f of b.floors) if (f.id === floorId) return `${b.name} · ${f.label}`;
+    return 'Outdoors';
+  };
+  const cell = (r: { on: boolean; source: keyof typeof FROM }) => (
+    <td className="py-1 pr-2 align-top">
+      <span className={r.on ? 'font-semibold text-[var(--ui-primary)]' : 'text-[var(--ui-muted)]'}>{r.on ? 'On' : 'Off'}</span>
+      <span className="block text-xs text-[var(--ui-muted)]">{FROM[r.source]}</span>
+    </td>
+  );
+  return (
+    <section className="mt-4" data-testid="info-guidance">
+      <h2 className="font-bold">Guidance modes in effect</h2>
+      <p className="text-sm text-[var(--ui-muted)]">{campus.manifest.guidance ? 'Set in the Studio (Campus tab), sent with Publish.' : 'This map has no guidance settings: AR and the Camera guide are off everywhere.'}</p>
+      <table className="mt-2 w-full text-left text-sm">
+        <thead>
+          <tr className="text-[var(--ui-muted)]">
+            <th className="py-1 pr-2 font-semibold">Floor</th>
+            <th className="py-1 pr-2 font-semibold">AR</th>
+            <th className="py-1 pr-2 font-semibold">Camera guide</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.floorId} className="border-t border-[var(--ui-border)]" data-testid={`info-guidance-${r.floorId}`} data-ar={r.ar.on} data-camera={r.camera.on}>
+              <td className="py-1 pr-2 align-top">{name(r.floorId)}</td>
+              {cell(r.ar)}
+              {cell(r.camera)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }

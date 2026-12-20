@@ -17,7 +17,13 @@ import {
   defaultPresets,
   distanceToStepEnd,
   findSticker,
+  gpsGuideFix,
+  gpsLink,
+  guidanceForFloor,
   headingFacingSticker,
+  StraightWalk,
+  type CameraFix,
+  type CorridorSnap,
   nodeKey,
   planJourney,
   pointAtDistance,
@@ -49,7 +55,8 @@ import { useStickerLookup } from './hooks/useStickerLookup';
 import { useNavEngine } from './nav/useNavEngine';
 import { useDeviceHeading } from './nav/useDeviceHeading';
 import { motionNeedsPermission, requestMotionPermission, useAutoTracking } from './nav/useAutoTracking';
-import { isArSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
+import { isArSupported, isCameraSupported, loadNavMode, saveNavMode, type NavMode } from './nav/modes';
+import { usePhoneTilt } from './nav/usePhoneTilt';
 import { loadArView, startArSession, type XRSessionLike } from './nav/ar';
 import { navigate, pathFor, useScreen } from './router';
 import { logEvent } from './data/events';
@@ -70,6 +77,7 @@ const DevRecord = lazy(() => import('./screens/DevRecord'));
 const DevInfo = lazy(() => import('./screens/DevInfo'));
 const MapMissing = lazy(() => import('./screens/MapMissing')); // a campus is set but its map is not published / not reachable
 const Survey = lazy(() => import('./ar/Survey')); // AR + three.js: only downloaded when opened
+const CameraGuide = lazy(() => import('./camera/CameraGuide')); // the Camera guide + QR reading: only when used
 
 /** AR lines up at the sticker you scanned while you're still this close to it (meters along the route). */
 const AR_AT_STICKER_M = 3;
@@ -198,8 +206,11 @@ function Viewer() {
   const [ar, setAr] = useState<{ session: XRSessionLike; anchor: QrRecord } | null>(null);
   const [ArView, setArView] = useState<ComponentType<Parameters<typeof import('./ar/ArExperience').default>[0]> | null>(null);
   const [arStarting, setArStarting] = useState(false);
+  const [arLost, setArLost] = useState(false); // AR tracking lost: the Camera guide stands in until it's back
+  const [cameraOverride, setCameraOverride] = useState<'camera' | 'map' | null>(null); // "Map" / "Show camera" taps
   const arRootRef = useRef<HTMLDivElement>(null);
   const scanAfterAr = useRef(false);
+  const arUnavailable = useRef(false); // AR ended because the next floor has it off
   const [toast, setToast] = useState<string | null>(null);
   const [stepFree, setStepFree] = useState(loadStepFree);
   const [viewFloor, setViewFloor] = useState<string | null>(null); // a floor picked by hand
@@ -314,7 +325,7 @@ function Viewer() {
   const gps = useGpsDot(campus.manifest.gps?.controlPoints, gpsOn && outdoorShown && !PREVIEW);
 
   // Facing mode: phone sensors (only running while Facing is chosen).
-  const sensors = useDeviceHeading(camera.mode === 'facing');
+  const sensors = useDeviceHeading(camera.mode === 'facing' || mode === 'camera' || arLost);
   const facingAvailable = sensors.status !== 'unsupported' && sensors.status !== 'denied' && sensors.status !== 'no-data';
   const effectiveCamera: CameraMode = camera.mode === 'facing' && sensors.status !== 'active' ? 'heading' : camera.mode; // fallback: Route-up
 
@@ -337,14 +348,17 @@ function Viewer() {
     if (track) sensors.filter.assumeRouteDirection(pointAtDistance(track, 0).headingDeg);
   }, [track, sensors.filter]);
 
-  // Walking along a known corridor straightens out gyro drift.
+  // Walking straight along a known corridor straightens out gyro drift (Facing, Camera guide, AR fallback).
+  const straight = useMemo(() => new StraightWalk(), []);
   useEffect(() => {
-    return engine.subscribe(({ distance, dt }) => {
+    return engine.subscribe(({ distance, dt, now }) => {
       const t = engine.state.track;
-      if (!t || camera.mode !== 'facing' || sensors.status !== 'active' || !sensors.isWalking()) return;
+      if (!t || (camera.mode !== 'facing' && mode !== 'camera' && !arLost) || sensors.status !== 'active') return;
+      if (sensors.filter.heading !== null) straight.add(now / 1000, sensors.filter.heading);
+      if (!sensors.isWalking() || !straight.isStraight(now / 1000)) return;
       sensors.filter.alignToCorridor(pointAtDistance(t, distance).headingDeg, dt);
     });
-  }, [engine, camera.mode, sensors]);
+  }, [engine, camera.mode, mode, arLost, sensors, straight]);
 
   useEffect(() => {
     engine.state.speedFactor = PREVIEW ? DEMO_SPEED : speed;
@@ -392,8 +406,26 @@ function Viewer() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  // AR remembered from a phone that supports it, opened on one that doesn't → Walk.
-  const activeMode: NavMode = mode === 'ar' && !arSupported ? 'walk' : mode;
+  // Which camera guidance the floor you're on offers (set in the Studio; older maps: none).
+  const guideFloorId = youFloor ?? here?.floorId ?? start?.floorId ?? shownFloorId;
+  const floorGuidance = useMemo(() => guidanceForFloor(campus.manifest, guideFloorId), [guideFloorId]);
+  const cameraSupported = useMemo(() => isCameraSupported(), []);
+  const arAvailable = arSupported && floorGuidance.ar && !PREVIEW;
+  const cameraAvailable = cameraSupported && floorGuidance.camera && !PREVIEW;
+  // AR remembered from a phone that supports it, opened on one that doesn't (or a floor without it) → Walk.
+  const activeMode: NavMode = (mode === 'ar' && !arAvailable) || (mode === 'camera' && !cameraAvailable) ? 'walk' : mode;
+
+  // Walking onto a floor where the Camera guide is off: back to the map (Auto keeps counting steps), saying why.
+  const guideFloorBefore = useRef<string | null>(null);
+  useEffect(() => {
+    const before = guideFloorBefore.current;
+    guideFloorBefore.current = guideFloorId;
+    if (!nav || before === null || before === guideFloorId) return;
+    if (mode === 'camera' && cameraSupported && !floorGuidance.camera) {
+      setMode('auto');
+      setToast('Camera guidance isn’t available on this floor');
+    }
+  }, [guideFloorId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // AR: download the AR view (three.js) as soon as AR is chosen, so it's ready by the tap on Start.
   useEffect(() => {
@@ -416,6 +448,12 @@ function Viewer() {
           session.removeEventListener('end', onEnd);
           root.style.display = 'none';
           setAr(null);
+          setArLost(false);
+          if (arUnavailable.current) {
+            arUnavailable.current = false;
+            setMode('auto');
+            setToast('AR isn’t available on this floor');
+          }
           if (scanAfterAr.current) {
             scanAfterAr.current = false;
             setScanFor('lost');
@@ -434,15 +472,44 @@ function Viewer() {
   };
 
   // Auto: the motion sensors move the marker (only while Auto is chosen; AR would track itself).
-  const auto = useAutoTracking(activeMode === 'auto' && !PREVIEW && !ar, engine, track);
+  const auto = useAutoTracking((activeMode === 'auto' || activeMode === 'camera' || arLost) && !PREVIEW && (!ar || arLost), engine, track);
+
+  // Camera guide: shown while the phone is held up (or after "Show camera"), the map when it's lowered.
+  const cameraMode = activeMode === 'camera' && !!nav && !PREVIEW;
+  const tilt = usePhoneTilt(cameraMode || arLost);
+  useEffect(() => setCameraOverride(null), [tilt.raised, cameraMode]);
+  const cameraShown = cameraMode && (cameraOverride ? cameraOverride === 'camera' : display.raiseToView ? tilt.raised : true);
+  const lastReroute = useRef(0);
+  /** A sticker in view corrected the position: jump Auto's tracker there (it learns the step length) and set the heading. */
+  const onCameraFix = useCallback(
+    (fix: CameraFix, snap: CorridorSnap) => {
+      auto.scannedAt(snap.distance);
+      sensors.filter.anchorToHeading(fix.headingDeg, 0.8);
+    },
+    [auto, sensors.filter],
+  );
+  // Outdoors with GPS points: GPS and the compass place the Camera guide roughly; the entrance sticker locks it.
+  const guideOutdoors = cameraMode && guideFloorId === 'outdoor' && !!campus.manifest.gps;
+  const guideGps = useGpsDot(campus.manifest.gps?.controlPoints, guideOutdoors);
+  const gpsNorth = useMemo(() => {
+    const r = campus.manifest.gps ? gpsLink(campus.manifest.gps.controlPoints) : null;
+    return r?.ok ? r.link.northDeg : 0;
+  }, []);
+  useEffect(() => {
+    if (!guideOutdoors || guideGps.status !== 'on' || !track) return;
+    const fix = gpsGuideFix(track, engine.state.distance, guideGps, sensors.filter.compassDeg, gpsNorth);
+    if (!fix) return;
+    if (Math.abs(fix.distance - engine.state.distance) > 0.01) engine.state.setDistance(fix.distance);
+    if (fix.headingDeg !== null && sensors.filter.source !== 'sticker') sensors.filter.anchorToHeading(fix.headingDeg, 0.3);
+  }, [guideGps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const changeMode = (m: NavMode) => {
     engine.state.stopHold();
     const use = (mm: NavMode) => (setMode(mm), saveNavMode(mm));
-    if (m === 'auto' && motionNeedsPermission()) {
+    if ((m === 'auto' || m === 'camera') && motionNeedsPermission()) {
       // iPhone: ask from this tap; no → Steps.
       void requestMotionPermission().then((ok) => {
-        if (ok) return use('auto');
+        if (ok) return use(m);
         use('steps');
         setToast('Motion sensors are off for this site, so Steps is on instead');
       });
@@ -453,10 +520,11 @@ function Viewer() {
 
   // No motion data (no sensors, or access refused) → back to Steps, saying why.
   useEffect(() => {
-    if (activeMode !== 'auto' || (auto.status !== 'denied' && auto.status !== 'no-data')) return;
+    if ((activeMode !== 'auto' && activeMode !== 'camera') || (auto.status !== 'denied' && auto.status !== 'no-data')) return;
     setMode('steps');
     saveNavMode('steps');
-    setToast(auto.status === 'denied' ? 'Motion sensors are off for this site, so Steps is on instead' : 'This phone has no motion sensors for Auto, so Steps is on instead');
+    const what = activeMode === 'camera' ? 'the Camera guide' : 'Auto';
+    setToast(auto.status === 'denied' ? 'Motion sensors are off for this site, so Steps is on instead' : `This phone has no motion sensors for ${what}, so Steps is on instead`);
   }, [activeMode, auto.status]);
 
   const changeCamera = (next: { mode: CameraMode; threeD: boolean }) => {
@@ -718,7 +786,8 @@ function Viewer() {
         steps={nav.steps}
         ui={ui}
         mode={activeMode}
-        arSupported={arSupported}
+        arSupported={arAvailable}
+        cameraSupported={cameraAvailable}
         onModeChange={changeMode}
         speed={speed}
         onSpeedChange={setSpeed}
@@ -749,6 +818,7 @@ function Viewer() {
         stepFree={stepFree}
         onStepFree={hasSteps ? changeStepFree : undefined}
         ar={{ stickerLabel: start?.kind === 'qr' && ui.atStart ? start.qr.label : null, starting: arStarting, onStart: startAr }}
+        cameraGuide={{ raiseToView: display.raiseToView, onShow: () => setCameraOverride('camera') }}
         detours={nav.detours.map((c) => ({ id: c.id, reason: c.reason, until: untilText(c, clock) }))}
         {...(voices?.length && !PREVIEW ? { voice: { on: display.voice, onToggle: () => setDisplay({ voice: !display.voice }) } } : {})}
         {...(progress && tour
@@ -974,6 +1044,36 @@ function Viewer() {
         </p>
       )}
 
+      {/* Camera guide: the camera picture with the route on the floor ahead, while the phone is held up */}
+      {cameraShown && track && (
+        <Suspense fallback={<div className="fixed inset-0 z-[2400] bg-black" />}>
+          <CameraGuide
+            track={track}
+            engine={engine}
+            campus={campus}
+            theme={theme}
+            heading={() => sensors.filter.heading}
+            tilt={tilt.read}
+            isWalking={sensors.isWalking}
+            onStickerFix={onCameraFix}
+            onOtherSticker={(id) => {
+              // A sticker of this floor in view, but you're not on the route: route again from it (at most every 10 s).
+              if (!toId || Date.now() - lastReroute.current < 10_000) return;
+              lastReroute.current = Date.now();
+              anchorToSticker(id);
+              setToast('You’re off the route — finding the way from this sticker');
+              navigate({ name: 'nav', from: `qr:${id}`, to: toId }, true);
+            }}
+            onShowMap={() => setCameraOverride('map')}
+            onExit={() => (setMode('auto'), saveNavMode('auto'))}
+            onCameraFailed={(why) => {
+              setMode('auto');
+              setToast(why === 'denied' ? 'The camera is off for this site, so the map is shown instead' : 'The camera couldn’t start, so the map is shown instead');
+            }}
+          />
+        </Suspense>
+      )}
+
       {/* AR: the camera view with this on top (WebXR DOM overlay); hidden until a session runs */}
       <div ref={arRootRef} style={{ display: 'none' }} className="fixed inset-0 z-[3000]" data-testid="ar-root">
         {ar && ArView && track && (
@@ -987,7 +1087,21 @@ function Viewer() {
             onScan={() => {
               scanAfterAr.current = true;
             }}
+            arAllowedOn={(floorId) => guidanceForFloor(campus.manifest, floorId).ar}
+            onArUnavailable={() => {
+              arUnavailable.current = true;
+              void ar.session.end().catch(() => {});
+            }}
+            onTrackingLost={(lost, headingDeg) => {
+              if (lost && headingDeg !== null) sensors.filter.anchorToHeading(headingDeg);
+              setArLost(lost);
+            }}
           />
+        )}
+        {ar && arLost && track && (
+          <Suspense fallback={null}>
+            <CameraGuide overlayOnly track={track} engine={engine} campus={campus} theme={theme} heading={() => sensors.filter.heading} tilt={tilt.read} isWalking={sensors.isWalking} onStickerFix={onCameraFix} />
+          </Suspense>
         )}
       </div>
 

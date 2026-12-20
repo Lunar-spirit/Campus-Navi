@@ -113,6 +113,7 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
             </div>
           </fieldset>
         )}
+        {toggleRow('Raise for camera', 'Camera guide: hold the phone up to see the path through the camera, lower it to see the map.', d.raiseToView, (on) => setDisplay({ raiseToView: on }), 'raise')}
         <button type="button" className={`${primaryButton} mt-3 w-full`} onClick={onClose}>
           Done
         </button>

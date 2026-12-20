@@ -5,6 +5,11 @@
 // pauses until you confirm the floor and line up again at a sticker there. Lining up again at any
 // sticker logs how far the AR position had drifted.
 //
+// With raw camera access, a sticker the camera reads re-anchors the line-up silently (position and
+// facing from the code's four corners and printed size). When tracking is lost for a while it hands
+// over to the Camera guide (onTrackingLost) and takes back over on the same step once it recovers.
+// Walking onto a floor where AR is turned off ends AR (onArUnavailable).
+//
 // Also runs the /survey tool (survey prop): walk with the phone and mark real positions for the Studio.
 //
 // Loaded only when AR starts (with three.js), never precached for offline use.
@@ -24,7 +29,13 @@ import {
   nearestSticker,
   pointAtDistance,
   qrCameraPosition,
+  reanchorFromSticker,
   refineWithSticker,
+  stickerInXr,
+  stickerPoseFromCorners,
+  fixQuality,
+  xrBearingDeg,
+  xrBearingToMap,
   stepAtDistance,
   distanceToStepEnd,
   upcomingText,
@@ -65,6 +76,9 @@ interface Props {
   nav?: { track: RouteTrack; engine: NavEngine };
   survey?: { onDone: (result: SurveyResult) => void };
   onScan: () => void; // leave AR and scan a sticker
+  arAllowedOn?: (floorId: string) => boolean; // AR turned on for this floor (guidance settings)
+  onArUnavailable?: () => void; // the route reached a floor where AR is off
+  onTrackingLost?: (lost: boolean, headingDeg: number | null) => void; // hand over to the Camera guide and back
 }
 
 interface Ui {
@@ -72,6 +86,7 @@ interface Ui {
   sticker: QrRecord;
   hasFloor: boolean;
   tracking: boolean;
+  lost: boolean;
   offRoute: boolean;
   distance: number;
   marks: number;
@@ -83,9 +98,10 @@ const REALIGN_WITHIN_M = 8; // "Line up again" offers the sticker nearest to you
 const NEXT_STICKER_WITHIN_M = 20; // after stairs: a sticker this near the route on the new floor
 const ARRIVED_WITHIN_M = 1.5;
 const UI_EVERY_S = 0.2;
+const LOST_AFTER_S = 2; // tracking this long without a steady floor → Camera guide until it's back
 
-export default function ArExperience({ session, campus, theme, reducedMotion, anchor, nav, survey, onScan }: Props) {
-  const [ui, setUi] = useState<Ui>({ phase: 'starting', sticker: anchor, hasFloor: false, tracking: false, offRoute: false, distance: nav?.engine.state.distance ?? 0, marks: 0, note: null, error: null });
+export default function ArExperience({ session, campus, theme, reducedMotion, anchor, nav, survey, onScan, arAllowedOn, onArUnavailable, onTrackingLost }: Props) {
+  const [ui, setUi] = useState<Ui>({ phase: 'starting', sticker: anchor, hasFloor: false, tracking: false, lost: false, offRoute: false, distance: nav?.engine.state.distance ?? 0, marks: 0, note: null, error: null });
   const [label, setLabel] = useState('');
   const runnerRef = useRef<ArRunner | null>(null);
   // Everything the per-frame code needs, without re-rendering React every frame.
@@ -99,6 +115,9 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
     realigning: false,
     follower: nav ? new ArFollower(nav.track, nav.engine.state.distance) : null,
     gate: new ArTrackingGate(),
+    badSince: null as number | null,
+    lost: false,
+    headingDeg: null as number | null, // the camera's facing on the map (for the Camera guide's compass)
     itemsAt: NaN,
     shown: true,
     offRoute: false,
@@ -119,7 +138,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
 
   const sync = (patch: Partial<Ui> = {}) => {
     const s = live.current;
-    setUi((u) => ({ ...u, phase: s.phase, sticker: s.sticker, hasFloor: !!s.hit, tracking: s.gate.good, offRoute: s.offRoute, distance: s.follower?.distance ?? u.distance, marks: s.points.length, ...patch }));
+    setUi((u) => ({ ...u, phase: s.phase, sticker: s.sticker, hasFloor: !!s.hit, tracking: s.gate.good, lost: s.lost, offRoute: s.offRoute, distance: s.follower?.distance ?? u.distance, marks: s.points.length, ...patch }));
   };
 
   const setPhase = (phase: Phase, patch: Partial<Ui> = {}) => {
@@ -188,7 +207,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
     // A tap on the camera picture does the main action (also when the phone has no DOM overlay).
     const onSelect = () => primary();
     (session as unknown as XRSession).addEventListener('select', onSelect);
-    if (import.meta.env.DEV) (window as unknown as { __ar: unknown }).__ar = { runner, live: live.current, primary, mapToXr, xrToMap, mapBearingToXr, pointAtDistance };
+    if (import.meta.env.DEV) (window as unknown as { __ar: unknown }).__ar = { runner, live: live.current, primary, onQr: (q: ArQrSighting) => onQr(q), mapToXr, xrToMap, mapBearingToXr, pointAtDistance };
     return () => {
       alive = false;
       (session as unknown as XRSession).removeEventListener('select', onSelect);
@@ -207,6 +226,27 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
       runnerRef.current?.setArrowsShown(good);
     }
     const al = s.alignment;
+    if (al && f.pose && good) s.headingDeg = xrBearingToMap(al, xrBearingDeg({ x: f.pose.forward.x, z: f.pose.forward.z }));
+    // Lost for a while while following the route → the Camera guide takes over; back on the same step.
+    if (nav && s.follower && s.phase === 'nav') {
+      if (good) {
+        s.badSince = null;
+        if (s.lost) {
+          s.lost = false;
+          s.follower.setDistance(nav.engine.state.distance); // the Camera guide moved on meanwhile
+          s.lastMap = null;
+          onTrackingLost?.(false, null);
+          sync({ note: 'AR found the floor again' });
+        }
+      } else {
+        s.badSince ??= f.timeS;
+        if (!s.lost && f.timeS - s.badSince >= LOST_AFTER_S) {
+          s.lost = true;
+          onTrackingLost?.(true, s.headingDeg);
+          sync();
+        }
+      }
+    }
     if (al && f.pose && good) {
       const here = xrToMap(al, { x: f.pose.at.x, z: f.pose.at.z });
       if (s.lastMap) s.walkedM += distance(s.lastMap, here);
@@ -236,21 +276,34 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
     if (!al || (s.phase !== 'nav' && s.phase !== 'survey')) return;
     const id = stickerIdFromScan(q.text);
     const sticker = id ? findSticker(campus, id) : null;
-    if (!sticker || sticker.floorId !== al.floorId) return;
+    if (!sticker || sticker.floorId !== al.floorId || s.lost) return;
+    const now = performance.now();
+    const logDrift = (positionM: number, headingDeg: number) => {
+      if ((s.qrLogged.get(sticker.shortId) ?? -Infinity) >= now - 10_000) return;
+      s.qrLogged.set(sticker.shortId, now);
+      const drift: ArDrift = { stickerId: sticker.shortId, positionM: Math.round(positionM * 100) / 100, headingDeg: Math.round(headingDeg * 10) / 10 };
+      s.drift.push(drift);
+      logArDrift({ ...drift, at: new Date().toISOString(), walkedM: Math.round(s.walkedM * 10) / 10, source: 'qr' });
+      s.walkedM = 0;
+    };
+    // The whole pose from the code's corners: where the sticker is and which way it faces.
+    const pose = stickerPoseFromCorners(q.corners, q.intrinsics, sticker.sizeMm);
+    if (pose && fixQuality(pose).ok) {
+      const r = reanchorFromSticker(al, sticker, stickerInXr(pose, q.cameraMatrix));
+      if (r.accepted) {
+        logDrift(r.positionM, r.headingDeg);
+        setAlignment(r.alignment);
+        if (r.positionM > 0.5 || Math.abs(r.headingDeg) > 5) sync({ note: `Position checked at sticker ${sticker.label}` });
+      }
+      return;
+    }
     const cam = qrCameraPosition(q.corners, q.intrinsics, sticker.sizeMm);
     if (!cam) return;
     const w = applyMatrix(q.cameraMatrix, cam);
     const measured = { x: w.x, z: w.z };
     const offM = distance(xrToMap(al, measured), sticker);
     if (offM > 5) return; // misread, or a different sticker with the same code nearby
-    const now = performance.now();
-    if ((s.qrLogged.get(sticker.shortId) ?? -Infinity) < now - 10_000) {
-      s.qrLogged.set(sticker.shortId, now);
-      const drift: ArDrift = { stickerId: sticker.shortId, positionM: Math.round(offM * 100) / 100, headingDeg: 0 };
-      s.drift.push(drift);
-      logArDrift({ ...drift, at: new Date().toISOString(), walkedM: Math.round(s.walkedM * 10) / 10, source: 'qr' });
-      s.walkedM = 0;
-    }
+    logDrift(offM, 0);
     setAlignment(refineWithSticker(al, sticker, measured, 0.5));
   }
 
@@ -277,6 +330,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
     s.follower.setDistance(after);
     nav.engine.state.setDistance(after);
     const floorId = floorAtDistance(t, after);
+    if (arAllowedOn && !arAllowedOn(floorId)) return onArUnavailable?.();
     const floor = campus.floors.get(floorId);
     const at = pointAtDistance(t, after);
     const next = floor ? nearestSticker(floor, at, NEXT_STICKER_WITHIN_M) : null;
@@ -337,7 +391,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
   const btn = 'min-h-12 rounded-full px-5 text-base font-semibold shadow-[var(--ui-shadow)]';
   const primaryBtn = `${btn} bg-[var(--ui-primary)] text-[var(--ui-primary-text)]`;
   const secondaryBtn = `${btn} bg-[var(--ui-sheet)] text-[var(--ui-text)]`;
-  const status = (ui.phase === 'nav' || ui.phase === 'survey') && !ui.tracking ? 'Move the phone slowly so it can see the floor — arrows are paused' : ui.phase === 'nav' && ui.offRoute ? 'You seem to be off the route. Line up at a sticker to check.' : null;
+  const status = ui.lost ? 'Camera guide until AR finds the floor again — keep the phone up and move it slowly' : (ui.phase === 'nav' || ui.phase === 'survey') && !ui.tracking ? 'Move the phone slowly so it can see the floor — arrows are paused' : ui.phase === 'nav' && ui.offRoute ? 'You seem to be off the route. Line up at a sticker to check.' : null;
 
   return (
     <div
