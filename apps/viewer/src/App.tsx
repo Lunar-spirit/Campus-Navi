@@ -64,6 +64,7 @@ import { RepeatFilter } from '@campus-nav/core';
 import DisplaySettings, { DisplayIcon } from './components/DisplaySettings';
 import { ExitsScreen, TourScreen, ToursScreen } from './screens/Extras';
 import { getDisplay, setDisplay, subscribeDisplay } from './data/display';
+import { dismissThemeNote, getThemeNote, subscribeViewerTheme } from './data/viewerTheme';
 import { useVoices } from './hooks/useVoices';
 import { spokenStep } from './components/NavSheet';
 
@@ -219,6 +220,7 @@ function Viewer() {
   const mapStatus = useSyncExternalStore(subscribeMapStatus, getMapStatus);
   const display = useSyncExternalStore(subscribeDisplay, getDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const themeNote = useSyncExternalStore(subscribeViewerTheme, getThemeNote); // a picked look this map no longer offers
   const voices = useVoices(campus.manifest.language);
   const phoneReducesMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
@@ -989,6 +991,14 @@ function Viewer() {
           <span className="flex-1">New map available</span>
           <button type="button" className="min-h-9 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={() => location.reload()}>
             Update
+          </button>
+        </div>
+      )}
+      {themeNote && !PREVIEW && mapStatus.updateVersion === null && (
+        <div role="status" className="absolute inset-x-3 z-[1100] flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-2 text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ top: padTop + 4 }} data-testid="theme-note">
+          <span className="flex-1">{themeNote}</span>
+          <button type="button" className="min-h-9 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={dismissThemeNote}>
+            OK
           </button>
         </div>
       )}

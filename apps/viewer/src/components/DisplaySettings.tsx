@@ -1,7 +1,11 @@
-// DisplaySettings.tsx — "Display & accessibility": high contrast, text size, reduced motion and voice
-// guidance, kept on this phone. A modal dialog: focus moves in, Escape or Done closes it.
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+// DisplaySettings.tsx — "Display & accessibility": the look (a grid of the looks this campus offers, with
+// thumbnails), high contrast, text size, reduced motion and voice guidance, kept on this phone. A modal
+// dialog: focus moves in, Escape or Done closes it.
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { AUTO_THEME, offeredThemes, themeThumbnailUrl, viewerLook } from '@campus-nav/core';
 import { getDisplay, setDisplay, subscribeDisplay, type TextSize } from '../data/display';
+import { theme as campusTheme } from '../data/floor';
+import { campusSettings, chooseTheme, getPickedTheme, subscribeViewerTheme } from '../data/viewerTheme';
 import type { VoiceChoice } from '../hooks/useVoices';
 import { primaryButton } from './Sheet';
 
@@ -19,6 +23,12 @@ const SIZES: Array<{ id: TextSize; label: string }> = [
 
 export default function DisplaySettings({ onClose, voices, phoneReducesMotion }: Props) {
   const d = useSyncExternalStore(subscribeDisplay, getDisplay);
+  const picked = useSyncExternalStore(subscribeViewerTheme, getPickedTheme);
+  const settings = campusSettings();
+  const offered = settings ? offeredThemes(settings, campusTheme) : []; // none: an older map offers only its own look
+  const pair = settings?.followPhone && offered.some((o) => o.id === settings.followPhone!.light) && offered.some((o) => o.id === settings.followPhone!.dark) ? settings.followPhone : undefined;
+  const checkedId = picked.auto ? AUTO_THEME : picked.id;
+  const lookUrl = (id: string) => themeThumbnailUrl(viewerLook(id, campusTheme, settings));
   const first = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(document.activeElement);
   useEffect(() => {
@@ -52,7 +62,7 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
         aria-describedby={`${id}-hint`}
         disabled={disabled}
         onClick={() => onChange(!on)}
-        ref={id === 'contrast' ? first : undefined}
+        ref={id === 'contrast' && !offered.length ? first : undefined}
         className={`relative h-8 w-14 shrink-0 rounded-full border-2 disabled:opacity-40 ${on ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)]' : 'border-[var(--ui-muted)] bg-[var(--ui-surface)]'}`}
         data-testid={`switch-${id}`}
       >
@@ -60,6 +70,31 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
       </button>
     </div>
   );
+
+  /** One look in the grid: its picture and name; picking it applies at once and is kept on this phone. */
+  function themeTile(id: string, name: string, description: string, picture: ReactNode) {
+    const checked = checkedId === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        role="radio"
+        aria-checked={checked}
+        aria-label={name}
+        title={description}
+        ref={checked ? first : undefined}
+        onClick={() => chooseTheme(id)}
+        data-theme-id={id}
+        className={`grid content-start gap-1 rounded-[var(--ui-button-radius)] border-2 p-1 text-left text-xs font-semibold ${checked ? 'border-[var(--ui-primary)] bg-[var(--ui-primary-soft)] text-[var(--ui-primary)]' : 'border-[var(--ui-border)] text-[var(--ui-text)]'}`}
+      >
+        <span className="relative block aspect-[4/3] overflow-hidden rounded-[calc(var(--ui-button-radius)*0.5)]" aria-hidden>
+          {picture}
+          {checked && <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-[var(--ui-primary)] text-[11px] text-[var(--ui-primary-text)]">✓</span>}
+        </span>
+        <span className="px-0.5 pb-0.5 leading-tight">{name}</span>
+      </button>
+    );
+  }
 
   const voiceLang = d.voiceLang ?? 'en';
   return (
@@ -74,6 +109,26 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
         <h2 id="display-title" className="text-xl font-bold">
           Display & accessibility
         </h2>
+        {offered.length > 0 && (
+          <fieldset className="py-2" data-testid="theme-picker">
+            <legend className="font-semibold">Theme</legend>
+            <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+              {pair &&
+                themeTile(
+                  AUTO_THEME,
+                  'Automatic (follow phone)',
+                  'Light or dark, the same as your phone.',
+                  <>
+                    <img src={lookUrl(pair.light)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                    <img src={lookUrl(pair.dark)} alt="" className="absolute inset-0 h-full w-full object-cover [clip-path:polygon(100%_0,100%_100%,0_100%)]" />
+                  </>,
+                )}
+              {offered.map((o) => themeTile(o.id, o.name, o.always ? `${o.description} Always available.` : o.description, <img src={lookUrl(o.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />))}
+            </div>
+            {picked.reason === 'phone-contrast' && <p className="mt-2 text-sm text-[var(--ui-muted)]">Your phone asks for more contrast, so a high-contrast look shows until you pick one.</p>}
+            {picked.reason === 'phone-scheme' && <p className="mt-2 text-sm text-[var(--ui-muted)]">Following your phone’s {picked.id === pair?.dark ? 'dark' : 'light'} setting.</p>}
+          </fieldset>
+        )}
         {toggleRow('High contrast', 'Black outlines, bold labels and a yellow route.', d.contrast, (on) => setDisplay({ contrast: on }), 'contrast')}
         <fieldset className="py-2">
           <legend className="font-semibold">Text size</legend>

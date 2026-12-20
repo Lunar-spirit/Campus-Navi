@@ -201,7 +201,7 @@ describe('looks offered on the phone', () => {
     );
   });
 
-  it('the sample campus publishes viewer theme settings that validate', () => {
+  it('the sample campus offers every look (a demo of them all) and validates', () => {
     const m = CampusManifestSchema.parse(sampleCampus);
     expect(m.viewerThemes).toBeDefined();
     expect(offeredThemeIds(m.viewerThemes).length).toBeGreaterThan(ALWAYS_OFFERED.length);

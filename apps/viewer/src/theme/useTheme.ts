@@ -1,25 +1,34 @@
-// useTheme — the current look: the campus theme (re-rendering when the Design Studio preview changes it)
-// with this visitor's display choices (high contrast, text size) applied.
+// useTheme — the current look: the look picked for this campus (the campus look, a built-in or a custom
+// one; see data/viewerTheme.ts) with this visitor's display choices (high contrast, text size) applied.
+// The Design Studio preview always shows the theme being designed.
 import { useSyncExternalStore } from 'react';
-import type { Theme } from '@campus-nav/core';
-import { subscribeTheme, theme } from '../data/floor';
+import { viewerLook, type Theme } from '@campus-nav/core';
+import { campus, subscribeTheme, theme } from '../data/floor';
 import { getDisplay, lookFor, subscribeDisplay } from '../data/display';
+import { getPickedTheme, subscribeViewerTheme } from '../data/viewerTheme';
 import { PREVIEW } from '../preview';
 
-/** The look as it should show now (the Studio's phone preview always shows the theme as designed). */
-export function currentLook(): Theme {
-  return PREVIEW ? theme : lookFor(theme, getDisplay());
+/** The look picked for this campus, before the display choices. */
+export function pickedLook(): Theme {
+  return viewerLook(getPickedTheme().id, theme, campus.manifest.viewerThemes);
 }
 
-const subscribe = (l: () => void) => {
+/** The look as it should show now. */
+export function currentLook(): Theme {
+  return PREVIEW ? theme : lookFor(pickedLook(), getDisplay(), theme);
+}
+
+export const subscribeLook = (l: () => void) => {
   const a = subscribeTheme(l);
   const b = subscribeDisplay(l);
+  const c = subscribeViewerTheme(l);
   return () => {
     a();
     b();
+    c();
   };
 };
 
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, currentLook);
+  return useSyncExternalStore(subscribeLook, currentLook);
 }

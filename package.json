@@ -37,7 +37,9 @@
     "check:a11y": "node scripts/a11y-check.mjs",
     "check:extras": "node scripts/extras-check.mjs",
     "check:visitors": "node scripts/visitors-check.mjs",
-    "check:camera": "node scripts/camera-check.mjs && node scripts/camera-studio-check.mjs"
+    "check:camera": "node scripts/camera-check.mjs && node scripts/camera-studio-check.mjs",
+    "screenshots:themes": "node scripts/theme-shots.mjs",
+    "check:themes": "node scripts/themes-check.mjs"
   },
   "devDependencies": {
     "axe-core": "^4.14.1",

@@ -902,7 +902,7 @@ export const themePresets: ThemePreset[] = [
     extrusionOpacity: 1,
     decor: { lawn: '#e0e0e0', garden: '#d2d2d2', pillar: '#9e9e9e', parking: '#ececec', water: '#d9d9d9', stage: '#cccccc', marking: '#bdbdbd' },
     labels: { color: '#000000', halo: 'rgba(255,255,255,0.92)', weight: 700 },
-    walls: { color: '#2b2b2b', width: 2 },
+    walls: { color: '#7a7a7a', width: 2 },
     route: { color: '#000000', step: '#000000', casing: '#ffffff', flow: '#ffffff', destination: '#ffffff', destinationStroke: '#000000', width: 7, casingWidth: 12, opacity: 0.9, destinationRadius: 9 },
     marker: { color: '#4d4d4d', ring: '#ffffff', shadow: '0 0 0 1.5px #000000' },
     outdoor: { ground: '#eeeeee', path: '#ffffff', pathOutline: '#9a9a9a', building: '#d6d6d6', buildingOutline: '#4d4d4d', gps: '#4d4d4d' },

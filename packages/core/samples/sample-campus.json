@@ -292,10 +292,21 @@
   "viewerThemes": {
     "allowed": [
       "campus",
+      "light",
+      "dark",
+      "high-contrast",
+      "high-contrast-dark",
+      "pastel",
+      "game",
+      "minimal",
+      "blueprint",
+      "night",
+      "sepia",
       "ocean",
       "forest",
       "sunset",
-      "sepia"
+      "mono",
+      "colour-blind"
     ],
     "default": "campus",
     "keepBrand": false,

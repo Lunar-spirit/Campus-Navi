@@ -153,6 +153,20 @@ html {
   }
 }
 
+/* A newly picked look: colours glide for a moment (main.tsx adds the class unless motion is reduced). */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color 0.35s ease,
+    color 0.35s ease,
+    border-color 0.35s ease,
+    fill 0.35s ease,
+    stroke 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
+
 /* ---------- Printable stickers (/dev/qr) ---------- */
 @media print {
   .no-print {

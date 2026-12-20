@@ -4,6 +4,6 @@ dist
 .env.local
 .env*.txt
 *.log
-screenshots
+/screenshots
 test-results
 .wrangler

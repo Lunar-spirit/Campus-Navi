@@ -2,6 +2,8 @@
 // Steps: upload plan → calibrate → rooms → paths → doors → landmarks → check → route test → export.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import DesignPanel from './design/DesignPanel';
+import ViewerThemesPanel from './design/ViewerThemesPanel';
+import EditingLookBar from './design/EditingLookBar';
 import PhonePreview from './design/PhonePreview';
 import { sendThemeToPreview } from './design/previewChannel';
 import {
@@ -62,6 +64,14 @@ import {
   type Point,
   type StudioDoc,
   type Theme,
+  CAMPUS_THEME,
+  docViewerThemes,
+  themeOffered,
+  deleteCustomTheme,
+  duplicateTheme,
+  renameCustomTheme,
+  setCustomThemeLook,
+  studioThemeLook,
 } from '@campus-nav/core';
 import StudioMap, { type Context, type DecorKind, type Selection, type Tool } from './map/StudioMap';
 import { DecorToolOptions, GridBar } from './panels/DecorPanel';
@@ -241,12 +251,30 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     [allowed],
   );
   const theme = doc.theme ?? defaultTheme;
+  // The look the Design controls change: the campus look, or one of the campus's custom looks for visitors.
+  const [editingLook, setEditingLook] = useState<string>(CAMPUS_THEME);
+  const customLook = editingLook === CAMPUS_THEME ? null : studioThemeLook(doc, editingLook);
+  const designTheme = customLook ?? theme;
+  useEffect(() => {
+    if (editingLook !== CAMPUS_THEME && !customLook) setEditingLook(CAMPUS_THEME); // deleted, or undone
+  }, [editingLook, customLook]);
   const editTheme = useCallback(
     (next: Theme, mergeKey?: string) => {
-      if (edit({ ...history.present, theme: next }, mergeKey && `theme:${mergeKey}`)) sendThemeToPreview(next);
+      const present = history.present;
+      const changed =
+        editingLook === CAMPUS_THEME
+          ? edit({ ...present, theme: next }, mergeKey && `theme:${mergeKey}`)
+          : edit(setCustomThemeLook(present, editingLook, next), mergeKey && `look:${editingLook}:${mergeKey}`);
+      if (changed) sendThemeToPreview(next);
     },
-    [history.present, edit],
+    [history.present, edit, editingLook],
   );
+  const pickLook = (id: string) => {
+    setEditingLook(id);
+    const look = id === CAMPUS_THEME ? theme : studioThemeLook(doc, id);
+    if (look) sendThemeToPreview(look);
+  };
+  const viewerThemesLocked = team.active && !can(team.campus, 'publisher') ? 'Only owners and publishers can change which looks visitors may pick. You can still copy and edit looks.' : null;
   const setMode = (m: Mode) => {
     setModeState(m);
     try {
@@ -517,10 +545,38 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
       {mode === 'design' ? (
         <div className="grid min-h-0 grid-cols-[1fr_420px]">
           <main className="min-h-0">
-            <PhonePreview doc={doc} theme={theme} />
+            <PhonePreview doc={doc} theme={designTheme} />
           </main>
           <aside className="min-h-0 overflow-y-auto border-l border-slate-200 bg-white p-4" aria-label="Design">
-            <DesignPanel theme={theme} usedTypes={usedTypes} usedDecor={usedDecor} onChange={editTheme} onSendToPhone={import.meta.env.DEV ? () => void sendToPhone() : undefined} sendStatus={sendStatus} />
+            <details open className="mb-5 rounded-lg border border-slate-200 p-3 open:pb-4" data-testid="viewer-themes-box">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">Themes for viewers</summary>
+              <div className="mt-2">
+                <ViewerThemesPanel
+                  doc={doc}
+                  campusTheme={theme}
+                  onEdit={(d) => edit(d)}
+                  locked={viewerThemesLocked}
+                  editing={editingLook}
+                  onEditLook={pickLook}
+                  onDuplicate={(id) => {
+                    const r = duplicateTheme(doc, id);
+                    if (r.id && edit(r.doc)) pickLook(r.id);
+                  }}
+                />
+              </div>
+            </details>
+            <EditingLookBar
+              name={editingLook === CAMPUS_THEME ? 'Campus look' : (customLook?.name ?? '')}
+              custom={editingLook !== CAMPUS_THEME}
+              onRename={(name) => edit(renameCustomTheme(doc, editingLook, name), `rename:${editingLook}`)}
+              onDelete={() => {
+                edit(deleteCustomTheme(doc, editingLook));
+                pickLook(CAMPUS_THEME);
+              }}
+              onBack={() => pickLook(CAMPUS_THEME)}
+              deleteBlocked={viewerThemesLocked && themeOffered(docViewerThemes(doc), editingLook) ? 'Visitors may pick this look: an owner or publisher must stop offering it first.' : null}
+            />
+            <DesignPanel theme={designTheme} usedTypes={usedTypes} usedDecor={usedDecor} onChange={editTheme} onSendToPhone={import.meta.env.DEV ? () => void sendToPhone() : undefined} sendStatus={sendStatus} />
           </aside>
         </div>
       ) : (

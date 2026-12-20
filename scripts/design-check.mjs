@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 const STUDIO = process.env.STUDIO_URL ?? 'http://localhost:5174/';
 const VIEWER = process.env.VIEWER_URL ?? 'http://localhost:5180/';
 const MAPS = 'apps/viewer/public/maps';
-const PRESETS = ['Clean', 'Dark', 'High contrast', 'Pastel', 'Game', 'Minimal'];
+const PRESETS = ['Light', 'Dark', 'High contrast (light)', 'Pastel', 'Game', 'Minimal', 'Blueprint', 'Sepia paper', 'Colour-blind safe'];
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail: String(detail).slice(0, 400) });
 mkdirSync('screenshots', { recursive: true });
@@ -234,7 +234,7 @@ const phoneShot = async (theme, url, file, settleMs) => {
   await harness.screenshot({ path: file });
   return shown;
 };
-const slug = (n) => n.toLowerCase().replace(/ +/g, '-');
+const slug = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '');
 for (const name of PRESETS) {
   await page.getByRole('button', { name, exact: true }).click();
   await page.waitForTimeout(250);
