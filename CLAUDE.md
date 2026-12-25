@@ -83,6 +83,9 @@ detour there; `visitors-*.png`).
 turning, a sticker in view corrects the position, the Map button shows the map and stops the camera, a floor with the Camera guide off switches to the map;
 pretend WebXR phone: a sticker read re-anchors AR, lost tracking → Camera guide and back; then its own Studio 5196 / viewer 5197: switches per floor,
 sent, the button only there; `camera-*.png`).
+`npm run check:editor` (own Studio 5200: box / lasso / Shift selection, find, a wing copied to a new floor with +100 and stairs linked, routed there, floors
+dragged into another order, broken link + Fix, undo of each step, turn / flip / nudge, bulk edit, groups, lock, layers, menu, palette, measure, clipboard in a second
+tab, dragging 500+ things; `editor-*.png`).
 `npm run check:tiltmap` (own viewer 5184: tilt-down mini map in Camera guide and pretend AR; `GPU=1` = graphics card; `tiltmap-check-*.png`), `npm run
 screenshots:tiltmap [look… | all]` (5185, `tiltmap-*.png`).
 `npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed with no high contrast (note, not a block) + default + a custom look in the Studio, sent;
@@ -254,6 +257,12 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   Viewer: `data/viewerTheme.ts` (choice per campus in `campus-nav:display` `themes`, notes said in `noted`, media queries; `getShownDisplay()` =
   the choices as they apply, used by the look, `main.tsx` and reduced motion; nothing dropped before the map loads), /dev/info "Display settings in effect", `useTheme.ts` (`viewerLook` then display
   choices), the grid in `DisplaySettings.tsx`; `main.tsx` adds `theme-switching` for a 0.35 s colour transition (not with reduced motion).
+- Studio editor (step 16): pure parts in `packages/core/src/editor/`: `selection.ts` (an `Item` = kind + id; regions, by kind, find, groups, lock / hide, layers),
+  `transform.ts` (move / rotate / flip / scale with sticker bearings, snapping, align), `clipboard.ts` (copy, paste with new IDs and sticker codes, +100, same
+  staircase; pastes on the open floor), `bulk.ts`, `floors.ts` (order, heights, duplicate, move, delete), `links.ts` (`lintLinks`, `fixIssue`). `doc.arrange` (per
+  floor) and `doc.layers` are never published. Studio: `src/editing/` (`useEditing.ts` = selection + clipboard; `appCommands.ts` = the ONE list of actions read by
+  the keyboard, right-click menu, palette and shortcuts sheet: add new actions there), `panels/FloorsPanel.tsx`, `map/Overview.tsx`. `StudioMap` redraws the
+  content only on edits; selecting restyles what changed, and a drag moves one light outline and edits once on release. Clipboard: localStorage `campus-studio:clipboard`.
 - Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)

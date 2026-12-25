@@ -4,11 +4,19 @@
 // then add Floor 2 (onion skin, stairs linked automatically, a sticker) and route up to it on the phone;
 // then Floor 3 with "Stairs A" drawn once and copied to all floors, routed Floor 3 → Floor 2.
 import { chromium } from 'playwright';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const STUDIO = process.env.STUDIO_URL ?? 'http://localhost:5174/';
 const VIEWER = process.env.VIEWER_URL ?? 'http://localhost:5180/';
 const MAPS = 'apps/viewer/public/maps';
+// Keep maps someone already sent to the phone app, and put them back at the end, also when the check breaks off.
+const savedMaps = existsSync(MAPS) ? readdirSync(MAPS).map((f) => [f, readFileSync(`${MAPS}/${f}`)]) : null;
+process.on('exit', () => {
+  rmSync(MAPS, { recursive: true, force: true });
+  if (!savedMaps) return;
+  mkdirSync(MAPS, { recursive: true });
+  for (const [f, data] of savedMaps) writeFileSync(`${MAPS}/${f}`, data);
+});
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail: String(detail).slice(0, 300) });
 
@@ -434,4 +442,3 @@ await browser.close();
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : `  (${r.detail})`}`);
 if (errors.length) console.log('Page errors:\n' + errors.join('\n'));
 if (results.some((r) => !r.ok) || errors.length) process.exitCode = 1;
-void readFileSync;

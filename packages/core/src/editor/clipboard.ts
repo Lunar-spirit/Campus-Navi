@@ -132,8 +132,9 @@ export function renumberRoom(room: Room, add: number): Room {
 /** The label, or with " copy" / " copy 2" added when it is taken. */
 function freeText(text: string, taken: Set<string>): string {
   if (!taken.has(text.trim().toLowerCase())) return text;
+  const base = text.replace(/ copy( \d+)?$/, ''); // a copy of "214 copy" is "214 copy 2"
   for (let n = 1; ; n++) {
-    const t = `${text} copy${n > 1 ? ` ${n}` : ''}`;
+    const t = `${base} copy${n > 1 ? ` ${n}` : ''}`;
     if (!taken.has(t.trim().toLowerCase())) return t;
   }
 }

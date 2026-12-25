@@ -1,7 +1,7 @@
 // storage.ts — autosave. The project (JSON) goes to localStorage; the plan image (too big for that)
 // goes to IndexedDB, one per floor. Everything is wrapped so a blocked or full storage never breaks the Studio.
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import { CampusManifestSchema, FloorSchema, StudioDocSchema, batches, publishedBaseUrl, publishedPath, viewOfPublished, type ActivityEntry, type CampusManifest, type CampusView, type ExamSeat, type PublishFile, type StudioDoc, type Timetable, type EventCount } from '@campus-nav/core';
+import { ClipSchema, CampusManifestSchema, FloorSchema, StudioDocSchema, batches, publishedBaseUrl, publishedPath, viewOfPublished, type ActivityEntry, type CampusManifest, type CampusView, type Clip, type ExamSeat, type PublishFile, type StudioDoc, type Timetable, type EventCount } from '@campus-nav/core';
 
 const DOC_KEY = 'campus-studio:doc';
 const PRACTICE_KEY = 'campus-studio:practice'; // the practice floor never touches the real project
@@ -25,6 +25,25 @@ export function saveDoc(doc: StudioDoc, practice = false): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** What was copied, for every Studio tab of this browser. */
+const CLIP_KEY = 'campus-studio:clipboard';
+export function saveClip(clip: Clip): boolean {
+  try {
+    localStorage.setItem(CLIP_KEY, JSON.stringify(clip));
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function loadClip(): Clip | null {
+  try {
+    const parsed = ClipSchema.safeParse(JSON.parse(localStorage.getItem(CLIP_KEY) ?? 'null'));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
 }
 

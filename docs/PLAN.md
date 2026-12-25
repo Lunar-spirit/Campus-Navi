@@ -388,3 +388,22 @@ over with the map still up. In AR the browser can't blur the camera picture (the
 AR "Map" button leaves AR for the full map on the same step (a full 2D map can't run inside an AR session). "Raise for
 camera" is replaced by "Tilt-down mini map" (and "Vibrate with the mini map") in Display & accessibility; iPhones don't
 vibrate from web pages. The map redraws only when something changed.
+
+## 16. A much better Studio editor
+
+**Goal:** powerful selection, copy and paste across floors and buildings, easy floor management, and quality-of-life tools.
+Existing maps load unchanged.
+
+**Check:** `npm run check:editor` (own Studio 5200; `editor-*.png`): box-select a wing, paste it on a new floor at the same
+position with +100, route there by the same staircase, drag floors into another order, Check finds the broken stair link,
+Fix, undo everything; then every other tool, and dragging 500+ things.
+
+**Built / decided:** with the Select tool, dragging empty space selects (box, or lasso with O); Space or the middle button moves
+the map. Ctrl+V pastes at the mouse, beside the original when the mouse is still on it; Ctrl+Shift+V at the same position.
+Pasting on another floor asks about room numbers (+100 per floor up is suggested) and "Link as same staircase"; without
+the link a stair or lift gets its own name, so it is never joined by accident. A label that is taken gets " copy". Path ends
+that land on existing points are joined. Path lines and doors to things outside the selection are left out, with a note.
+Scaling always asks first. Groups, locks, hidden things and layers are kept in the project per floor and never published;
+team merges carry them. Floors keep their IDs (and stickers) when reordered or moved to another building; reordering keeps
+the set of heights. Links that skip a floor are warnings with a Fix ("Link floor by floor"). Quick nudges are one undo step.
+Measurements are not saved. The clipboard is shared by all Studio tabs of one browser, not between computers.

@@ -241,3 +241,41 @@
   line-height: 1;
   cursor: move;
 }
+
+/* Selection: turn handle, walls and things without a colour of their own, moving the map */
+.studio-turn {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: var(--studio-accent);
+  border: 2px solid var(--studio-accent);
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  cursor: grab;
+}
+.studio-scale {
+  cursor: nwse-resize;
+}
+.studio-exit.is-selected {
+  outline: 3px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+.studio-map[data-tool='select'] {
+  cursor: default;
+}
+.studio-map[data-tool='select'] [data-item] {
+  cursor: move;
+}
+.studio-map.is-panning,
+.studio-map.is-panning .leaflet-interactive {
+  cursor: grab;
+}
+.studio-map[data-tool='measure'],
+.studio-map[data-tool='measure'] .leaflet-interactive {
+  cursor: crosshair;
+}
+/* Measuring goes through everything drawn */
+.studio-map[data-tool='measure'] .leaflet-interactive {
+  pointer-events: none;
+}

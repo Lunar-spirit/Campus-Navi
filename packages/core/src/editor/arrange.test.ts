@@ -517,3 +517,9 @@ describe('floors and buildings', () => {
     expect(out.ok && JSON.stringify(out.files)).not.toMatch(/arrange|"layers"/);
   });
 });
+
+it('numbers copies of copies instead of piling up the word', () => {
+  const twice = (doc: StudioDoc, label: string) => pasteItems(doc, copyItems(doc, [{ kind: 'room', id: doc.floor.rooms.find((r) => r.label === label)!.id }])!, { move: { x: 1, y: 1 } }).doc;
+  const d = twice(twice(floor2(), '201'), '201 copy');
+  expect(d.floor.rooms.map((r) => r.label).filter((l) => l.startsWith('201'))).toEqual(['201', '201 copy', '201 copy 2']);
+});

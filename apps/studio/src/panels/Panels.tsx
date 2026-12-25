@@ -2,13 +2,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteEdge,
+  deleteItems,
+  itemName,
   deleteLandmark,
   deleteNode,
   deleteRoom,
   exportMap,
   generateWalls,
   importMap,
+  fixIssue,
   lintFloor,
+  lintLinks,
   lintShafts,
   draftExtrasIssues,
   planJourney,
@@ -38,10 +42,10 @@ const primary = 'rounded bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-wh
 
 // ── Edit ────────────────────────────────────────────────
 
-export function EditPanel({ doc, selection, onEdit, onSelect, onCopyDecor }: { doc: StudioDoc; selection: Selection | null; onEdit: (d: StudioDoc, mergeKey?: string) => void; onSelect: (s: Selection | null) => void; onCopyDecor: (id: string) => void }) {
+export function EditPanel({ doc, selection, onEdit, onSelect, onCopy }: { doc: StudioDoc; selection: Selection | null; onEdit: (d: StudioDoc, mergeKey?: string) => void; onSelect: (s: Selection | null) => void; onCopy: () => void }) {
   if (selection?.kind === 'decor') {
     const decor = doc.floor.decor.find((d) => d.id === selection.id);
-    if (decor) return <DecorForm key={decor.id} doc={doc} decor={decor} onEdit={onEdit} onCopy={() => onCopyDecor(decor.id)} onDeleted={() => onSelect(null)} />;
+    if (decor) return <DecorForm key={decor.id} doc={doc} decor={decor} onEdit={onEdit} onCopy={onCopy} onDeleted={() => onSelect(null)} />;
   }
   if (selection?.kind === 'room') {
     const room = doc.floor.rooms.find((r) => r.id === selection.id);
@@ -58,7 +62,7 @@ export function EditPanel({ doc, selection, onEdit, onSelect, onCopyDecor }: { d
           submitLabel="Save room"
           onSubmit={(d) => onEdit(updateRoomDetails(doc, room.id, d))}
         />
-        <ShaftRoomBox key={room.id} doc={doc} roomId={room.id} onEdit={onEdit} />
+        <ShaftRoomBox key={`stairs-${room.id}`} doc={doc} roomId={room.id} onEdit={onEdit} />
         <button
           className={`${btn} text-red-700`}
           onClick={() => {
@@ -152,6 +156,22 @@ export function EditPanel({ doc, selection, onEdit, onSelect, onCopyDecor }: { d
       </div>
     );
   }
+  if (selection?.kind === 'wall' || selection?.kind === 'exit')
+    return (
+      <div className="grid gap-3">
+        <h2 className="font-semibold">{itemName(doc.floor, selection)}</h2>
+        <p className="text-xs text-slate-500">{selection.kind === 'wall' ? 'A wall drawn on its own. “Regenerate walls” in Check makes the walls of all rooms.' : 'Its kind, name and sign-off are in the Visitors tab.'}</p>
+        <button
+          className={`${btn} text-red-700`}
+          onClick={() => {
+            onEdit(deleteItems(doc, [selection]));
+            onSelect(null);
+          }}
+        >
+          Delete {selection.kind}
+        </button>
+      </div>
+    );
   return <FloorSettings doc={doc} onEdit={onEdit} />;
 }
 
@@ -193,7 +213,8 @@ function FloorSettings({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc)
 // ── Check ───────────────────────────────────────────────
 
 export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void; onShow: (issue: LintIssue) => void }) {
-  const issues = useMemo(() => [...lintFloor(doc.floor, doc.theme), ...lintShafts(doc)], [doc]);
+  const issues = useMemo(() => [...lintFloor(doc.floor, doc.theme), ...lintShafts(doc), ...lintLinks(doc)], [doc]);
+  const [note, setNote] = useState('');
   const visitorIssues = useMemo(() => draftExtrasIssues(doc, Date.now()), [doc]);
   const errors = issues.filter((i) => i.severity === 'error').length;
   return (
@@ -211,6 +232,11 @@ export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d
           {errors} problem{errors === 1 ? '' : 's'} to fix{issues.length - errors ? `, ${issues.length - errors} warning${issues.length - errors === 1 ? '' : 's'}` : ''}.
         </p>
       )}
+      {note && (
+        <p className="rounded bg-slate-100 p-2 text-sm" role="status">
+          {note}
+        </p>
+      )}
       <ul className="grid gap-2" aria-label="Problems">
         {issues.map((i) => (
           <li key={i.id} className={`rounded border p-2 text-sm ${i.severity === 'error' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
@@ -221,6 +247,18 @@ export function CheckPanel({ doc, onEdit, onShow }: { doc: StudioDoc; onEdit: (d
             {i.target.id && (
               <button className="mt-1 text-xs font-semibold text-indigo-700 underline" onClick={() => onShow(i)}>
                 Show me
+              </button>
+            )}
+            {i.fix && (
+              <button
+                className="ml-3 mt-1 rounded bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white"
+                onClick={() => {
+                  const r = fixIssue(doc, i.fix!);
+                  onEdit(r.doc);
+                  setNote(r.note);
+                }}
+              >
+                Fix: {i.fix.label}
               </button>
             )}
           </li>

@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import GpsPoints from './gpsPoints';
 import PrintStickers from './PrintStickers';
 import { stickerPrintState } from '../print/stickerLinks';
+import FloorsPanel from './FloorsPanel';
 import { ShaftsPart } from './ShaftsPanel';
 import GuidancePanel from './GuidancePanel';
 import {
@@ -13,7 +14,6 @@ import {
   addFloor,
   autoLinkConnections,
   brokenConnections,
-  deleteFloor,
   deleteSticker,
   linkCandidates,
   openOutdoor,
@@ -21,21 +21,19 @@ import {
   projectFloors,
   projectOf,
   removeConnection,
-  setFloorDetails,
-  setPlacement,
   suggestStickerSpots,
   switchFloor,
   updateConnection,
   updateSticker,
   OUTDOOR_ID,
   SHAFT_LINK_PREFIX,
+  type FloorCopy,
   type ReadinessIssue,
   type StudioDoc,
 } from '@campus-nav/core';
 
 const btn = 'rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50 disabled:opacity-40';
 const small = 'rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-40';
-const field = 'mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm';
 
 // ── Floors bar (above the map) ───────────────────────────
 
@@ -114,7 +112,10 @@ export function FloorBar({ doc, onEdit, ghost, onGhost, locks = [] }: { doc: Stu
 
 interface CampusProps {
   doc: StudioDoc;
-  onEdit: (d: StudioDoc) => void;
+  onEdit: (d: StudioDoc, mergeKey?: string) => boolean;
+  onFloorCopied: (r: FloorCopy) => void; // its plan image has to be copied too
+  onFloorInserted: (floorId: string) => void;
+  onNotes: (notes: string[]) => void;
   selectedNodeId: string | null;
   showSpots: boolean;
   onShowSpots: (on: boolean) => void;
@@ -131,53 +132,14 @@ export function CampusPanel(p: CampusProps) {
   const { doc, onEdit } = p;
   const outdoor = doc.floor.id === OUTDOOR_ID;
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+      <FloorsPanel doc={doc} onEdit={onEdit} onCopied={p.onFloorCopied} onInserted={p.onFloorInserted} onNotes={p.onNotes} />
       <ShaftsPart doc={doc} onEdit={onEdit} onShowRoom={p.onShowRoom} />
-      {!outdoor && <FloorPart doc={doc} onEdit={onEdit} />}
       <LinksPart {...p} />
-      {outdoor ? <SitePart {...p} /> : null}
+      {outdoor && <GpsPoints doc={doc} onEdit={onEdit} onPickGps={p.onPickGps} />}
       <StickersPart {...p} />
       <GuidancePanel doc={doc} onEdit={onEdit} locked={p.guidanceLocked} onShowIssue={p.onShowIssue} />
     </div>
-  );
-}
-
-function FloorPart({ doc, onEdit }: { doc: StudioDoc; onEdit: (d: StudioDoc) => void }) {
-  const others = projectFloors(doc).filter((f) => !f.active && f.buildingId === doc.floor.buildingId);
-  return (
-    <section className="grid gap-2" aria-label="This floor">
-      <h2 className="font-semibold">{projectFloorName(doc, doc.floor.id)}</h2>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-sm font-medium">
-          Floor name
-          <input className={field} value={doc.floorLabel} onChange={(e) => onEdit(setFloorDetails(doc, doc.floor.id, { label: e.target.value }))} />
-        </label>
-        <label className="text-sm font-medium">
-          Height (m)
-          <input type="number" step="0.1" className={field} value={doc.elevationM} onChange={(e) => onEdit(setFloorDetails(doc, doc.floor.id, { elevationM: Number(e.target.value) || 0 }))} />
-        </label>
-      </div>
-      {others.length > 0 && (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-slate-600">Other floors of this building</summary>
-          <ul className="mt-1 grid gap-1">
-            {others.map((f) => (
-              <li key={f.floor.id} className="flex items-center justify-between gap-2">
-                <span>
-                  {f.floorLabel} · {f.elevationM} m · {f.floor.rooms.length} rooms
-                </span>
-                <button
-                  className={`${small} text-red-700`}
-                  onClick={() => window.confirm(`Delete ${f.floorLabel} and everything drawn on it? (Undo brings it back.)`) && onEdit(deleteFloor(doc, f.floor.id))}
-                >
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
   );
 }
 
@@ -269,49 +231,6 @@ function LinksPart({ doc, onEdit, selectedNodeId }: CampusProps) {
         </ul>
       )}
     </section>
-  );
-}
-
-function SitePart({ doc, onEdit, onPickGps }: CampusProps) {
-  const p = projectOf(doc);
-  const num = (v: string) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  return (
-    <>
-      <section className="grid gap-2" aria-label="Buildings on the site">
-        <h2 className="font-semibold">Buildings on the site</h2>
-        <p className="text-xs text-slate-500">Move and turn each building so it sits on the site plan (meters; turn is clockwise).</p>
-        {p.buildings.map((b) => (
-          <div key={b.id} className="grid grid-cols-[1fr_4rem_4rem_4rem] items-end gap-1.5 text-xs">
-            <span className="pb-1.5 font-medium">{b.name}</span>
-            {(['x', 'y'] as const).map((k) => (
-              <label key={k}>
-                {k.toUpperCase()}
-                <input
-                  type="number"
-                  step="0.5"
-                  aria-label={`${b.name} ${k}`}
-                  className="w-full rounded border border-slate-300 px-1 py-1"
-                  value={b.placement.offset[k]}
-                  onChange={(e) => onEdit(setPlacement(doc, b.id, { ...b.placement, offset: { ...b.placement.offset, [k]: num(e.target.value) } }))}
-                />
-              </label>
-            ))}
-            <label>
-              Turn °
-              <input
-                type="number"
-                step="1"
-                aria-label={`${b.name} turn`}
-                className="w-full rounded border border-slate-300 px-1 py-1"
-                value={b.placement.rotationDeg}
-                onChange={(e) => onEdit(setPlacement(doc, b.id, { ...b.placement, rotationDeg: num(e.target.value) }))}
-              />
-            </label>
-          </div>
-        ))}
-      </section>
-      <GpsPoints doc={doc} onEdit={onEdit} onPickGps={onPickGps} />
-    </>
   );
 }
 

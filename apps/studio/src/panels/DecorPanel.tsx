@@ -62,7 +62,7 @@ export function DecorToolOptions({ theme, kind, onKind, preset, onPreset }: { th
 }
 
 /** Theme colours as swatches, then any other colour. Picking a swatch keeps following the theme. */
-function ColorPick({ theme, label, value, shown, onChange }: { theme: Theme; label: string; value: string | undefined; shown: string; onChange: (v: string | undefined) => void }) {
+export function ColorPick({ theme, label, value, shown, onChange }: { theme: Theme; label: string; value: string | undefined; shown: string; onChange: (v: string | undefined) => void }) {
   return (
     <fieldset className="grid gap-1.5">
       <legend className="flex w-full items-center text-sm font-medium">

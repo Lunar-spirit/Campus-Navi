@@ -27,20 +27,22 @@ import {
   practicePlanSvg,
   practiceTasks,
   exportMap,
-  deleteDecor,
-  deleteEdge,
-  deleteLandmark,
-  deleteNode,
-  deleteRoom,
   gridOf,
   historyInit,
   historyPush,
   historyRedo,
   historyUndo,
   lintFloor,
-  pasteDecor,
+  lintLinks,
+  describeSelection,
+  itemCenter,
+  itemName,
+  selectAll,
+  selectionBox,
+  transformItems,
+  withGroups,
+  type Bounds,
   projectFloors,
-  setGrid,
   setPlanImage,
   suggestDoors,
   acceptDoor,
@@ -48,7 +50,6 @@ import {
   switchFloor,
   syncShafts,
   addStickerAt,
-  deleteSticker,
   ghostFloor,
   moveSticker,
   placedBuildings,
@@ -58,7 +59,6 @@ import {
   setGpsPoint,
   suggestStickerSpots,
   OUTDOOR_ID,
-  type Decor,
   type History,
   type LintIssue,
   type Point,
@@ -73,7 +73,17 @@ import {
   setCustomThemeLook,
   studioThemeLook,
 } from '@campus-nav/core';
-import StudioMap, { type Context, type DecorKind, type Selection, type Tool } from './map/StudioMap';
+import Dialog, { plainButton, primaryButton } from './components/Dialog';
+import { appCommands } from './editing/appCommands';
+import { CommandPalette, ShortcutSheet } from './editing/CommandPalette';
+import { matchesKey } from './editing/commands';
+import ContextMenu from './editing/ContextMenu';
+import CopyOptions from './editing/CopyOptions';
+import LayersPanel from './editing/LayersPanel';
+import { FindAndSelect, SelectionPanel } from './editing/SelectionPanel';
+import { useEditing } from './editing/useEditing';
+import { floorBox } from './map/Overview';
+import StudioMap, { type Context, type DecorKind, type RegionTool, type Selection, type Tool } from './map/StudioMap';
 import { DecorToolOptions, GridBar } from './panels/DecorPanel';
 import { CampusPanel, FloorBar } from './panels/CampusPanel';
 import RoomForm from './panels/RoomForm';
@@ -128,9 +138,10 @@ const TOOLS: Array<{ id: Tool; label: string; key: string }> = [
   { id: 'decor', label: 'Decor', key: 'B' },
   { id: 'closure', label: 'Closure', key: 'K' },
   { id: 'exit', label: 'Exit', key: 'X' },
+  { id: 'measure', label: 'Measure', key: 'M' },
 ];
 /** Tools the practice floor leaves out. */
-const NOT_IN_PRACTICE: Tool[] = ['decor', 'closure', 'exit'];
+const NOT_IN_PRACTICE: Tool[] = ['decor', 'closure', 'exit', 'measure'];
 
 type Tab = 'edit' | 'campus' | 'visitors' | 'check' | 'route' | 'files' | 'online';
 type Mode = 'map' | 'design';
@@ -175,6 +186,7 @@ export default function App() {
 }
 
 const GUIDE_KEY = 'campus-studio:guide';
+const OVERVIEW_KEY = 'campus-studio:overview';
 
 function Studio({ practice, onPractice: switchPractice, onRestart }: { practice: boolean; onPractice: (on: boolean) => void; onRestart: () => void }) {
   const [history, dispatch] = useReducer(reducer, undefined, () => historyInit(loadDoc(practice) ?? (practice ? createPracticeDoc() : createStudioDoc())));
@@ -185,7 +197,6 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
   const [tab, setTab] = useState<Tab>('edit');
   const [onlinePage, setOnlinePage] = useState<OnlinePage>('draft');
   const [planReload, setPlanReload] = useState(0); // a draft opened from the cloud brought new plan images
-  const [selection, setSelection] = useState<Selection | null>(null);
   const [status, setStatus] = useState('');
   const [routeLine, setRouteLine] = useState<Point[] | null>(null);
   const [focus, setFocus] = useState<{ at: Point; key: number } | null>(null);
@@ -209,7 +220,18 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
   const outdoor = doc.floor.id === OUTDOOR_ID;
   const [decorKind, setDecorKind] = useState<DecorKind>('rect');
   const [decorPreset, setDecorPreset] = useState('lawn');
-  const clipboard = useRef<{ decor: Decor; floorId: string; pastes: number } | null>(null); // a copied block (works across floors)
+  const [regionTool, setRegionTool] = useState<RegionTool>('box');
+  const [overview, setOverviewState] = useState(() => localStorage.getItem(OVERVIEW_KEY) !== 'off');
+  const setOverview = (on: boolean) => {
+    setOverviewState(on);
+    localStorage.setItem(OVERVIEW_KEY, on ? 'on' : 'off');
+  };
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [fit, setFit] = useState<{ box: Bounds; key: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; item: Selection | null } | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [pasteTo, setPasteTo] = useState(false);
   const [activeClosure, setActiveClosure] = useState<string | null>(null); // the closure the Closure tool changes
   const [closureMode, setClosureMode] = useState<ClosureMode>('lines');
   const [exitKind, setExitKind] = useState<ExitKind>('exit');
@@ -236,7 +258,7 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
   /** mergeKey: quick changes of the same setting (dragging a slider, typing) are one undo step. */
   const edit = useCallback(
     (next: StudioDoc, mergeKey?: string): boolean => {
-      if (!allowed(next)) return false;
+      if (next === now.current.history.present || !allowed(next)) return false;
       dispatch({ type: 'edit', doc: next, merge: mergeKey ? { key: mergeKey, now: Date.now() } : undefined });
       return true;
     },
@@ -250,6 +272,12 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     },
     [allowed],
   );
+  const editing = useEditing(doc, edit, setStatus, () => {
+    setTool('select');
+    setTab('edit');
+    setRouteLine(null);
+  });
+  const { selected, selection, setSelection } = editing;
   const theme = doc.theme ?? defaultTheme;
   // The look the Design controls change: the campus look, or one of the campus's custom looks for visitors.
   const [editingLook, setEditingLook] = useState<string>(CAMPUS_THEME);
@@ -284,28 +312,6 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     }
   };
   const usedDecor = useMemo(() => new Set(projectFloors(doc).flatMap((f) => f.floor.decor.map((d) => d.preset))), [doc.floor.decor, doc.project]); // eslint-disable-line react-hooks/exhaustive-deps
-  const copyDecor = useCallback(
-    (id: string) => {
-      const decor = doc.floor.decor.find((d) => d.id === id);
-      if (!decor) return;
-      clipboard.current = { decor, floorId: doc.floor.id, pastes: 0 };
-      setStatus('Block copied. Press Ctrl+V to paste it, on this floor or another one.');
-    },
-    [doc.floor],
-  );
-  const pasteCopied = useCallback(() => {
-    const c = clipboard.current;
-    if (!c) return;
-    // On its own floor each copy lands one grid square further along; on another floor, in the same place.
-    c.pastes = c.floorId === doc.floor.id ? c.pastes + 1 : 0;
-    const step = Math.max(1, gridOf(doc).spacingM) * c.pastes;
-    const r = pasteDecor(doc, c.decor, step, -step);
-    c.floorId = doc.floor.id;
-    edit(r.doc);
-    setTool('select');
-    setTab('edit');
-    setSelection({ kind: 'decor', id: r.decorId });
-  }, [doc, edit]);
   const usedTypes = useMemo(() => new Set(doc.floor.rooms.map((r) => r.type)), [doc.floor.rooms]);
 
   /** Dev only: the map and look go to the phone app; with no finished map yet, just the look. */
@@ -351,53 +357,79 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     return () => window.clearTimeout(t);
   }, [doc, practice]);
 
-  // Keyboard: undo / redo / delete / tool letters.
+  // ── Every action (commands.ts): keyboard, right-click menu, palette and shortcuts sheet ──
+  const tabList = (
+    [
+      ['edit', 'Edit'],
+      ['campus', 'Campus'],
+      ['visitors', 'Visitors'],
+      ['check', 'Check'],
+      ['route', 'Route test'],
+      ['files', 'Files'],
+      ['online', 'Online'],
+    ] as Array<[Tab, string]>
+  ).filter(([id]) => !practice || (id !== 'files' && id !== 'online' && id !== 'visitors'));
+  const zoomTo = (what: 'floor' | 'selection') => {
+    const box = what === 'selection' ? selectionBox(doc.floor, selected) : floorBox(doc);
+    if (box) setFit({ box, key: Date.now() });
+  };
+  const commands = appCommands({
+    doc,
+    editing,
+    edit,
+    readOnly: team.readOnly,
+    practice,
+    canUndo: history.past.length > 0,
+    canRedo: history.future.length > 0,
+    travel: (to) => (editing.setNotes([]), travel(to)),
+    tools: TOOLS.filter((t) => !practice || !NOT_IN_PRACTICE.includes(t.id)),
+    setTool,
+    tabs: tabList,
+    setTab: (t) => setTab(t as Tab),
+    setMode,
+    lasso: regionTool === 'lasso',
+    setLasso: (on) => (setRegionTool(on ? 'lasso' : 'box'), setStatus(on ? 'Lasso: drag around the things to select.' : 'Dragging selects with a box.')),
+    overview,
+    setOverview,
+    layersOpen,
+    setLayersOpen,
+    zoomTo,
+    openPalette: () => setPalette(true),
+    openShortcuts: () => setSheet(true),
+    openPasteTo: () => setPasteTo(true),
+    focusFind: () => {
+      setTab('edit');
+      window.setTimeout(() => document.getElementById('studio-find')?.focus(), 0);
+    },
+  });
+  const command = (id: string) => commands.find((c) => c.id === id);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const keys = useRef({ commands, editing, mode, tool, readOnly: team.readOnly });
+  keys.current = { commands, editing, mode, tool, readOnly: team.readOnly };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const k = keys.current;
       const t = e.target;
-      const nonText = t instanceof HTMLInputElement && ['range', 'color', 'checkbox', 'file'].includes(t.type); // undo still works on sliders
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return; // a window is open over the map
+      const nonText = t instanceof HTMLInputElement && ['range', 'color', 'checkbox', 'radio', 'file'].includes(t.type); // undo still works on sliders
       if ((t instanceof HTMLInputElement && !nonText) || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return;
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'z') {
+      const plain = k.mode === 'map' && !nonText;
+      if (plain && e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey && k.editing.selected.length && k.tool === 'select' && !k.readOnly) {
         e.preventDefault();
-        travel(e.shiftKey ? 'redo' : 'undo');
-      } else if (mod && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        travel('redo');
-      } else if (mod && mode === 'map' && e.key.toLowerCase() === 'c' && selection?.kind === 'decor' && window.getSelection()?.isCollapsed !== false) {
-        e.preventDefault();
-        copyDecor(selection.id);
-      } else if (mod && mode === 'map' && e.key.toLowerCase() === 'v' && clipboard.current) {
-        e.preventDefault();
-        pasteCopied();
-      } else if (mode === 'design' || nonText) {
-        return; // the shortcuts below are for the map
-      } else if ((e.key === 'Delete' || (e.key === 'Backspace' && tool === 'select')) && selection) {
-        e.preventDefault();
-        const d = history.present;
-        edit(
-          selection.kind === 'room'
-            ? deleteRoom(d, selection.id)
-            : selection.kind === 'node'
-              ? deleteNode(d, selection.id)
-              : selection.kind === 'edge'
-                ? deleteEdge(d, selection.id)
-                : selection.kind === 'sticker'
-                  ? deleteSticker(d, selection.id)
-                  : selection.kind === 'decor'
-                    ? deleteDecor(d, selection.id)
-                    : deleteLandmark(d, selection.id),
-        );
-        setSelection(null);
-      } else if (!mod && !e.altKey) {
-        const t = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
-        if (t) (!now.current.team.readOnly || t.id === 'select') && setTool(t.id);
-        else if (e.key.toLowerCase() === 'g') edit(setGrid(history.present, { visible: !gridOf(history.present).visible }));
+        k.editing.nudge(e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, e.key === 'ArrowDown' ? -1 : e.key === 'ArrowUp' ? 1 : 0, e.shiftKey);
+        return;
       }
+      const c = k.commands.find((x) => (plain || x.always) && x.keys?.some((s) => matchesKey(e, s)));
+      if (!c) return;
+      if ((e.key === 'Backspace' || e.key === 'Escape') && k.tool !== 'select') return; // the shape being drawn uses them
+      if (c.id === 'copy' && window.getSelection()?.isCollapsed === false) return; // copying text from a panel
+      if (c.id === 'deselect' && c.off) return;
+      e.preventDefault();
+      if (!c.off) c.run();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [history.present, selection, tool, edit, travel, mode, copyDecor, pasteCopied]);
+  }, []);
 
   const onPlan = async (file: File) => {
     const url = URL.createObjectURL(file);
@@ -446,14 +478,14 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     const q = r.doc.floor.qrRecords.find((x) => x.shortId === r.shortId)!;
     setStatus(`Sticker ${r.shortId} placed, facing ${Math.round(q.bearing)}°. Its first instruction leads away from the wall.`);
   };
-  const issues = useMemo(() => lintFloor(doc.floor, doc.theme), [doc.floor, doc.theme]);
+  const issues = useMemo(() => [...lintFloor(doc.floor, doc.theme), ...lintLinks(doc)], [doc.floor, doc.theme, doc.project]); // eslint-disable-line react-hooks/exhaustive-deps
   const errorCount = issues.filter((i) => i.severity === 'error').length;
 
   const showIssue = (i: LintIssue) => {
     if (i.floorId && i.floorId !== doc.floor.id) (edit(switchFloor(doc, i.floorId)), setRouteLine(null));
     setFocus({ at: i.at, key: Date.now() });
     setTool('select');
-    if (i.target.kind !== 'wall' && i.target.id) setSelection({ kind: i.target.kind, id: i.target.id });
+    if (i.target.id) setSelection({ kind: i.target.kind, id: i.target.id });
   };
 
   const nextLabelGuess = () => {
@@ -675,14 +707,27 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
             readOnly={team.readOnly}
             hint={hint}
             tool={tool}
-            selection={selection}
+            selected={selected}
+            resolvePick={editing.resolvePick}
+            regionTool={regionTool}
+            cursor={editing.cursor}
+            fit={fit}
+            overview={overview && step !== 'upload'}
             suggestions={suggestions}
             routeLine={routeLine}
             focus={focus}
             onEdit={edit}
-            onSelect={(s) => {
-              setSelection(s);
-              if (s) setTab(s.kind === 'sticker' || (tab === 'campus' && s.kind === 'node') ? 'campus' : 'edit');
+            onSelectItems={editing.setPicked}
+            onRegion={(ring, how, add) => (editing.region(ring, how, add), setTab('edit'))}
+            onEnterGroup={(i) => (editing.enterGroup(i), setTab('edit'))}
+            onMenu={(m) => {
+              if (m.item && !selected.some((i) => i.kind === m.item!.kind && i.id === m.item!.id)) editing.select(m.item);
+              setMenu(m);
+            }}
+            onScaleAsk={(factor, center) => editing.setScaleAsk({ factor, center })}
+            onSelect={(s, toggle) => {
+              editing.select(s, toggle);
+              if (s) setTab(toggle ? 'edit' : s.kind === 'sticker' || (tab === 'campus' && s.kind === 'node') ? 'campus' : 'edit');
             }}
             onRoomDrawn={setRoomDraft}
             onCalibrateLine={setCalibrateLen}
@@ -747,6 +792,44 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
               setStatus(`GPS spot ${gpsIndex + 1} set. Now paste its latitude, longitude in the Campus tab.`);
             }}
           />
+          {step !== 'upload' && (
+            <div className="absolute bottom-3 left-3 z-[1000] flex items-center gap-1 rounded-lg bg-white/95 p-1 text-sm shadow" role="toolbar" aria-label="View">
+              <button aria-pressed={layersOpen} className={`rounded px-2 py-1 ${layersOpen ? 'bg-slate-800 text-white' : 'hover:bg-slate-100'}`} onClick={() => setLayersOpen(!layersOpen)}>
+                Layers
+              </button>
+              <button aria-pressed={regionTool === 'lasso'} title="Select by drawing around things (O). Off: dragging draws a box." className={`rounded px-2 py-1 ${regionTool === 'lasso' ? 'bg-slate-800 text-white' : 'hover:bg-slate-100'}`} onClick={() => command('lasso')?.run()}>
+                Lasso
+              </button>
+              <button title="Zoom to the floor (Shift+1)" className="rounded px-2 py-1 hover:bg-slate-100" onClick={() => zoomTo('floor')}>
+                Fit floor
+              </button>
+              <button title="Zoom to the selection (Shift+2)" disabled={!selected.length} className="rounded px-2 py-1 hover:bg-slate-100 disabled:opacity-40" onClick={() => zoomTo('selection')}>
+                Fit selection
+              </button>
+              <button aria-pressed={overview} title="The small map in the corner" className={`rounded px-2 py-1 ${overview ? 'bg-slate-800 text-white' : 'hover:bg-slate-100'}`} onClick={() => setOverview(!overview)}>
+                Overview
+              </button>
+              <button title="All actions (Ctrl+K)" className="rounded px-2 py-1 hover:bg-slate-100" onClick={() => setPalette(true)}>
+                Actions…
+              </button>
+              <button title="Keyboard and mouse (?)" aria-label="Keyboard and mouse" className="rounded px-2 py-1 hover:bg-slate-100" onClick={() => setSheet(true)}>
+                ?
+              </button>
+            </div>
+          )}
+          {layersOpen && step !== 'upload' && <LayersPanel doc={doc} onEdit={edit} onClose={() => setLayersOpen(false)} />}
+          {editing.notes.length > 0 && (
+            <div role="status" className="pointer-events-none absolute bottom-16 left-1/2 z-[1100] flex max-w-md -translate-x-1/2 items-start gap-3 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg" data-testid="notes">
+              <ul className="grid gap-1">
+                {editing.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+              <button aria-label="Close message" className="pointer-events-auto" onClick={() => editing.setNotes([])}>
+                ✕
+              </button>
+            </div>
+          )}
           {!practice && step !== 'upload' && <GridBar doc={doc} onEdit={edit} aligning={tool === 'grid'} onAlign={() => setTool(tool === 'grid' ? 'select' : 'grid')} />}
           {step === 'upload' && (
             <div className="absolute inset-0 z-[1000] grid place-items-center bg-slate-100/80">
@@ -789,18 +872,8 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
         {/* Side panel */}
         <aside className="flex min-h-0 flex-col border-l border-slate-200 bg-white">
           <div className="flex border-b border-slate-200" role="tablist">
-            {(
-              [
-                ['edit', 'Edit'],
-                ['campus', 'Campus'],
-                ['visitors', 'Visitors'],
-                ['check', `Check${errorCount ? ` (${errorCount})` : ''}`],
-                ['route', 'Route test'],
-                ['files', 'Files'],
-                ['online', 'Online'],
-              ] as Array<[Tab, string]>
-            )
-              .filter(([id]) => !practice || (id !== 'files' && id !== 'online' && id !== 'visitors'))
+            {tabList
+              .map(([id, name]): [Tab, string] => [id, id === 'check' && errorCount ? `${name} (${errorCount})` : name])
               .map(([id, label], i) => (
                 <Tip key={id} tip={TAB_TIPS[id]} side={i < 2 ? 'below' : 'below-end'} className="flex flex-1">
                   {(tip) => (
@@ -814,13 +887,38 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {tab === 'edit' && (
               <fieldset disabled={team.readOnly} className="contents">
-                <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} onCopyDecor={copyDecor} />
+                <FindAndSelect
+                  doc={doc}
+                  hasSelection={selected.length > 0}
+                  commands={command}
+                  onSelectAll={(what) => (setTool('select'), editing.selectMany(selectAll(doc, what)))}
+                  onFound={(f, add) => {
+                    const d = f.floorId === doc.floor.id ? doc : switchFloor(doc, f.floorId);
+                    if (d !== doc) (edit(d), setRouteLine(null));
+                    setTool('select');
+                    const at = itemCenter(d.floor, f.item);
+                    if (at) setFocus({ at, key: Date.now() });
+                    if (add && d === doc) editing.selectMany([f.item], true);
+                    else editing.setPicked(withGroups(d, [f.item]));
+                  }}
+                />
+                {selected.length > 1 ? (
+                  <SelectionPanel doc={doc} items={selected} onEdit={edit} commands={command} onStatus={setStatus} />
+                ) : (
+                  <EditPanel doc={doc} selection={selection} onEdit={edit} onSelect={setSelection} onCopy={() => void editing.copy()} />
+                )}
               </fieldset>
             )}
             {tab === 'campus' && (
               <CampusPanel
                 doc={doc}
                 onEdit={edit}
+                onNotes={editing.setNotes}
+                onFloorInserted={(id) => void savePlan(id, null).then(() => setPlanReload((n) => n + 1))}
+                onFloorCopied={(r) => {
+                  editing.setNotes(r.notes);
+                  void Promise.all(r.plans.map(async (p) => savePlan(p.to, await loadPlan(p.from)))).then(() => setPlanReload((n) => n + 1));
+                }}
                 selectedNodeId={selection?.kind === 'node' ? selection.id : null}
                 showSpots={showSpots}
                 onShowSpots={setShowSpots}
@@ -879,6 +977,52 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
       </footer>
 
       {/* Dialogs */}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          title={!menu.item ? projectFloorName(doc, doc.floor.id) : selected.length > 1 ? describeSelection(doc.floor, selected) : itemName(doc.floor, menu.item)}
+          commands={commands.filter((c) => c.menu === 'both' || c.menu === (menu.item ? 'item' : 'map')).filter((c) => !(c.off && ['unlock-all', 'show-all', 'connected', 'ungroup', 'group'].includes(c.id)))}
+          onClose={closeMenu}
+        />
+      )}
+      {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      {sheet && <ShortcutSheet commands={commands} onClose={() => setSheet(false)} />}
+      {editing.copyAsk && <CopyOptions ask={editing.copyAsk} onClose={() => editing.setCopyAsk(null)} />}
+      {editing.scaleAsk && (
+        <ScaleDialog
+          factor={editing.scaleAsk.factor}
+          what={describeSelection(doc.floor, selected)}
+          onCancel={() => editing.setScaleAsk(null)}
+          onApply={(factor) => {
+            edit(transformItems(doc, selected, { do: 'scale', factor, center: editing.scaleAsk!.center }));
+            editing.setScaleAsk(null);
+          }}
+        />
+      )}
+      {pasteTo && (
+        <Dialog title={selected.length ? `Copy ${describeSelection(doc.floor, selected)} to…` : 'Paste to…'} onClose={() => setPasteTo(false)}>
+          <p className="mb-2 text-sm text-slate-600">At the same position on that floor.</p>
+          {projectOf(doc).buildings.map((b) => (
+            <section key={b.id} className="mb-2">
+              <h3 className="text-sm font-semibold">{b.name}</h3>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {projectFloors(doc)
+                  .filter((f) => f.buildingId === b.id)
+                  .map((f) => (
+                    <button key={f.floor.id} className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-indigo-50" onClick={() => (setPasteTo(false), editing.pasteToFloor(f.floor.id))}>
+                      {f.floorLabel}
+                      {f.active && ' (this floor)'}
+                    </button>
+                  ))}
+              </div>
+            </section>
+          ))}
+          <button className={`mt-2 ${plainButton}`} onClick={() => setPasteTo(false)}>
+            Cancel
+          </button>
+        </Dialog>
+      )}
       {roomDraft && (
         <Dialog title="New room" onClose={() => setRoomDraft(null)}>
           <RoomForm
@@ -928,19 +1072,36 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
   );
 }
 
-function Dialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+/** Sizes on the map are real meters, so scaling is asked about first. */
+function ScaleDialog({ factor, what, onApply, onCancel }: { factor: number; what: string; onApply: (factor: number) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(String(Math.round(factor * 100)));
+  const n = Number(value.replace(',', '.')) / 100;
   return (
-    <div className="fixed inset-0 z-[3000] grid place-items-center bg-slate-900/40" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-[min(420px,92vw)] rounded-lg bg-white p-5 shadow-xl">
-        <h2 className="mb-3 text-lg font-bold">{title}</h2>
-        {children}
-      </div>
-    </div>
+    <Dialog title="Scale" onClose={onCancel}>
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (n > 0) onApply(n);
+        }}
+      >
+        <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">
+          <b>Sizes on the map are real meters.</b> Scaling makes the rooms and corridors bigger or smaller than they are, and walking times change with them. Only do this when something was drawn at the wrong size.
+        </p>
+        <label className="text-sm font-medium">
+          New size of {what} (%)
+          <input autoFocus inputMode="decimal" className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5" value={value} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <div className="flex gap-2">
+          <button className={primaryButton} disabled={!(n > 0)}>
+            Scale anyway
+          </button>
+          <button type="button" className={plainButton} onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

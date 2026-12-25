@@ -3,7 +3,8 @@ import type { Tool } from '../map/StudioMap';
 import type { TipText } from './Tip';
 
 export const TOOL_TIPS: Partial<Record<Tool, TipText>> = {
-  select: { title: 'Select / move', text: 'Click anything to see and change it on the right. Drag corners, points, doors and stickers to move them.', example: 'Delete removes what is selected.' },
+  select: { title: 'Select / move', text: 'Click anything to see and change it on the right; drag to move it. Drag over empty space to select a whole group, Shift + click to add more.', example: 'Hold Space and drag to move the map. Press ? for all shortcuts.' },
+  measure: { title: 'Measure', text: 'Click points to measure a distance in meters. Click the first point again to get the area.', example: 'Nothing is saved: it is only for checking.' },
   calibrate: { title: 'Calibrate', text: 'Tells the Studio how big the plan really is. Do this once, before drawing.', example: 'Measure one corridor wall with a tape, click its two ends, type the length.' },
   room: { title: 'Room', text: 'Click each corner of a room. Click the first corner again to finish, then type its number.', example: 'Stairs and lifts are rooms too: choose that type.' },
   path: { title: 'Path', text: 'Click along the middle of the corridors. Routes follow these lines.', example: 'Start on an existing line to join it. Enter ends the path.' },
@@ -16,8 +17,8 @@ export const TOOL_TIPS: Partial<Record<Tool, TipText>> = {
 };
 
 export const TAB_TIPS: Record<string, TipText> = {
-  edit: { title: 'Edit', text: 'Details of what is selected on the map: a room’s number, name and type, a path’s settings, a block’s colour.' },
-  campus: { title: 'Campus', text: 'Everything that joins floors: stairs, lifts, entrances, building positions, GPS points and the sticker list.' },
+  edit: { title: 'Edit', text: 'Find things, and change what is selected on the map: one thing, or many at once.' },
+  campus: { title: 'Campus', text: 'All floors and buildings, and everything that joins them: stairs, lifts, entrances, building positions, GPS points and the sticker list.' },
   check: { title: 'Check', text: 'Finds mistakes a visitor would run into, such as a room no route can reach. Red ones must be fixed before publishing.' },
   route: { title: 'Route test', text: 'Pick two rooms and see the route and the directions a visitor gets.' },
   files: { title: 'Files', text: 'Keep a copy of the project on this computer, or open one.' },

@@ -39,6 +39,7 @@
     "check:visitors": "node scripts/visitors-check.mjs",
     "check:camera": "node scripts/camera-check.mjs && node scripts/camera-studio-check.mjs",
     "screenshots:themes": "node scripts/theme-shots.mjs",
+    "check:editor": "node scripts/editor-check.mjs",
     "check:tiltmap": "node scripts/tiltmap-check.mjs",
     "screenshots:tiltmap": "node scripts/tiltmap-shots.mjs",
     "check:themes": "node scripts/themes-check.mjs"

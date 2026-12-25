@@ -312,6 +312,32 @@ export const describeSelection = (floor: Floor, items: Item[]): string =>
     .map((c) => `${c.count} ${c.what}${c.count === 1 ? '' : 's'}`)
     .join(', ');
 
+/** What a thing is called, in words. */
+export function itemName(floor: Floor, i: Item): string {
+  switch (i.kind) {
+    case 'room': {
+      const r = floor.rooms.find((x) => x.id === i.id);
+      return r ? `Room ${r.name && r.name !== r.label ? `${r.label} · ${r.name}` : r.label}` : i.id;
+    }
+    case 'node':
+      return `${floor.nodes.find((n) => n.id === i.id)?.kind === 'door' ? 'Door' : 'Path point'} ${i.id}`;
+    case 'edge':
+      return `Path line ${i.id}`;
+    case 'wall':
+      return `Wall ${i.id}`;
+    case 'landmark':
+      return `Landmark ${floor.landmarks.find((l) => l.id === i.id)?.name ?? i.id}`;
+    case 'sticker':
+      return `Sticker ${i.id}`;
+    case 'decor': {
+      const d = floor.decor.find((x) => x.id === i.id);
+      return d?.label || `${d?.preset ?? ''} block`.trim();
+    }
+    case 'exit':
+      return floor.exits.find((x) => x.id === i.id)?.label || 'Exit';
+  }
+}
+
 // ─── Find ─────────────────────────────────────────────────────
 
 export interface Found {

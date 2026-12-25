@@ -174,7 +174,7 @@ try {
   const inbox = page.getByRole('region', { name: 'Inbox' });
   await inbox.scrollIntoViewIfNeeded();
   check('inbox lists the anonymous report', (await inbox.innerText()).includes('Room 214 is now the staff room'));
-  await inbox.getByRole('button', { name: 'Fixed' }).click();
+  await inbox.getByRole('listitem').getByRole('button', { name: 'Fixed' }).click();
   await page.waitForTimeout(300);
   check('editors close reports', (await one('select status from public.reports')).status === 'done');
   await go('Team');
