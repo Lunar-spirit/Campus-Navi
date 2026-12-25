@@ -88,6 +88,9 @@ dragged into another order, broken link + Fix, undo of each step, turn / flip / 
 tab, dragging 500+ things; `editor-*.png`).
 `npm run check:keyboard` (own viewer 5202: a simulated phone keyboard, page shorter or only covered, on home, search, sticker, navigation: map view unchanged, results
 above it, normal sheet back; floor fit in 2D / 3D, furthest zoom out, turning the phone; `keyboard-*.png`).
+`npm run check:interface` (own Studio 5207 / viewer 5208: Interface settings from the Studio to the phone, live preview, both layouts in every mode, 44 px targets, fading,
+choices kept and falling back; `interface-*.png`). `npm run screenshots:ui [folder name]` (every viewer screen → `docs/screenshots/<folder>/`; `LAYOUT=minimal`). Checks find moved controls
+with `scripts/phone-ui.mjs`.
 `npm run check:tiltmap` (own viewer 5184: tilt-down mini map in Camera guide and pretend AR; `GPU=1` = graphics card; `tiltmap-check-*.png`), `npm run
 screenshots:tiltmap [look… | all]` (5185, `tiltmap-*.png`).
 `npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed with no high contrast (note, not a block) + default + a custom look in the Studio, sent;
@@ -270,6 +273,11 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   floor) and `doc.layers` are never published. Studio: `src/editing/` (`useEditing.ts` = selection + clipboard; `appCommands.ts` = the ONE list of actions read by
   the keyboard, right-click menu, palette and shortcuts sheet: add new actions there), `panels/FloorsPanel.tsx`, `map/Overview.tsx`. `StudioMap` redraws the
   content only on edits; selecting restyles what changed, and a drag moves one light outline and edits once on release. Clipboard: localStorage `campus-studio:clipboard`.
+- Viewer layouts and Interface settings (step 17, reasons in `docs/ui-audit.md`): campus.json `viewerInterface` (missing = `DEFAULT_VIEWER_INTERFACE`, Classic). Rules pure in
+  `packages/core/src/design/viewerInterface.ts` (`pickInterface`), Studio ops in `editor/viewerInterfaceOps.ts`, UI `design/InterfacePanel.tsx` (owners / publishers only, trigger
+  `guard_viewer_interface`, history kind `viewer_interface`). Viewer: `src/layouts/` (lazy; `classic.tsx`, `minimal.tsx` only arrange the shared parts in `components/navParts.tsx`,
+  `MapButtons.tsx`, `DestinationSearch.tsx`, `MoreSheet.tsx`; a new layout = a new file + an entry in `LAYOUT_IDS`), `data/viewerInterface.ts` (`useInterface`). Every optional element must hide from
+  the screen and from More. Rarely used controls go in More, never on the map. Sizes, spacing and densities: theme `layout`; icons only from `screens/icons.tsx`.
 - Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)

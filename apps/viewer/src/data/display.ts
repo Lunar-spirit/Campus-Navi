@@ -15,11 +15,13 @@ export interface Display {
   tiltMap: boolean; // Camera guide and AR: pointing the phone at the floor shows the mini map
   tiltVibrate: boolean; // …with a light vibration when it appears
   themes: Record<string, string>; // campus id → the look picked there (a theme id or "auto")
+  layouts: Record<string, string>; // campus id → the layout picked there
+  densities: Record<string, string>; // campus id → the density picked there
   noted: Record<string, string>; // campus id → the hidden options the phone already told the visitor about
 }
 
 const KEY = 'campus-nav:display';
-const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, tiltMap: true, tiltVibrate: true, themes: {}, noted: {} };
+const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, tiltMap: true, tiltVibrate: true, themes: {}, layouts: {}, densities: {}, noted: {} };
 
 const strings = (v: unknown): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string')) : {};
@@ -36,6 +38,8 @@ function load(): Display {
       tiltMap: v.tiltMap !== false,
       tiltVibrate: v.tiltVibrate !== false,
       themes: strings(v.themes),
+      layouts: strings(v.layouts),
+      densities: strings(v.densities),
       noted: strings(v.noted),
     };
   } catch {

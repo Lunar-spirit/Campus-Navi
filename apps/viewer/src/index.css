@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+/* The app's one type scale (theme.layout), under Tailwind's names. */
+@theme inline {
+  --text-xs: var(--type-caption);
+  --text-xs--line-height: 1.35;
+  --text-sm: var(--type-body);
+  --text-sm--line-height: 1.4;
+  --text-base: var(--type-strong);
+  --text-base--line-height: 1.4;
+  --text-lg: var(--type-strong);
+  --text-lg--line-height: 1.4;
+  --text-xl: var(--type-title);
+  --text-xl--line-height: 1.3;
+}
+
 /* Every value below comes from theme CSS variables (see src/theme/cssVars.ts). */
 
 html,
@@ -208,4 +222,18 @@ html.theme-switching *::after {
 /* While searching, the map buttons step aside for the results. */
 .app-screen:has([data-search-sheet='expanded']) .map-chrome {
   visibility: hidden;
+}
+
+/* The map's buttons step back while walking (useControlsFade); a touch or the keyboard brings them back. */
+.fades {
+  pointer-events: none;
+  transition: opacity var(--controls-fade-ms) ease;
+}
+[data-faded] .fades:not(:focus-within) {
+  opacity: var(--controls-fade-opacity);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fades {
+    transition: none;
+  }
 }

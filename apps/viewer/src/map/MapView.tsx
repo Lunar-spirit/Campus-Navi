@@ -60,6 +60,7 @@ interface Props {
   threeD: boolean;
   onFollowChange: (following: boolean) => void;
   onBearingChange: (bearingDeg: number) => void;
+  onScaleChange: (pxPerMeter: number) => void; // for the scale bar
   facingHeading: () => number | null; // phone direction in map degrees (Facing mode), null if unknown
   here: { point: Point; headingDeg: number; floorId: string } | null; // where you are when there is no route yet (e.g. a scanned sticker)
   isWalking: () => boolean;
@@ -301,6 +302,9 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       if (e.originalEvent) setFollowing(false);
     });
     map.on('rotate', () => propsRef.current.onBearingChange(map.getBearing()));
+    const scale = () => propsRef.current.onScaleChange(Math.round(pxPerMeterAtZoom(map.getZoom()) * 10) / 10);
+    map.on('zoomend', scale);
+    map.on('load', scale);
     map.on('contextmenu', (e: MapMouseEvent) => e.preventDefault());
 
     return () => {

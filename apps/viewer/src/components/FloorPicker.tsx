@@ -1,8 +1,12 @@
-// FloorPicker.tsx — switch the floor (or outdoors) the map shows. Inside a building: its floors, top
-// to bottom, and "Outside". Outdoors: one button per building (its ground floor).
+// FloorPicker.tsx — the floor the map shows. FloorChip: one small chip on the map that opens the list;
+// FloorList: a building's floors, top to bottom, and "Outside" (outdoors: one button per building).
+import { useState } from 'react';
 import { OUTDOOR_ID, type Campus } from '@campus-nav/core';
+import { useInterface } from '../data/viewerInterface';
+import { ChevronIcon, OutsideIcon } from '../screens/icons';
+import { roundButton } from './MapButtons';
 
-interface Props {
+export interface FloorProps {
   campus: Campus;
   shownFloorId: string;
   youFloorId: string | null; // where "you" are (a dot on that button)
@@ -20,67 +24,90 @@ export function shortFloorLabel(label: string): string {
   return w.slice(0, 3);
 }
 
-/** A building's short name: initials of its words ("Science Block" → "SB"). */
-function initials(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean);
-  return words.length > 1 ? words.map((w) => w[0]).join('').slice(0, 3).toUpperCase() : name.slice(0, 3);
+function useFloors({ campus, shownFloorId, youFloorId }: FloorProps) {
+  const shown = campus.info.get(shownFloorId);
+  const you = campus.info.get(youFloorId ?? '');
+  const floors = shown?.outdoor
+    ? campus.manifest.buildings.flatMap((b) => {
+        const ground = campus.order.find((id) => campus.info.get(id)?.buildingId === b.id);
+        return ground ? [{ id: ground, text: b.name, label: `Go inside ${b.name}`, on: false, here: you?.buildingId === b.id }] : [];
+      })
+    : campus.order
+        .filter((id) => campus.info.get(id)?.buildingId === shown?.buildingId)
+        .reverse()
+        .map((id) => ({ id, text: campus.info.get(id)!.label, label: campus.info.get(id)!.label, on: id === shownFloorId, here: id === youFloorId }));
+  const outdoor = campus.info.has(OUTDOOR_ID) ? { on: !!shown?.outdoor, here: youFloorId === OUTDOOR_ID } : null;
+  return { shown, floors, outdoor };
 }
 
-const btn = 'relative grid h-11 w-11 place-items-center rounded-full text-sm font-bold shadow-[var(--ui-shadow)] transition-colors';
-const on = 'bg-[var(--ui-primary)] text-[var(--ui-primary-text)]';
-const off = 'bg-[var(--ui-sheet)] text-[var(--ui-text)] active:bg-[var(--ui-surface)]';
+const Here = () => <span className="h-3 w-3 shrink-0 rounded-full border-2 border-[var(--ui-sheet)] bg-[var(--marker-color)]" role="img" aria-label="you are here" />;
 
-export default function FloorPicker({ campus, shownFloorId, youFloorId, onPick }: Props) {
-  if (campus.order.length < 2) return null;
-  const shown = campus.info.get(shownFloorId);
-  const youDot = (id: string, buildingId?: string) =>
-    (youFloorId === id || (buildingId && campus.info.get(youFloorId ?? '')?.buildingId === buildingId)) && (
-      <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-[var(--ui-sheet)] bg-[var(--marker-color,var(--ui-primary))]" aria-label="you are here" />
-    );
-  const hasOutdoor = campus.info.has(OUTDOOR_ID);
-
-  let buttons: Array<{ id: string; text: string; label: string; buildingId?: string }>;
-  if (shown?.outdoor) {
-    buttons = campus.manifest.buildings
-      .map((b) => {
-        const ground = campus.order.find((id) => campus.info.get(id)?.buildingId === b.id);
-        return ground ? { id: ground, text: initials(b.name), label: `Go inside ${b.name}`, buildingId: b.id } : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => !!x);
-  } else {
-    buttons = campus.order
-      .filter((id) => campus.info.get(id)?.buildingId === shown?.buildingId)
-      .reverse()
-      .map((id) => ({ id, text: shortFloorLabel(campus.info.get(id)!.label), label: campus.info.get(id)!.label }));
-  }
-
+/** Every floor to choose from. `floating`: under the chip on the map; otherwise wrapped in a panel (More). */
+export function FloorList({ floating, ...p }: FloorProps & { floating?: boolean }) {
+  const { floors, outdoor } = useFloors(p);
+  const item = (active: boolean) =>
+    floating
+      ? `${roundButton(active)} grid-flow-col gap-2 px-4 text-sm font-semibold`
+      : `flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-semibold ${active ? 'border-[var(--ui-primary)] bg-[var(--ui-primary-soft)] text-[var(--ui-primary)]' : 'border-[var(--ui-border)]'}`;
   return (
-    <nav aria-label="Floors" className="flex flex-col items-center gap-2">
-      <span className="max-w-20 truncate rounded-full bg-[var(--ui-sheet)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-muted)] shadow-[var(--ui-shadow)]" data-testid="shown-floor">
-        {shown?.outdoor ? 'Outside' : shown?.buildingName}
-      </span>
-      {buttons.map((b) => (
-        <button
-          key={b.id}
-          type="button"
-          aria-label={b.label}
-          title={b.label}
-          aria-pressed={!shown?.outdoor && b.id === shownFloorId}
-          className={`${btn} ${!shown?.outdoor && b.id === shownFloorId ? on : off}`}
-          onClick={() => onPick(b.id)}
-        >
-          {b.text}
-          {youDot(b.id, b.buildingId)}
+    <div className={floating ? 'flex flex-col items-start gap-2' : 'flex flex-wrap gap-2'} data-testid="floor-list">
+      {floors.map((f) => (
+        <button key={f.id} type="button" aria-label={f.label} aria-pressed={f.on} className={item(f.on)} onClick={() => p.onPick(f.id)}>
+          {f.text}
+          {f.here && <Here />}
         </button>
       ))}
-      {hasOutdoor && (
-        <button type="button" aria-label="Outside" title="Outside" aria-pressed={!!shown?.outdoor} className={`${btn} ${shown?.outdoor ? on : off}`} onClick={() => onPick(OUTDOOR_ID)}>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M12 3l5 8h-3l4 6H6l4-6H7z" />
-            <path d="M12 17v4" />
-          </svg>
-          {youDot(OUTDOOR_ID)}
+      {outdoor && (
+        <button type="button" aria-label="Outside" aria-pressed={outdoor.on} className={item(outdoor.on)} onClick={() => p.onPick(OUTDOOR_ID)}>
+          <OutsideIcon />
+          Outside
+          {outdoor.here && <Here />}
         </button>
+      )}
+    </div>
+  );
+}
+
+export default function FloorChip(p: FloorProps) {
+  const [open, setOpen] = useState(false);
+  const icons = useInterface().buttons === 'icons';
+  const { shown } = useFloors(p);
+  if (p.campus.order.length < 2) return null;
+  const place = shown?.outdoor ? 'Outside' : (shown?.buildingName ?? '');
+  const floor = shown?.outdoor ? '' : (shown?.label ?? '');
+  return (
+    <nav aria-label="Floors" className="flex flex-col items-start gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={icons ? `${[place, floor].filter(Boolean).join(', ')}. Change floor` : undefined}
+        title="Change floor"
+        className={`${roundButton()} grid-flow-col gap-1.5 px-4`}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="floor-chip"
+      >
+        {icons ? (
+          <span className="text-sm font-bold">{shown?.outdoor ? <OutsideIcon /> : shortFloorLabel(floor)}</span>
+        ) : (
+          <span className="grid max-w-36 text-left leading-tight">
+            {floor && <span className="truncate text-sm font-semibold">{floor} </span>}
+            <span className={`truncate ${floor ? 'text-xs text-[var(--ui-muted)]' : 'text-sm font-semibold'}`} data-testid="shown-floor">
+              {place}
+            </span>
+            <span className="sr-only">. Change floor</span>
+          </span>
+        )}
+        <ChevronIcon up={open} />
+      </button>
+      {open && (
+        <FloorList
+          {...p}
+          floating
+          onPick={(id) => {
+            setOpen(false);
+            p.onPick(id);
+          }}
+        />
       )}
     </nav>
   );

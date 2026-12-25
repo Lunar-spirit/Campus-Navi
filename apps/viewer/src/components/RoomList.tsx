@@ -2,26 +2,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { searchRooms, type Room } from '@campus-nav/core';
 import { iconButton } from './Sheet';
+import { ChevronIcon, SearchIcon, StarIcon } from '../screens/icons';
 import type { SearchSheet } from '../hooks/useSearchSheet';
 import { roomPlace, roomFloor, shortTitle } from '../data/floor';
 import { logEvent } from '../data/events';
 
 const FAILED_SEARCH_WAIT_MS = 1500; // a search that still finds nothing after this pause counts as failed
 const failedTerms = new Set<string>(); // each failed term once per visit
-
-export function StarIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
-      <path
-        d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"
-        fill={filled ? 'var(--ui-warning-text)' : 'none'}
-        stroke={filled ? 'var(--ui-warning-text)' : 'currentColor'}
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 export function RoomRow({ room, onPick, favourite, onToggleFavourite, hint }: {
   room: Room;
@@ -32,8 +19,8 @@ export function RoomRow({ room, onPick, favourite, onToggleFavourite, hint }: {
 }) {
   return (
     <li className="flex items-center gap-1">
-      <button type="button" onClick={() => onPick(room)} className="flex min-h-12 flex-1 items-center gap-3 rounded-[var(--ui-button-radius)] px-2 text-left active:bg-[var(--ui-surface)]">
-        <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full bg-[var(--ui-primary-soft)] px-1.5 text-xs font-bold text-[var(--ui-primary)]">{room.label}</span>
+      <button type="button" onClick={() => onPick(room)} className="flex min-h-[var(--row)] flex-1 items-center gap-3 rounded-[var(--ui-button-radius)] px-2 text-left active:bg-[var(--ui-surface)]">
+        <span className="grid h-10 min-w-10 shrink-0 place-items-center rounded-full bg-[var(--ui-primary-soft)] px-1.5 text-xs font-bold text-[var(--ui-primary)]">{room.label}</span>
         <span className="min-w-0">
           <span className="block truncate font-semibold">{room.name ?? `Room ${room.label}`}</span>
           {(hint || roomPlace(room)) && <span className="block truncate text-xs text-[var(--ui-muted)]">{[roomPlace(room), hint].filter(Boolean).join(' · ')}</span>}
@@ -41,7 +28,9 @@ export function RoomRow({ room, onPick, favourite, onToggleFavourite, hint }: {
       </button>
       {onToggleFavourite && (
         <button type="button" className={iconButton} aria-label={favourite ? `Remove ${shortTitle(room)} from favourites` : `Add ${shortTitle(room)} to favourites`} aria-pressed={favourite} onClick={() => onToggleFavourite(room)}>
-          <StarIcon filled={!!favourite} />
+          <span className={favourite ? 'text-[var(--ui-primary)]' : ''}>
+            <StarIcon filled={!!favourite} />
+          </span>
         </button>
       )}
     </li>
@@ -82,10 +71,9 @@ export function RoomSearch({ sheet, rooms, placeholder, onPick, favourites, onTo
       <div className="flex shrink-0 items-center gap-1">
       <label className="relative block min-w-0 flex-1">
         <span className="sr-only">{placeholder}</span>
-        <svg viewBox="0 0 24 24" width="20" height="20" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-muted)]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-          <circle cx="11" cy="11" r="7" />
-          <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
-        </svg>
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-muted)]">
+          <SearchIcon />
+        </span>
         <input
           ref={sheet.inputRef}
           type="search"
@@ -99,14 +87,12 @@ export function RoomSearch({ sheet, rooms, placeholder, onPick, favourites, onTo
           placeholder={placeholder}
           enterKeyHint="search"
           autoComplete="off"
-          className="min-h-12 w-full rounded-[var(--ui-button-radius)] border border-[var(--ui-border)] bg-[var(--ui-surface)] pl-10 pr-3 text-base text-[var(--ui-text)] outline-none focus:border-[var(--ui-primary)]"
+          className="min-h-[var(--row)] w-full rounded-[var(--ui-button-radius)] border border-[var(--ui-border)] bg-[var(--ui-surface)] pl-10 pr-3 text-base text-[var(--ui-text)] outline-none focus:border-[var(--ui-primary)]"
         />
       </label>
       {sheet.expanded && (
         <button type="button" className={iconButton} aria-label="Close search" onClick={sheet.collapse}>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M6 9l6 6 6-6" />
-          </svg>
+          <ChevronIcon />
         </button>
       )}
       </div>

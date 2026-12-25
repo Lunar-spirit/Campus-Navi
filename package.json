@@ -43,6 +43,8 @@
     "check:editor": "node scripts/editor-check.mjs",
     "check:tiltmap": "node scripts/tiltmap-check.mjs",
     "screenshots:tiltmap": "node scripts/tiltmap-shots.mjs",
+    "check:interface": "node scripts/interface-check.mjs",
+    "screenshots:ui": "node scripts/ui-shots.mjs",
     "check:themes": "node scripts/themes-check.mjs"
   },
   "devDependencies": {

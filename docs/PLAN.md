@@ -407,3 +407,16 @@ Scaling always asks first. Groups, locks, hidden things and layers are kept in t
 team merges carry them. Floors keep their IDs (and stickers) when reordered or moved to another building; reordering keeps
 the set of heights. Links that skip a floor are warnings with a Fix ("Link floor by floor"). Quick nudges are one undo step.
 Measurements are not saved. The clipboard is shared by all Studio tabs of one browser, not between computers.
+
+## 17. Calmer viewer, layouts and the Interface settings
+
+**Goal:** the same layout with less on screen, a second layout, and editors deciding exactly what viewers see.
+
+**Check:** `npm run check:interface` (own Studio 5207 / viewer 5208; `interface-*.png`): Classic and Minimal allowed, Compact, no quick
+chips or scale bar, icons only, published; the phone shows exactly that and switches layout. `npm run screenshots:ui` for the pictures.
+
+**Built / decided:** every change and its reason is in `docs/ui-audit.md`. Today's layout is Classic, the default. Older maps get
+Classic, Comfortable, labels, a medium sheet, everything shown except the scale bar (new), and controls fading after 4 s. Layout, density
+and text size choices show only while Display & accessibility shows; a choice no longer offered is quietly not used and comes back if
+offered again. A hidden element is gone from More too. Mode switch hidden: everyone uses Walk. Controls never fade in high contrast.
+"Bottom sheet starts small" shows the handle, search or instruction only. Migration `20261225000000_viewer_interface.sql`: only owners and publishers.

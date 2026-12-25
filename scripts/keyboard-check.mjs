@@ -6,6 +6,7 @@
 // the free part of the screen in 2D and 3D, can't be zoomed out to a speck, and rotating the phone keeps the view.
 // Phone screenshots: screenshots/keyboard-*.png (SHOTS=before writes keyboard-before-*.png).
 import { chromium } from 'playwright';
+import { pickFloor } from './phone-ui.mjs';
 import { mkdirSync } from 'node:fs';
 import { browserArgs, checklist, serve, stopServers } from './servers.mjs';
 
@@ -219,7 +220,7 @@ for (const kind of ['page', 'visible']) {
   await shot(page, '9-furthest-out');
   check('zoomed out as far as it goes, the floor is no speck', (f.right - f.left) / f.w > 0.35, `${Math.round(((f.right - f.left) / f.w) * 100)}% of the width`);
   const zoomed = await camera(page);
-  await page.getByRole('button', { name: 'Floor 2' }).first().tap();
+  await pickFloor(page, 'Floor 2');
   await page.waitForTimeout(500);
   const g = await floorOnScreen(page);
   check('another floor is fitted again', (g.right - g.left) / g.w > 0.75 && !same(zoomed, await camera(page)), `${Math.round(((g.right - g.left) / g.w) * 100)}% of the width`);

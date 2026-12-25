@@ -111,7 +111,7 @@ export default function Survey() {
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {result && (
         <section className="grid gap-2" data-testid="survey-result">
-          <h2 className="text-lg font-bold">
+          <h2 className="text-xl font-bold">
             {result.points.length} marked · {result.trace.length} trace points · {result.drift.length} drift checks
           </h2>
           <button type="button" className={`${btn} bg-[var(--ui-surface)]`} onClick={download}>

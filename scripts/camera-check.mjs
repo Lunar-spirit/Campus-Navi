@@ -7,6 +7,7 @@
 // the pretend WebXR phone (xr-mock.js): a sticker read during AR re-anchors it, and losing tracking hands
 // over to the Camera guide and back on the same step. Screenshots: screenshots/camera-*.png.
 import { chromium } from 'playwright';
+import { modeNow, openModes } from './phone-ui.mjs';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
@@ -136,7 +137,10 @@ await section('Camera guide while turning', async () => {
   page.on('request', (r) => r.method() !== 'GET' && sent.push(`${r.method()} ${r.url()}`));
   await page.goto(`${VIEWER}nav?from=qr:a3f9&to=B1-F2-R214`);
   await page.waitForSelector('[data-testid="camera-guide"][data-status="on"]', { timeout: 20000 });
+  await page.getByTestId('mode-chip').evaluate((b) => b.click()); // behind the camera picture
+  await page.getByTestId('mode-switch').waitFor({ state: 'attached' });
   check('Camera button offered on Main Block Floor 2', (await page.locator('[role="radio"]:has-text("Camera")').count()) === 1);
+  await page.getByTestId('mode-chip').evaluate((b) => b.click());
   check('the rear camera is on', (await page.evaluate(() => window.__cam.live)) === 1);
   await sleep(1200);
   const route = await page.evaluate(() => window.__auto.tracker.track.headings[0]);
@@ -220,7 +224,8 @@ await section('Floor with the Camera guide off', async () => {
   const toast = await page.getByText('Camera guidance isn’t available on this floor').first().waitFor({ timeout: 8000 }).then(() => true, () => false);
   await sleep(600);
   check('onto Science Block Floor 2: back to the map with a note', toast && !(await guideOn(page)));
-  check('…in Auto mode, without the Camera button', (await page.locator('[role="radio"][aria-checked="true"]:has-text("Auto")').count()) === 1 && (await page.locator('[role="radio"]:has-text("Camera")').count()) === 0);
+  await openModes(page);
+  check('…in Auto mode, without the Camera button', (await modeNow(page)) === 'Auto' && (await page.locator('[role="radio"]:has-text("Camera")').count()) === 0);
   check('…and the camera is off', (await page.evaluate(() => window.__cam.live)) === 0);
   await shot(page, '6-floor-off');
   await context.close();
@@ -228,7 +233,7 @@ await section('Floor with the Camera guide off', async () => {
   // Starting on that floor: no Camera button at all.
   const b = await phone({ mode: 'walk' });
   await b.page.goto(`${VIEWER}nav?from=B2-F2-R201&to=B2-F2-R202`);
-  await b.page.waitForSelector('[role="radio"]:has-text("Steps")', { timeout: 20000 });
+  await openModes(b.page);
   await sleep(400);
   check('a route on a floor with it off: no Camera button', (await b.page.locator('[role="radio"]:has-text("Camera")').count()) === 0);
   await b.page.goto(`${VIEWER}dev/info`);

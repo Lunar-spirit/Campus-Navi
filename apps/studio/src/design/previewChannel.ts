@@ -1,6 +1,6 @@
 // previewChannel.ts — sends theme changes to the phone preview the moment a control changes, before
 // the Studio itself re-renders, so the preview follows every drag instantly.
-import type { Theme } from '@campus-nav/core';
+import type { Theme, ViewerInterface } from '@campus-nav/core';
 
 let target: { win: Window; origin: string } | null = null;
 let lastSent: Theme | null = null;
@@ -20,4 +20,9 @@ export function sendThemeToPreview(theme: Theme): void {
   lastSent = theme;
   target.win.postMessage({ type: 'campus-nav:theme', theme }, target.origin);
   if (import.meta.env.DEV) Object.assign(window, { __previewSentAt: Date.now() }); // for automated checks
+}
+
+/** Sends the Interface settings (null = never set: the standard interface). */
+export function sendInterfaceToPreview(settings: ViewerInterface | null): void {
+  target?.win.postMessage({ type: 'campus-nav:interface', settings }, target.origin);
 }

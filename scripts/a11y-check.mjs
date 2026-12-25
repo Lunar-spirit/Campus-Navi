@@ -4,6 +4,7 @@
 // tree the way TalkBack / VoiceOver would and checks it makes sense read aloud (saved to
 // screenshots/a11y-route-read-aloud.txt). Phone screenshots: screenshots/a11y-*.png.
 import { chromium } from 'playwright';
+import { openModes, openMore, pressInMore } from './phone-ui.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { browserArgs, checklist, serve, stopServers } from './servers.mjs';
@@ -35,10 +36,22 @@ const SCREENS = [
   { id: 'tours', path: 'tours' },
   { id: 'tour', path: 'tour/campus-tour' },
   { id: 'exits', path: 'exits' },
-  { id: 'display', path: '', act: async (p) => p.getByRole('button', { name: 'Display & accessibility' }).click() },
+  { id: 'display', path: '', act: async (p) => pressInMore(p, 'display') },
+  { id: 'more', path: 'nav?from=qr:a3f9&to=B1-F2-R214', act: async (p) => openMore(p) },
+  { id: 'modes', path: 'nav?from=qr:a3f9&to=B1-F2-R214', act: async (p) => openModes(p) },
+  { id: 'minimal-home', path: '', act: async (p) => minimal(p) },
+  { id: 'minimal-more', path: 'nav?from=qr:a3f9&to=B1-F2-R214', act: async (p) => minimal(p).then(() => openMore(p)) },
   { id: 'unknown-sticker', path: 'q/zzzz9' },
   { id: 'unknown-room', path: 'to/NOPE' },
 ];
+
+/** Picks the Minimal layout, as a visitor does. */
+async function minimal(page) {
+  await pressInMore(page, 'display');
+  await page.getByTestId('layout-picker').getByRole('radio', { name: 'Minimal' }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByTestId('floor-chip').waitFor({ state: 'detached' });
+}
 
 async function arrive(page) {
   // Steps mode: press Next until arrived (a small pause each time, like a person reading).

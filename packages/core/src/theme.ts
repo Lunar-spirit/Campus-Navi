@@ -485,7 +485,7 @@ export const defaultTheme: Theme = {
     titlePx: 20,
     largeInstructionScale: 1.3,
     controlPx: 44,
-    controlsFadeOpacity: 0.3,
+    controlsFadeOpacity: 0.4,
     controlsFadeMs: 400,
     density: {
       compact: { padPx: 12, gapPx: 4, rowPx: 44, actionPx: 48 },

@@ -1,9 +1,23 @@
 // cssVars.ts — turns the theme into CSS custom properties used by the UI, labels and marker.
-import type { Theme } from '@campus-nav/core';
+import type { Density, Theme } from '@campus-nav/core';
 
-export function themeCssVars(theme: Theme): Record<string, string> {
-  const { ui, labels, marker, fading } = theme;
+const rem = (px: number) => `${px / 16}rem`; // grows with the phone's and the visitor's text size
+
+export function themeCssVars(theme: Theme, density: Density = 'comfortable'): Record<string, string> {
+  const { ui, labels, marker, fading, layout } = theme;
+  const space = layout.density[density];
   return {
+    '--type-caption': rem(layout.captionPx),
+    '--type-body': rem(layout.bodyPx),
+    '--type-strong': rem(layout.strongPx),
+    '--type-title': rem(layout.titlePx),
+    '--pad': `${space.padPx}px`,
+    '--gap': `${space.gapPx}px`,
+    '--row': `${space.rowPx}px`,
+    '--action': `${space.actionPx}px`,
+    '--control': `${layout.controlPx}px`,
+    '--controls-fade-opacity': String(layout.controlsFadeOpacity),
+    '--controls-fade-ms': `${layout.controlsFadeMs}ms`,
     '--ui-font': ui.fontFamily,
     '--ui-sheet': ui.sheet,
     '--ui-surface': ui.surface,
@@ -49,6 +63,6 @@ export function themeCssVars(theme: Theme): Record<string, string> {
 }
 
 /** Writes the theme's CSS variables onto an element (normally <html>). */
-export function applyThemeCssVars(theme: Theme, el: HTMLElement = document.documentElement): void {
-  for (const [name, value] of Object.entries(themeCssVars(theme))) el.style.setProperty(name, value);
+export function applyThemeCssVars(theme: Theme, density?: Density, el: HTMLElement = document.documentElement): void {
+  for (const [name, value] of Object.entries(themeCssVars(theme, density))) el.style.setProperty(name, value);
 }

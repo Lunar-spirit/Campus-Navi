@@ -1,15 +1,62 @@
-// Sheet.tsx — the bottom sheet frame every screen uses (the map measures its height).
-import { forwardRef, type ReactNode } from 'react';
+// Sheet.tsx — the bottom sheet frame every screen uses (the map measures its height), and the app's one set
+// of button styles. Spacing and sizes come from the theme's density (--pad, --gap, --row, --action).
+import { forwardRef, useRef, type ReactNode } from 'react';
+import { setSheetOpen, useSheetOpen } from '../hooks/useSheetOpen';
 
-const Sheet = forwardRef<HTMLElement, { children: ReactNode; label: string; tall?: boolean; search?: 'collapsed' | 'expanded' }>(function Sheet({ children, label, tall, search }, ref) {
+const SWIPE_PX = 16;
+
+/** The grip at the top. On sheets that can be small or full it is a button: tap, or swipe up / down. */
+export function SheetHandle({ resizable }: { resizable?: boolean }) {
+  const open = useSheetOpen();
+  const from = useRef(0);
+  const swiped = useRef(false);
+  const grip = <span className="block h-1 w-10 rounded-full bg-[var(--ui-border)]" aria-hidden />;
+  if (!resizable) return <div className="mx-auto mb-2 w-10 shrink-0">{grip}</div>;
+  return (
+    <button
+      type="button"
+      className="relative mx-auto mb-2 grid w-24 shrink-0 touch-none place-items-center before:absolute before:-bottom-2 before:-top-9 before:w-full"
+      aria-expanded={open}
+      aria-label="More details"
+      onPointerDown={(e) => {
+        from.current = e.clientY;
+        swiped.current = false;
+      }}
+      onPointerUp={(e) => {
+        const dy = e.clientY - from.current;
+        if (Math.abs(dy) < SWIPE_PX) return;
+        swiped.current = true;
+        setSheetOpen(dy < 0);
+      }}
+      onClick={() => {
+        if (!swiped.current) setSheetOpen(!open);
+        swiped.current = false;
+      }}
+      data-testid="sheet-handle"
+    >
+      {grip}
+    </button>
+  );
+}
+
+interface Props {
+  children: ReactNode;
+  label: string;
+  tall?: boolean;
+  search?: 'collapsed' | 'expanded';
+  resizable?: boolean;
+}
+
+const Sheet = forwardRef<HTMLElement, Props>(function Sheet({ children, label, tall, search, resizable }, ref) {
   return (
     <section
       ref={ref}
       aria-label={label}
+      data-sheet
       data-search-sheet={search}
-      className={`absolute inset-x-0 bottom-0 z-[1000] flex flex-col overflow-y-auto overscroll-contain rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)] ${search === 'expanded' ? 'top-16' : tall ? 'sheet-tall' : 'sheet-low'}`}
+      className={`absolute inset-x-0 bottom-0 z-[1000] flex flex-col overflow-y-auto overscroll-contain rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-[var(--pad)] pb-[max(var(--pad),env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)] ${search === 'expanded' ? 'top-16' : tall ? 'sheet-tall' : 'sheet-low'}`}
     >
-      <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-[var(--ui-border)]" aria-hidden />
+      <SheetHandle resizable={resizable && search !== 'expanded'} />
       {children}
     </section>
   );
@@ -17,9 +64,9 @@ const Sheet = forwardRef<HTMLElement, { children: ReactNode; label: string; tall
 
 export default Sheet;
 
-export const primaryButton =
-  'min-h-12 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary)] px-4 font-semibold text-[var(--ui-primary-text)] active:brightness-90 disabled:opacity-40';
-export const secondaryButton =
-  'min-h-12 rounded-[var(--ui-button-radius)] border border-[var(--ui-border)] px-4 font-semibold text-[var(--ui-text)] active:bg-[var(--ui-surface)] disabled:opacity-40';
-export const iconButton =
-  'grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--ui-muted)] active:bg-[var(--ui-surface)]';
+const button = 'min-h-[var(--action)] rounded-[var(--ui-button-radius)] px-4 text-base font-semibold disabled:opacity-40';
+export const primaryButton = `${button} bg-[var(--ui-primary)] text-[var(--ui-primary-text)] active:brightness-90`;
+export const secondaryButton = `${button} border border-[var(--ui-border)] text-[var(--ui-text)] active:bg-[var(--ui-surface)]`;
+export const iconButton = 'grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--ui-muted)] active:bg-[var(--ui-surface)]';
+/** Small choices in a row: quick destinations, floors. */
+export const chipButton = 'min-h-11 shrink-0 rounded-full border border-[var(--ui-border)] px-4 text-sm font-semibold active:bg-[var(--ui-surface)]';

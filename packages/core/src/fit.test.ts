@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestFit, fitPoints, freeBoxes, furthestPxPerMeter, type FloorFit, type FitView, type ScreenBox } from './fit';
+import { bestFit, fitPoints, freeBoxes, furthestPxPerMeter, scaleBar, type FloorFit, type FitView, type ScreenBox } from './fit';
 
 const floor = [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 30 }, { x: 0, y: 30 }];
 const view = (pitchDeg = 0): FitView => ({ width: 375, height: 812, pitchDeg, fovDeg: 36.87, maxPxPerMeter: 80 });
@@ -65,5 +65,16 @@ describe('fitting a floor on the screen', () => {
     expect(furthestPxPerMeter(6, camera)).toBe(3);
     expect(furthestPxPerMeter(70, camera)).toBe(16);
     expect(furthestPxPerMeter(0.8, camera)).toBe(0.8);
+  });
+});
+
+describe('scale bar', () => {
+  it('shows the longest round distance that fits', () => {
+    expect(scaleBar(10, 96)).toEqual({ meters: 5, px: 50 });
+    expect(scaleBar(4, 96)).toEqual({ meters: 20, px: 80 });
+    expect(scaleBar(0.9, 96)).toEqual({ meters: 100, px: 90 });
+  });
+  it('shows nothing without a scale, or when not even a metre fits', () => {
+    for (const s of [0, NaN, Infinity, 200]) expect(scaleBar(s, 96)).toBeNull();
   });
 });

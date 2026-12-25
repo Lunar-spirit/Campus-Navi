@@ -18,7 +18,7 @@ export const ToursScreen = forwardRef<HTMLElement, { tours: Tour[]; events: Camp
         {p.events.map((e) => (
           <div key={e.id} className="mb-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-primary-soft)] p-3" data-testid="event-card">
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ui-primary)]">Today</p>
-            <h2 className="text-lg font-bold">{e.name}</h2>
+            <h2 className="text-xl font-bold">{e.name}</h2>
             {e.description && <p className="text-sm">{e.description}</p>}
             {e.places.length > 0 && <p className="mt-1 text-sm">Marked on the map: {e.places.map((x) => x.label).filter(Boolean).join(', ') || `${e.places.length} places`}</p>}
           </div>

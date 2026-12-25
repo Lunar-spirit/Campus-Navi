@@ -4,6 +4,7 @@
 // the phone the Camera button shows on Main Block Floor 2 and not on Floor 1. Maps already sent to the
 // phone app are put back afterwards. Screenshots: screenshots/camera-studio-*.png.
 import { chromium } from 'playwright';
+import { openModes } from './phone-ui.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { browserArgs, checklist, serve, stopServers } from './servers.mjs';
@@ -86,7 +87,7 @@ try {
   p.on('pageerror', (e) => errors.push(`phone: ${e.message}`));
   const cameraButton = async (from, to) => {
     await p.goto(`${VIEWER}nav?from=${from}&to=${to}`);
-    await p.waitForSelector('[role="radio"]:has-text("Steps")', { timeout: 30000 });
+    await openModes(p);
     await p.waitForTimeout(400);
     return p.locator('[role="radio"]:has-text("Camera")').count();
   };

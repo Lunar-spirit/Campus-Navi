@@ -2,6 +2,7 @@
 // how far the marker is from the route line, how much the map turns and how far the camera jumps.
 // Needs the dev viewer on http://localhost:5180. Usage: node scripts/nav-check.mjs
 import { chromium } from 'playwright';
+import { openModes } from './phone-ui.mjs';
 
 const BASE = process.env.VIEWER_URL ?? 'http://localhost:5180/';
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -22,6 +23,12 @@ for (const camera of [
   await page.goto(BASE + 'nav?from=B1-F2-R201&to=B1-F2-R214');
   await page.waitForFunction(() => window.__map && window.__map.isStyleLoaded());
   await page.waitForTimeout(800);
+  if (camera.nav === 'walk') {
+    await openModes(page);
+    await page.getByRole('button', { name: '4×' }).or(page.getByRole('radio', { name: '4×' })).first().click();
+    if (await page.getByTestId('mode-switch').count()) await page.getByTestId('mode-chip').click();
+    await page.waitForTimeout(500);
+  }
   const r = await page.evaluate(async (navMode) => {
     const M = 40075016.686 / 360; // meters per degree (same constant as the adapter)
     const map = window.__map;
@@ -32,8 +39,6 @@ for (const camera of [
       return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
     };
     const off = (p) => Math.min(...route.slice(0, -1).map((a, i) => seg(p, a, route[i + 1])));
-    document.querySelectorAll('button').forEach((b) => b.textContent === '4×' && b.click());
-    await new Promise((res) => setTimeout(res, 100));
     const fwd = navMode === 'walk' && document.querySelector('button[aria-label="Walk forward (hold)"]');
     const samples = []; // [time ms, camera x, camera y, bearing]
     let maxOff = 0, maxTurn = 0, maxJumpPx = 0, maxSpeed = 0, maxTurnRate = 0, maxDt = 0, frames = 0, prevB = null, prevC = null, prevT = null, running = true;

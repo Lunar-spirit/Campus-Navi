@@ -35,17 +35,22 @@ import {
 } from '@campus-nav/core';
 import type { CameraMode, MapViewHandle } from './map/MapView';
 import DevPanel from './components/DevPanel';
-import MapControls from './components/MapControls';
-import NavSheet, { type NavUi } from './components/NavSheet';
-import PickDestination from './screens/PickDestination';
+import { CompassButton, GpsButton, LostButton, MoreButton, ScaleBar, ThreeDButton, ViewButton } from './components/MapButtons';
+import type { NavProps } from './components/navParts';
+import Notices, { hasNotices, type NoticesProps } from './components/Notices';
+import type { MoreItem } from './components/MoreSheet';
 import PickStart from './screens/PickStart';
 import Message from './screens/Message';
-import { ScanIcon } from './screens/icons';
+import { CalendarIcon, DisplayIcon, ExitIcon, GpsIcon, OverviewIcon, ReportIcon, ScanIcon, SeatIcon, ShareIcon, SpeakerIcon, StarIcon, StepFreeIcon, ToursIcon } from './screens/icons';
+import { useLayout } from './layouts';
+import type { MorePart } from './layouts/types';
+import { useInterface } from './data/viewerInterface';
+import { useControlsFade } from './hooks/useControlsFade';
 import { campus, features, getMapStatus, mapSource, pickableRooms, roomFloor, roomTitle, subscribeMapStatus, timetable } from './data/floor';
 import { cloudConfigured } from './data/storage';
 import { ExamScreen, ReportScreen, TimetableScreen } from './screens/Student';
 import { sceneFor } from './map/scene';
-import FloorPicker from './components/FloorPicker';
+import FloorChip, { FloorList } from './components/FloorPicker';
 import { useGpsDot } from './nav/gpsDot';
 import { useTheme } from './theme/useTheme';
 import { PREVIEW, PREVIEW_3D } from './preview';
@@ -62,17 +67,20 @@ import { navigate, pathFor, useScreen } from './router';
 import { logEvent } from './data/events';
 import { RepeatFilter } from '@campus-nav/core';
 import { keyboardOpen, subscribeKeyboard } from './data/keyboard';
-import DisplaySettings, { DisplayIcon } from './components/DisplaySettings';
 import { ExitsScreen, TourScreen, ToursScreen } from './screens/Extras';
 import { getDisplay, setDisplay, subscribeDisplay } from './data/display';
-import { dismissThemeNote, getDisplayRules, getThemeNote, subscribeViewerTheme } from './data/viewerTheme';
+import { dismissThemeNote, getDisplayRules, getPickedTheme, getThemeNote, subscribeViewerTheme } from './data/viewerTheme';
 import { useVoices } from './hooks/useVoices';
-import { spokenStep } from './components/NavSheet';
+import { spokenStep, type NavUi } from './nav/stepText';
 
 // The same sticker scan, route or arrival twice in ten minutes (a refresh, a re-route) counts once.
 const repeats = new RepeatFilter();
 
 const MapView = lazy(() => import('./map/MapView')); // MapLibre is only downloaded when the map shows
+const DisplaySettings = lazy(() => import('./components/DisplaySettings'));
+const MoreSheet = lazy(() => import('./components/MoreSheet'));
+const ModeSwitch = lazy(() => import('./components/navParts').then((m) => ({ default: m.ModeSwitch })));
+const StepList = lazy(() => import('./components/navParts').then((m) => ({ default: m.StepList })));
 const Scanner = lazy(() => import('./screens/Scanner')); // the QR library is only downloaded when scanning
 const DevStickers = lazy(() => import('./screens/DevStickers'));
 const DevRecord = lazy(() => import('./screens/DevRecord'));
@@ -197,7 +205,12 @@ function Viewer() {
   const [mode, setMode] = useState<NavMode>(loadNavMode);
   const [arSupported, setArSupported] = useState(false);
   const [camera, setCamera] = useState(loadCamera);
-  const [bearing, setBearing] = useState(0);
+  const [pxPerMeter, setPxPerMeter] = useState(0); // for the scale bar
+  const compassRef = useRef<HTMLButtonElement>(null);
+  const onBearing = useCallback((deg: number) => compassRef.current?.style.setProperty('--bearing', `${-deg}deg`), []); // every frame: no React
+  const turnedBefore = useRef<CameraMode>('facing'); // what the compass goes back to after north up
+  const look = useInterface(); // layout, density and which elements show
+  const layout = useLayout(look.layout);
   const [speed, setSpeed] = useState(1);
   const [following, setFollowing] = useState(true);
   const [sheetHeight, setSheetHeight] = useState(300);
@@ -222,6 +235,7 @@ function Viewer() {
   const mapStatus = useSyncExternalStore(subscribeMapStatus, getMapStatus);
   const display = useSyncExternalStore(subscribeDisplay, getDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const themeNote = useSyncExternalStore(subscribeViewerTheme, getThemeNote); // a picked look or option this map no longer offers
   const displayRules = useSyncExternalStore(subscribeViewerTheme, getDisplayRules); // the campus may hide Display & accessibility
   const voices = useVoices(campus.manifest.language);
@@ -334,6 +348,14 @@ function Viewer() {
   const facingAvailable = sensors.status !== 'unsupported' && sensors.status !== 'denied' && sensors.status !== 'no-data';
   const effectiveCamera: CameraMode = camera.mode === 'facing' && sensors.status !== 'active' ? 'heading' : camera.mode; // fallback: Route-up
 
+  // Asked for from a tap and not available: say so once (More keeps saying it).
+  const askedSensors = useRef(false);
+  useEffect(() => {
+    if (!askedSensors.current || (sensors.status !== 'denied' && sensors.status !== 'no-data')) return;
+    askedSensors.current = false;
+    setToast(sensors.status === 'denied' ? 'Motion access is off, so the map follows the route instead' : 'This phone sends no motion data, so the map follows the route instead');
+  }, [sensors.status]);
+
   /** A sticker scan: you're facing its wall, so the facing direction is known exactly. */
   const anchorToSticker = useCallback(
     (shortId: string) => {
@@ -420,7 +442,8 @@ function Viewer() {
   const arAvailable = arSupported && floorGuidance.ar && !PREVIEW;
   const cameraAvailable = cameraSupported && floorGuidance.camera && !PREVIEW;
   // AR remembered from a phone that supports it, opened on one that doesn't (or a floor without it) → Walk.
-  const activeMode: NavMode = (mode === 'ar' && !arAvailable) || (mode === 'camera' && !cameraAvailable) ? 'walk' : mode;
+  // The campus hides the mode switch: everybody walks with the Walk buttons.
+  const activeMode: NavMode = !look.show.modeSwitch || (mode === 'ar' && !arAvailable) || (mode === 'camera' && !cameraAvailable) ? 'walk' : mode;
 
   // Walking onto a floor where the Camera guide is off: back to the map (Auto keeps counting steps), saying why.
   const guideFloorBefore = useRef<string | null>(null);
@@ -544,8 +567,12 @@ function Viewer() {
     }
   };
 
+  // The map's buttons step back while walking (never with high contrast: they must stay easy to see).
+  const highContrast = display.contrast || getPickedTheme().id.startsWith('high-contrast');
+  const faded = useControlsFade(engine, look.fadeControls && !!nav && !ui.arrived && !moreOpen && !displayOpen && !highContrast, look.fadeDelayS);
+
   // Keep the map's "covered area" in sync with whichever sheet is showing.
-  const sheetKey = `${screen.name}:${nav ? 1 : 0}:${stickerUnknown || roomUnknown ? 1 : 0}`;
+  const sheetKey = `${layout ? look.layout : ''}:${screen.name}:${nav ? 1 : 0}:${stickerUnknown || roomUnknown ? 1 : 0}`;
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
@@ -680,13 +707,13 @@ function Viewer() {
 
   // --- Student features (shown only when published / turned on) ---
   const allRoomsById = useMemo(() => new Map(pickableRooms.map((r) => [r.id, r])), [campus]); // eslint-disable-line react-hooks/exhaustive-deps
-  const studentLinks = [
-    ...(timetable?.sections.length ? [{ label: 'My timetable', onClick: () => navigate({ name: 'timetable' }) }] : []),
-    ...(features.examLookup && cloudConfigured() ? [{ label: 'Exam seat', onClick: () => navigate({ name: 'exam' }) }] : []),
-    ...(features.reports && cloudConfigured() ? [{ label: 'Report wrong info', onClick: () => navigate({ name: 'report', room: null }) }] : []),
-    ...(toursNow.length ? [{ label: 'Tours', onClick: () => navigate({ name: 'tours' }) }] : []),
-    ...(exitsAvailable && !PREVIEW ? [{ label: 'Exits', onClick: () => navigate({ name: 'exits' }) }] : []),
-    ...(!PREVIEW && displayRules.section ? [{ label: 'Display & accessibility', onClick: () => setDisplayOpen(true) }] : []),
+  const campusLinks: MoreItem[] = [
+    ...(timetable?.sections.length ? [{ id: 'timetable', label: 'My timetable', icon: <CalendarIcon />, onClick: () => navigate({ name: 'timetable' }) }] : []),
+    ...(features.examLookup && cloudConfigured() ? [{ id: 'exam', label: 'Exam seat', icon: <SeatIcon />, onClick: () => navigate({ name: 'exam' }) }] : []),
+    ...(features.reports && cloudConfigured() ? [{ id: 'report', label: 'Report wrong info', icon: <ReportIcon />, onClick: () => navigate({ name: 'report', room: screen.name === 'to' && dest ? dest.id : null }) }] : []),
+    ...(toursNow.length ? [{ id: 'tours', label: 'Tours', icon: <ToursIcon />, onClick: () => navigate({ name: 'tours' }) }] : []),
+    ...(exitsAvailable && !PREVIEW ? [{ id: 'exits', label: 'Exits', icon: <ExitIcon />, onClick: () => navigate({ name: 'exits' }) }] : []),
+    ...(!PREVIEW && displayRules.section ? [{ id: 'display', label: 'Display & accessibility', icon: <DisplayIcon />, onClick: () => setDisplayOpen(true) }] : []),
   ];
   const examHalls = (campus.manifest.exam?.hallIds ?? []).map((id) => findPickable(id)).filter((r): r is Room => !!r);
   const tourPurpose = useRef<string | null>(null); // a sticker scan to start this tour
@@ -742,10 +769,13 @@ function Viewer() {
 
   const devPanel = import.meta.env.DEV && screen.name === 'nav' && !PREVIEW;
   const padTop = devPanel ? 64 : 12;
-  const pill = 'min-h-11 rounded-full px-4 text-sm font-semibold shadow-[var(--ui-shadow)]';
+  const { show } = look;
 
   // --- The sheet for this screen ---
+  const home = !(screen.name === 'nav' || screen.name === 'to');
   let sheet: React.ReactNode;
+  let navProps: NavProps | null = null;
+  let notices: NoticesProps | null = null;
   if (stickerUnknown) {
     sheet = (
       <Message
@@ -796,60 +826,53 @@ function Viewer() {
   } else if (screen.name === 'nav' && nav && dest) {
     const progress = tour && tourStop !== undefined && stops[tourStop]?.roomId === dest.id ? tourProgress(stops, tourStop) : null;
     const nextStop = progress?.next !== null && progress ? findPickable(stops[progress.next].roomId) : null;
-    sheet = (
-      <NavSheet
-        ref={sheetRef}
-        steps={nav.steps}
-        ui={ui}
-        mode={activeMode}
-        arSupported={arAvailable}
-        cameraSupported={cameraAvailable}
-        onModeChange={changeMode}
-        speed={speed}
-        onSpeedChange={setSpeed}
-        onHoldStart={holdStart}
-        onHoldEnd={holdEnd}
-        onNext={next}
-        onBack={back}
-        trackLength={nav.track.length}
-        scrubberRef={scrubberRef}
-        onScrub={(m) => engine.state.setDistance(m)}
-        onScrubbing={(active) => {
-          scrubbing.current = active;
-          if (active) resumeFollow();
-        }}
-        destinationName={roomTitle(dest)}
-        favourite={favourites.includes(dest.id)}
-        onToggleFavourite={() => flipFavourite(dest)}
-        onShare={() => void share(dest)}
-        onSomewhereElse={() => navigate({ name: 'home', from: dest.id })}
-        auto={{
-          status: auto.status,
-          warning: auto.warning,
-          steps: auto.info.steps,
-          uncertaintyM: auto.info.uncertaintyM,
-          onAllow: () => void requestMotionPermission().then((ok) => (ok ? auto.retry() : (changeMode('steps'), setToast('Motion sensors are off for this site, so Steps is on instead')))),
-          onScan: () => setScanFor('lost'),
-        }}
-        stepFree={stepFree}
-        onStepFree={hasSteps ? changeStepFree : undefined}
-        ar={{ stickerLabel: start?.kind === 'qr' && ui.atStart ? start.qr.label : null, starting: arStarting, onStart: startAr }}
-        cameraGuide={{ onShow: () => setFullMap(false) }}
-        detours={nav.detours.map((c) => ({ id: c.id, reason: c.reason, until: untilText(c, clock) }))}
-        {...(voices?.length && !PREVIEW ? { voice: { on: display.voice, onToggle: () => setDisplay({ voice: !display.voice }) } } : {})}
-        {...(progress && tour
-          ? {
-              tour: {
-                name: tour.name,
-                stop: progress.stop,
-                of: progress.of,
-                ...(stops[tourStop!].note ? { note: stops[tourStop!].note } : {}),
-                ...(nextStop ? { nextName: roomTitle(nextStop), onNext: () => navigate({ name: 'nav', from: dest.id, to: nextStop.id, tour: tour.id, stop: progress.next! }) } : {}),
-              },
-            }
-          : {})}
-      />
-    );
+    navProps = {
+      steps: nav.steps,
+      ui,
+      mode: activeMode,
+      arSupported: arAvailable,
+      cameraSupported: cameraAvailable,
+      onModeChange: changeMode,
+      speed,
+      onSpeedChange: setSpeed,
+      onHoldStart: holdStart,
+      onHoldEnd: holdEnd,
+      onNext: next,
+      onBack: back,
+      trackLength: nav.track.length,
+      routeTimeS: nav.route.timeS,
+      scrubberRef,
+      onScrub: (m) => engine.state.setDistance(m),
+      onScrubbing: (active) => {
+        scrubbing.current = active;
+        if (active) resumeFollow();
+      },
+      destinationName: roomTitle(dest),
+      onSomewhereElse: () => navigate({ name: 'home', from: dest.id }),
+      auto: {
+        status: auto.status,
+        warning: auto.warning,
+        steps: auto.info.steps,
+        uncertaintyM: auto.info.uncertaintyM,
+        onAllow: () => void requestMotionPermission().then((ok) => (ok ? auto.retry() : (changeMode('steps'), setToast('Motion sensors are off for this site, so Steps is on instead')))),
+        onScan: () => setScanFor('lost'),
+      },
+      ar: { stickerLabel: start?.kind === 'qr' && ui.atStart ? start.qr.label : null, starting: arStarting, onStart: startAr },
+      cameraGuide: { onShow: () => setFullMap(false) },
+      detours: nav.detours.map((c) => ({ id: c.id, reason: c.reason, until: untilText(c, clock) })),
+      ...(progress && tour
+        ? {
+            tour: {
+              name: tour.name,
+              stop: progress.stop,
+              of: progress.of,
+              ...(stops[tourStop!].note ? { note: stops[tourStop!].note } : {}),
+              ...(nextStop ? { nextName: roomTitle(nextStop), onNext: () => navigate({ name: 'nav', from: dest.id, to: nextStop.id, tour: tour.id, stop: progress.next! }) } : {}),
+            },
+          }
+        : {}),
+    };
+    sheet = layout && <layout.Directions sheetRef={sheetRef} {...navProps} />;
   } else if (noStepFreeRoute) {
     sheet = (
       <Message
@@ -876,9 +899,8 @@ function Viewer() {
         destination={dest}
         rooms={pickableRooms}
         favourite={favourites.includes(dest.id)}
-        onToggleFavourite={() => flipFavourite(dest)}
-        onShare={() => void share(dest)}
-        onReport={features.reports && cloudConfigured() ? () => navigate({ name: 'report', room: dest.id }) : undefined}
+        onToggleFavourite={show.recents ? () => flipFavourite(dest) : undefined}
+        onShare={show.share ? () => void share(dest) : undefined}
         onScan={() => setScanFor('start')}
         onPickStart={(room) => {
           setRecents(addRecent(dest.id));
@@ -888,31 +910,64 @@ function Viewer() {
     );
   } else {
     const hereLabel = start ? (start.kind === 'qr' ? start.qr.label : `Next to ${roomTitle(start.room)}`) : null;
-    sheet = (
-      <PickDestination
-        ref={sheetRef}
+    notices = {
+      onPick: goTo,
+      ...(examToday && (examHalls.length || campus.manifest.exam?.message)
+        ? { examDay: { ...(campus.manifest.exam?.message ? { message: campus.manifest.exam.message } : {}), halls: examHalls, ...(features.examLookup && cloudConfigured() ? { onSeat: () => navigate({ name: 'exam' }) } : {}) } }
+        : {}),
+      events: eventsNow.map((e) => ({ id: e.id, name: e.name, onOpen: () => navigate({ name: 'tours' }) })),
+      closures: closuresNow.map((c) => `${c.reason}, ${floorName(campus, c.floorId)} (${untilText(c, clock)})`),
+    };
+    sheet = layout && (
+      <layout.Home
+        sheetRef={sheetRef}
         rooms={pickableRooms.filter((r) => r.id !== (start?.kind === 'room' ? start.room.id : ''))}
         presets={campus.manifest.presets ?? defaultPresets}
         hereLabel={hereLabel}
         offlineReady={mapStatus.offlineReady}
         favourites={favourites}
         recents={recents}
-        onPick={goTo}
         onPreset={goToPreset}
         onToggleFavourite={flipFavourite}
         onScan={() => setScanFor('start')}
-        links={studentLinks}
-        {...(examToday && (examHalls.length || campus.manifest.exam?.message)
-          ? { examDay: { ...(campus.manifest.exam?.message ? { message: campus.manifest.exam.message } : {}), halls: examHalls, ...(features.examLookup && cloudConfigured() ? { onSeat: () => navigate({ name: 'exam' }) } : {}) } }
-          : {})}
-        events={eventsNow.map((e) => ({ id: e.id, name: e.name, onOpen: () => navigate({ name: 'tours' }) }))}
-        closures={closuresNow.map((c) => `${c.reason}, ${floorName(campus, c.floorId)} (${untilText(c, clock)})`)}
+        {...notices}
       />
     );
   }
 
+  // --- The map's buttons, and what is behind More ---
+  const behind = (part: MorePart) => !!layout?.more.has(part);
+  const floors = { campus, shownFloorId, youFloorId: track ? youFloor : (here?.floorId ?? null), onPick: (id: string) => setViewFloor(id === (youFloor ?? here?.floorId) ? null : id) };
+  const gpsOffered = outdoorShown && !!campus.manifest.gps && !PREVIEW;
+  const setThreeD = (on: boolean) => changeCamera({ ...camera, threeD: on });
+  const onCompass = () => {
+    if (camera.mode === 'free') return mapRef.current?.resetNorth();
+    if (camera.mode !== 'north') turnedBefore.current = camera.mode;
+    changeCamera({ ...camera, mode: camera.mode === 'north' ? turnedBefore.current : 'north' });
+  };
+  const overview = () => mapRef.current?.overview();
+  const tripRoom = screen.name === 'nav' || screen.name === 'to' ? dest : null;
+  const trip = (): { title: string; items: MoreItem[] } | null => {
+    if (!tripRoom) return behind('scan') && home ? { title: start?.kind === 'qr' ? start.qr.label : 'Where are you?', items: [{ id: 'scan', label: start ? 'Scan another sticker' : 'Scan a sticker', icon: <ScanIcon />, onClick: () => setScanFor('start') }] } : null;
+    const starred = favourites.includes(tripRoom.id);
+    return {
+      title: `To ${roomTitle(tripRoom)}`,
+      items: [
+        ...(nav && behind('lost') ? [{ id: 'lost', label: 'I’m lost', icon: <ScanIcon />, onClick: () => setScanFor('lost') }] : []),
+        ...(nav && behind('overview') ? [{ id: 'overview', label: 'Overview', icon: <OverviewIcon />, onClick: overview }] : []),
+        ...(show.share ? [{ id: 'share', label: 'Share', icon: <ShareIcon />, hint: 'Share this destination', onClick: () => void share(tripRoom) }] : []),
+        ...(show.recents ? [{ id: 'favourite', label: 'Favourite', icon: <StarIcon filled={starred} />, on: starred, onClick: () => flipFavourite(tripRoom) }] : []),
+        ...(nav && voices?.length && !PREVIEW ? [{ id: 'voice', label: 'Voice guidance', icon: <SpeakerIcon on={display.voice} />, on: display.voice, onClick: () => setDisplay({ voice: !display.voice }) }] : []),
+        ...(nav && hasSteps ? [{ id: 'step-free', label: 'Step-free route', hint: 'Avoid stairs and steps (elevators and ramps only)', icon: <StepFreeIcon />, on: stepFree, onClick: () => changeStepFree(!stepFree) }] : []),
+      ],
+    };
+  };
+  const askSensors = camera.mode === 'facing' && sensors.status === 'needs-permission';
+  const topOffset = padTop + (askSensors ? 56 : 0);
+  const facingNote = camera.mode !== 'facing' ? null : sensors.status === 'denied' ? 'Motion access off: using Route-up' : sensors.status === 'no-data' ? 'No motion sensors: using Route-up' : null;
+
   return (
-    <main className="app-screen overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
+    <main data-faded={faded || undefined} className="app-screen overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
       <Suspense fallback={<div className="absolute inset-0 grid place-items-center text-sm text-[var(--ui-muted)]">Loading map…</div>}>
         <MapView
           ref={mapRef}
@@ -927,9 +982,10 @@ function Viewer() {
           padTop={padTop}
           padBottom={sheetHeight}
           cameraMode={effectiveCamera}
-          threeD={camera.threeD}
+          threeD={camera.threeD && show.threeD}
           onFollowChange={setFollowing}
-          onBearingChange={setBearing}
+          onBearingChange={onBearing}
+          onScaleChange={setPxPerMeter}
           facingHeading={() => sensors.filter.heading}
           isWalking={sensors.isWalking}
           halo={auto.haloM}
@@ -947,52 +1003,21 @@ function Viewer() {
           onRescan={stickerId ? () => anchorToSticker(stickerId) : undefined}
         />
       )}
-      <MapControls
-        top={padTop + 8}
-        cameraMode={camera.mode}
-        facingAvailable={facingAvailable}
-        onCameraMode={(m) => changeCamera({ ...camera, mode: m })}
-        threeD={camera.threeD}
-        onThreeD={(on) => changeCamera({ ...camera, threeD: on })}
-        bearing={bearing}
-        onResetNorth={() => mapRef.current?.resetNorth()}
-        leading={
-          !PREVIEW && displayRules.section && (
-          <button
-            type="button"
-            aria-label="Display and accessibility"
-            aria-haspopup="dialog"
-            title="Display and accessibility"
-            className="grid h-11 w-11 place-items-center rounded-full bg-[var(--ui-sheet)] text-[var(--ui-text)] shadow-[var(--ui-shadow)]"
-            onClick={() => setDisplayOpen(true)}
-            data-testid="display-button"
-          >
-            <DisplayIcon />
-          </button>
-          )
-        }
-      >
-        {outdoorShown && campus.manifest.gps && !PREVIEW && (
-          <button
-            type="button"
-            aria-pressed={gpsOn}
-            aria-label={gpsOn ? 'Hide my GPS position' : 'Show my GPS position'}
-            title="GPS position (outdoors only)"
-            className={`grid h-11 w-11 place-items-center rounded-full shadow-[var(--ui-shadow)] ${gpsOn ? 'bg-[var(--ui-primary)] text-[var(--ui-primary-text)]' : 'bg-[var(--ui-sheet)] text-[var(--ui-text)]'}`}
-            onClick={() => setGpsOn((v) => !v)}
-          >
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-            </svg>
-          </button>
-        )}
-      </MapControls>
-      <div className="absolute left-3 z-[1000]" style={{ top: padTop + 8 + ((camera.mode === 'facing' && ['needs-permission', 'denied', 'no-data'].includes(sensors.status)) ? 56 : 0) }}>
-        <div className="map-chrome">
-        <FloorPicker campus={campus} shownFloorId={shownFloorId} youFloorId={track ? youFloor : (here?.floorId ?? null)} onPick={(id) => setViewFloor(id === (youFloor ?? here?.floorId) ? null : id)} />
-        </div>
-      </div>
+      {layout && (
+        <layout.MapPieces
+          top={topOffset}
+          bottom={sheetHeight + 12}
+          following={following}
+          more={<MoreButton onClick={() => setMoreOpen(true)} dot={behind('notices') && !!notices && hasNotices(notices)} />}
+          floorChip={show.floorChip ? <FloorChip {...floors} /> : null}
+          compass={show.compass ? <CompassButton ref={compassRef} mode={camera.mode} onClick={onCompass} /> : null}
+          threeD={show.threeD ? <ThreeDButton on={camera.threeD} onChange={setThreeD} /> : null}
+          gps={gpsOffered ? <GpsButton on={gpsOn} onChange={setGpsOn} /> : null}
+          lost={nav ? <LostButton onClick={() => setScanFor('lost')} /> : null}
+          view={nav ? <ViewButton following={following} onOverview={overview} onRecenter={() => mapRef.current?.recenter()} /> : null}
+          scaleBar={show.scaleBar && pxPerMeter ? <ScaleBar pxPerMeter={pxPerMeter} /> : null}
+        />
+      )}
       {gpsOn && outdoorShown && gps.status !== 'on' && gps.status !== 'off' && (
         <p role="status" className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-sheet)] px-3 py-1.5 text-xs text-[var(--ui-muted)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>
           {gps.status === 'waiting' ? 'Finding you by GPS…' : gps.status === 'denied' ? 'Location is off for this site' : 'GPS not available here'}
@@ -1001,7 +1026,7 @@ function Viewer() {
       {mapStatus.updateVersion !== null && !PREVIEW && (
         <div role="status" className="absolute inset-x-3 z-[1100] flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-2 text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ top: padTop + 4 }} data-testid="new-map-banner">
           <span className="flex-1">New map available</span>
-          <button type="button" className="min-h-9 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={() => location.reload()}>
+          <button type="button" className="min-h-11 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={() => location.reload()}>
             Update
           </button>
         </div>
@@ -1009,58 +1034,47 @@ function Viewer() {
       {themeNote && !PREVIEW && mapStatus.updateVersion === null && (
         <div role="status" className="absolute inset-x-3 z-[1100] flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-2 text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ top: padTop + 4 }} data-testid="theme-note">
           <span className="flex-1">{themeNote}</span>
-          <button type="button" className="min-h-9 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={dismissThemeNote}>
+          <button type="button" className="min-h-11 rounded-full bg-[var(--ui-primary)] px-3 font-semibold text-[var(--ui-primary-text)]" onClick={dismissThemeNote}>
             OK
           </button>
         </div>
       )}
 
-      {camera.mode === 'facing' && sensors.status === 'needs-permission' && (
+      {askSensors && (
         <button
           type="button"
-          onClick={sensors.requestPermission}
-          className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-primary)] px-4 py-2 text-left text-sm font-semibold text-[var(--ui-primary-text)] shadow-[var(--ui-shadow)]"
-          style={{ top: padTop + 8 }}
+          onClick={() => {
+            askedSensors.current = true;
+            sensors.requestPermission();
+          }}
+          className="absolute left-3 z-[1000] min-h-11 max-w-[70%] rounded-full bg-[var(--ui-primary)] px-4 py-2 text-left text-sm font-semibold text-[var(--ui-primary-text)] shadow-[var(--ui-shadow)]"
+          style={{ top: padTop }}
         >
           Tap to let the map turn with your phone
         </button>
       )}
-      {camera.mode === 'facing' && (sensors.status === 'denied' || sensors.status === 'no-data') && (
-        <p
-          role="status"
-          className="absolute left-3 z-[1000] max-w-[70%] rounded-full bg-[var(--ui-sheet)] px-3 py-1.5 text-xs text-[var(--ui-muted)] shadow-[var(--ui-shadow)]"
-          style={{ top: padTop + 8 }}
-        >
-          {sensors.status === 'denied' ? 'Motion access off' : 'No motion sensors'}: using Route-up
-        </p>
-      )}
-
-      {nav && (
-        <>
-          <button
-            type="button"
-            onClick={() => setScanFor('lost')}
-            className={`${pill} absolute left-3 z-[1000] flex items-center gap-2 bg-[var(--ui-sheet)] text-[var(--ui-text)]`}
-            style={{ bottom: sheetHeight + 12 }}
-          >
-            <ScanIcon /> I’m lost
-          </button>
-          <div className="absolute right-3 z-[1000] flex flex-col items-end gap-2" style={{ bottom: sheetHeight + 12 }}>
-            {!following && (
-              <button type="button" onClick={() => mapRef.current?.recenter()} className={`${pill} bg-[var(--ui-primary)] text-[var(--ui-primary-text)]`}>
-                ◎ Recenter
-              </button>
-            )}
-            <button type="button" onClick={() => mapRef.current?.overview()} className={`${pill} bg-[var(--ui-sheet)] text-[var(--ui-primary)]`}>
-              Overview
-            </button>
-          </div>
-        </>
-      )}
 
       {sheet}
 
-      {displayOpen && displayRules.section && <DisplaySettings onClose={() => setDisplayOpen(false)} voices={voices} phoneReducesMotion={phoneReducesMotion} />}
+      <Suspense fallback={null}>
+        {displayOpen && displayRules.section && <DisplaySettings onClose={() => setDisplayOpen(false)} voices={voices} phoneReducesMotion={phoneReducesMotion} />}
+        {moreOpen && (
+          <MoreSheet
+            onClose={() => setMoreOpen(false)}
+            top={behind('notices') && notices && hasNotices(notices) ? <Notices {...notices} onPick={(r) => (setMoreOpen(false), goTo(r))} /> : null}
+            trip={trip()}
+            mode={behind('mode') && navProps && show.modeSwitch && !ui.arrived ? <ModeSwitch {...navProps} onPicked={() => setMoreOpen(false)} /> : null}
+            steps={behind('steps') && navProps ? <StepList {...navProps} /> : null}
+            floors={behind('floors') && show.floorChip && campus.order.length > 1 ? <FloorList {...floors} onPick={(id) => (setMoreOpen(false), floors.onPick(id))} /> : null}
+            view={[
+              ...(behind('threeD') && show.threeD ? [{ id: '3d', label: '3D view', icon: <span className="grid w-[22px] place-items-center font-bold" aria-hidden>3D</span>, on: camera.threeD, onClick: () => setThreeD(!camera.threeD) }] : []),
+              ...(behind('gps') && gpsOffered ? [{ id: 'gps', label: 'My GPS position', icon: <GpsIcon />, on: gpsOn, onClick: () => setGpsOn((v) => !v) }] : []),
+            ]}
+            orientation={{ mode: camera.mode, facing: facingAvailable, note: facingNote, onChange: (m) => changeCamera({ ...camera, mode: m }) }}
+            campus={campusLinks}
+          />
+        )}
+      </Suspense>
 
       {toast && (
         <p role="status" aria-live="polite" className="absolute inset-x-6 z-[1500] break-all rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-3 text-center text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>
@@ -1082,6 +1096,7 @@ function Viewer() {
             destinationName={dest ? roomTitle(dest) : ''}
             reducedMotion={reducedMotion}
             tiltMap={display.tiltMap}
+            pill={show.nextTurn}
             onStickerFix={onCameraFix}
             onOtherSticker={(id) => {
               // A sticker of this floor in view, but you're not on the route: route again from it (at most every 10 s).
@@ -1092,7 +1107,6 @@ function Viewer() {
               navigate({ name: 'nav', from: `qr:${id}`, to: toId }, true);
             }}
             onShowMap={() => setFullMap(true)}
-            onExit={() => (setMode('auto'), saveNavMode('auto'))}
             onCameraFailed={(why) => {
               setMode('auto');
               setToast(why === 'denied' ? 'The camera is off for this site, so the map is shown instead' : 'The camera couldn’t start, so the map is shown instead');
@@ -1113,6 +1127,7 @@ function Viewer() {
             nav={{ track, engine }}
             destinationName={dest ? roomTitle(dest) : ''}
             tiltMap={display.tiltMap}
+            pill={show.nextTurn}
             onScan={() => {
               scanAfterAr.current = true;
             }}
@@ -1130,7 +1145,7 @@ function Viewer() {
         )}
         {ar && arLost && track && (
           <Suspense fallback={null}>
-            <CameraGuide overlayOnly track={track} engine={engine} campus={campus} theme={theme} heading={() => sensors.filter.heading} tilt={tilt.read} isWalking={sensors.isWalking} destinationName={dest ? roomTitle(dest) : ''} reducedMotion={reducedMotion} tiltMap={display.tiltMap} startWithMap={arLostWithMap} onStickerFix={onCameraFix} />
+            <CameraGuide overlayOnly track={track} engine={engine} campus={campus} theme={theme} heading={() => sensors.filter.heading} tilt={tilt.read} isWalking={sensors.isWalking} destinationName={dest ? roomTitle(dest) : ''} reducedMotion={reducedMotion} tiltMap={display.tiltMap} pill={show.nextTurn} startWithMap={arLostWithMap} onStickerFix={onCameraFix} />
           </Suspense>
         )}
       </div>

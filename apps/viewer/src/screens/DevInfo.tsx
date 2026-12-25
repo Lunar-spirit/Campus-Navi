@@ -3,9 +3,10 @@
 // the map on screen and its source, the copy saved on the phone, the app build the service worker
 // serves, the guidance modes (AR / Camera guide) in effect on each floor, and "Clear cache and reload".
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { CampusManifestSchema, followPhonePair, guidanceTable, offeredThemeIds, viewerThemeName } from '@campus-nav/core';
+import { CampusManifestSchema, followPhonePair, guidanceTable, DENSITIES, INTERFACE_ELEMENTS, LAYOUTS, offeredThemeIds, viewerThemeName } from '@campus-nav/core';
 import { getDisplayRules, getPickedTheme, getShownDisplay, phoneDark, phoneMoreContrast, phoneReducesMotion, savedThemeChoice, subscribeViewerTheme } from '../data/viewerTheme';
 import { getDisplay, subscribeDisplay } from '../data/display';
+import { campusInterface, useInterface } from '../data/viewerInterface';
 import { useTheme } from '../theme/useTheme';
 import { LINK_CAMPUS } from '../data/campusLink';
 import { MANIFEST_URL, MAPS_BASE, MAP_CACHE, MAP_CONFIGURED, campus, mapProblem, mapSource, type MapSource } from '../data/floor';
@@ -209,6 +210,7 @@ function DisplayInEffect() {
   useSyncExternalStore(subscribeViewerTheme, getShownDisplay);
   const saved = useSyncExternalStore(subscribeDisplay, getDisplay);
   const look = useTheme();
+  const face = useInterface();
   if (mapSource === 'missing') return null;
   const settings = campus.manifest.viewerThemes;
   const rules = getDisplayRules();
@@ -235,6 +237,8 @@ function DisplayInEffect() {
         <Row label="Text" value={`${shown.text}${saved.text !== shown.text ? ` (${saved.text} chosen, option hidden)` : ''}; root ${rootPx}px (the phone's own text size × the app's)`} testId="info-display-text" />
         <Row label="High contrast switch" value={`${shown.contrast ? 'on' : 'off'}${saved.contrast !== shown.contrast ? ' (on chosen, option hidden)' : ''}`} testId="info-display-contrast" />
         <Row label="Reduce motion" value={phoneReducesMotion() ? 'on (the phone asks)' : shown.motion === 'reduce' ? 'on (chosen)' : `off${saved.motion !== shown.motion ? ' (on chosen, option hidden)' : ''}`} testId="info-display-motion" />
+        <Row label="Layout" value={`${LAYOUTS[face.layout].name}, ${DENSITIES[face.density]}${face.layoutPicker ? ' (visitors may choose)' : ''}`} testId="info-interface-layout" />
+        <Row label="Interface" value={`${campusInterface() ? 'set in the Studio' : 'standard'}; hidden: ${INTERFACE_ELEMENTS.filter((e) => !face.show[e.id]).map((e) => e.label).join(', ') || 'nothing'}; buttons ${face.buttons}`} testId="info-interface" />
         <Row label="Phone settings" value={phone} testId="info-display-phone" />
       </dl>
     </section>

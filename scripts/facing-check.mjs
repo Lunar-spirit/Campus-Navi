@@ -4,6 +4,7 @@
 // 3. Walk the route round two corners with a drifting, swaying gyro: map stays on the corridor direction.
 // 4. No sensors → falls back to Route-up with a note. 5. iPhone permission denied → Route-up.
 import { chromium } from 'playwright';
+import { openMore } from './phone-ui.mjs';
 
 const BASE = process.env.VIEWER_URL ?? 'http://localhost:5180/';
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -14,6 +15,12 @@ const expectNear = (name, actual, expected, tol) => {
   results[name] = { actual: +actual.toFixed(1), expected, ok: diff(actual, expected) <= tol };
   if (!results[name].ok) failures.push(name);
 };
+
+/** What More says about the map orientation. */
+async function facingNote(page) {
+  await openMore(page);
+  return page.getByTestId('more-sheet').innerText();
+}
 
 async function open(init) {
   const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
@@ -125,7 +132,7 @@ async function open(init) {
     delete DeviceOrientationEvent.requestPermission;
   });
   await page.waitForTimeout(3000);
-  const note = await page.getByRole('status').innerText().catch(() => '');
+  const note = await facingNote(page);
   results['no sensors: falls back to Route-up with a note'] = { note, ok: note.includes('Route-up') };
   if (!note.includes('Route-up')) failures.push('no-sensor fallback');
   const facingButton = await page.getByRole('radio', { name: /Facing/ }).count();
@@ -149,7 +156,7 @@ async function open(init) {
   await page.screenshot({ path: 'screenshots/facing-permission.png' });
   if (chipShown) await chip.click();
   await page.waitForTimeout(500);
-  const note = await page.getByRole('status').innerText().catch(() => '');
+  const note = await facingNote(page);
   results['iPhone: permission chip shown, denial → Route-up'] = { chipShown, note, ok: chipShown && note.includes('Route-up') };
   if (!(chipShown && note.includes('Route-up'))) failures.push('permission flow');
   await page.close();
@@ -163,7 +170,7 @@ async function open(init) {
   await page.waitForTimeout(2600);
   await page.getByRole('button', { name: /turn with your phone/ }).click();
   await page.waitForTimeout(2600);
-  const note = await page.getByRole('status').innerText().catch(() => '');
+  const note = await facingNote(page);
   results['granted but no data → Route-up'] = { note, ok: note.includes('Route-up') };
   if (!note.includes('Route-up')) failures.push('granted-no-data');
   await page.close();

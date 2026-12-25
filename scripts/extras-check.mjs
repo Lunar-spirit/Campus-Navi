@@ -5,6 +5,7 @@
 // settings stick, and voice guidance speaks each step (a stand-in speech engine records what is said).
 // Phone screenshots: screenshots/extras-*.png.
 import { chromium } from 'playwright';
+import { openMore, pressInMore } from './phone-ui.mjs';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { checklist, serve, stopServers } from './servers.mjs';
 
@@ -182,13 +183,14 @@ try {
   {
     const { context, page } = await phone({ voice: false, voiceLang: 'kn-IN' });
     await page.goto(`${BASE}nav?from=qr:a3f9&to=B1-F2-R214`);
-    await page.getByTestId('voice-toggle').waitFor({ timeout: 20000 });
+    await page.getByTestId('more-button').waitFor({ timeout: 20000 });
+    await openMore(page);
     check('voice is off until switched on', (await page.evaluate(() => window.__said.length)) === 0);
-    await page.getByTestId('voice-toggle').click();
+    await page.getByTestId('more-voice').click();
     await page.waitForFunction(() => window.__said.length > 0, null, { timeout: 5000 }).catch(() => {});
     const said = await page.evaluate(() => window.__said);
     check('switched on, it speaks the step in Kannada with the Kannada voice', said.length > 0 && said[0].lang === 'kn-IN' && /ಮೀಟರ್/.test(said[0].text), said[0]?.text);
-    check('the voice button says whether it is on', (await page.getByTestId('voice-toggle').getAttribute('aria-pressed')) === 'true');
+    check('the voice button says whether it is on', (await page.getByTestId('more-voice').getAttribute('aria-pressed')) === 'true');
     await page.screenshot({ path: 'screenshots/extras-voice.png' });
     await context.close();
   }
@@ -197,7 +199,7 @@ try {
   {
     const { context, page } = await phone();
     await page.goto(BASE);
-    await page.getByRole('button', { name: 'Exits', exact: true }).click();
+    await pressInMore(page, 'exits');
     await page.getByTestId('exits-disclaimer').waitFor({ timeout: 20000 });
     check('the exits view starts with the disclaimer', /never routes you to an exit/.test(await page.getByTestId('exits-disclaimer').innerText()));
     check('exits and equipment are listed and drawn on the map', (await page.getByTestId('exits-list').locator('li').count()) === 4 && (await pinCount(page, 'exit')) >= 3);
@@ -210,7 +212,7 @@ try {
   {
     const { context, page } = await phone();
     await page.goto(BASE);
-    await page.getByTestId('display-button').click();
+    await pressInMore(page, 'display');
     await page.getByTestId('switch-contrast').click();
     await page.getByRole('radio', { name: 'Large', exact: true }).click();
     await page.screenshot({ path: 'screenshots/extras-display.png' });

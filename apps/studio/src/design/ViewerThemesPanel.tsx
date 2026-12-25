@@ -28,7 +28,7 @@ import {
   type StudioDoc,
   type Theme,
 } from '@campus-nav/core';
-import type { ReactNode } from 'react';
+import Switch from './Switch';
 
 interface Props {
   doc: StudioDoc;
@@ -43,19 +43,6 @@ interface Props {
 
 const select = 'rounded border border-slate-300 bg-white px-1.5 py-1 text-sm disabled:opacity-50';
 const small = 'rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:opacity-40';
-
-/** A labelled on/off switch with a short explanation. */
-function Switch({ label, hint, on, disabled, onChange, testId }: { label: string; hint: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void; testId: string }) {
-  return (
-    <label className={`flex items-start gap-2 text-sm ${disabled ? 'opacity-50' : ''}`}>
-      <input type="checkbox" role="switch" className="mt-1 h-4 w-4 shrink-0" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} data-testid={testId} />
-      <span className="min-w-0">
-        <span className="font-medium">{label}</span>
-        <span className="block text-xs text-slate-500">{hint}</span>
-      </span>
-    </label>
-  );
-}
 
 const OPTIONS: Array<{ id: keyof DisplayOptions; label: string; hint: string }> = [
   { id: 'largeText', label: 'Text size', hint: 'Normal, Large or Largest. Phones still follow their own text size.' },

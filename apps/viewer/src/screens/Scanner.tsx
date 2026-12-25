@@ -102,10 +102,7 @@ export default function Scanner({ title, onScanned, onClose, onSearchInstead }: 
   return (
     <div className="fixed inset-0 z-[2000] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label={title}>
       <div className="flex items-center gap-3 p-4">
-        <h1 className="flex-1 text-lg font-semibold">{title}</h1>
-        <button type="button" onClick={() => void stop().then(onClose)} className="min-h-11 rounded-full bg-white/15 px-4 text-sm font-semibold">
-          Close
-        </button>
+        <h1 className="flex-1 text-xl font-bold">{title}</h1>
       </div>
       <div className="relative flex-1">
         <div ref={hostRef} className="absolute inset-0 [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
@@ -115,6 +112,13 @@ export default function Scanner({ title, onScanned, onClose, onSearchInstead }: 
           </p>
         )}
       </div>
+      {!error && (
+        <div className="grid p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={() => void stop().then(onClose)} className="min-h-[var(--action)] rounded-[var(--ui-button-radius)] bg-white/15 px-4 font-semibold">
+            Close
+          </button>
+        </div>
+      )}
       {error && (
         <div role="alert" className="m-4 rounded-[var(--ui-radius)] bg-[var(--ui-sheet)] p-4 text-[var(--ui-text)]">
           <p>{error}</p>

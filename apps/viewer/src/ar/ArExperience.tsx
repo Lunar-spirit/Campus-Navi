@@ -54,7 +54,7 @@ import {
   type Theme,
 } from '@campus-nav/core';
 import { ArRunner, type ArFrame, type ArPose, type ArQrSighting } from './ArRunner';
-import { arrivedAtText } from '../components/NavSheet';
+import { arrivedAtText } from '../nav/stepText';
 import TiltMap from '../camera/TiltMap';
 import { EdgeArrow, TurnPill } from '../camera/TurnPill';
 import { logArDrift, type XRSessionLike } from '../nav/ar';
@@ -79,6 +79,7 @@ interface Props {
   anchor: QrRecord; // the sticker you're standing at
   nav?: { track: RouteTrack; engine: NavEngine };
   destinationName?: string;
+  pill?: boolean; // the next-turn pill shows
   tiltMap?: boolean; // pointing the phone at the floor shows the mini map
   survey?: { onDone: (result: SurveyResult) => void };
   onScan: () => void; // leave AR and scan a sticker
@@ -108,7 +109,7 @@ const ARRIVED_WITHIN_M = 1.5;
 const UI_EVERY_S = 0.2;
 const LOST_AFTER_S = 2; // tracking this long without a steady floor → Camera guide until it's back
 
-export default function ArExperience({ session, campus, theme, reducedMotion, anchor, nav, destinationName = '', tiltMap = false, survey, onScan, arAllowedOn, onArUnavailable, onTrackingLost }: Props) {
+export default function ArExperience({ session, campus, theme, reducedMotion, anchor, nav, destinationName = '', tiltMap = false, pill: showPill = true, survey, onScan, arAllowedOn, onArUnavailable, onTrackingLost }: Props) {
   const [ui, setUi] = useState<Ui>({ phase: 'starting', sticker: anchor, hasFloor: false, tracking: false, lost: false, offRoute: false, mapShown: false, pointer: null, distance: nav?.engine.state.distance ?? 0, marks: 0, note: null, error: null });
   const [label, setLabel] = useState('');
   const runnerRef = useRef<ArRunner | null>(null);
@@ -464,7 +465,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
 
       {following && pill && !ui.lost && (
         <div className="relative grid justify-items-center gap-2">
-          <TurnPill icon={pill.icon} text={pill.text} theme={theme} />
+          {showPill && <TurnPill icon={pill.icon} text={pill.text} theme={theme} />}
           {ui.note && <p className="rounded-full bg-[var(--ui-success)] px-3 py-1.5 text-center text-xs font-semibold text-[var(--ui-primary-text)]" data-testid="ar-note">{ui.note}</p>}
         </div>
       )}

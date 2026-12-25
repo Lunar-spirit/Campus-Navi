@@ -38,7 +38,7 @@ import {
   type Theme,
 } from '@campus-nav/core';
 import type { NavEngine } from '../nav/useNavEngine';
-import { arrivedAtText, tapWhenText } from '../components/NavSheet';
+import { arrivedAtText, tapWhenText } from '../nav/stepText';
 import { stickerIdFromScan } from '../router';
 import { createQrReader, type QrReader } from './qrReader';
 import TiltMap from './TiltMap';
@@ -58,6 +58,8 @@ export interface CameraGuideProps {
   reducedMotion: boolean;
   /** Pointing the phone at the floor shows the mini map (the visitor can turn this off). */
   tiltMap: boolean;
+  /** The "Turn right in 6 m" pill shows (the campus can hide it). */
+  pill: boolean;
   /** Taking over from AR while its mini map was up: start with the map showing. */
   startWithMap?: boolean;
   /** Inside AR while its tracking is lost: no camera of our own, only the overlay. */
@@ -67,7 +69,6 @@ export interface CameraGuideProps {
   /** A sticker of this campus is in view but not on this route (lost?). */
   onOtherSticker?: (shortId: string) => void;
   onShowMap?: () => void;
-  onExit?: () => void;
   /** The camera couldn't start (refused, none): the app goes back to the map. */
   onCameraFailed?: (why: 'denied' | 'failed') => void;
 }
@@ -280,7 +281,7 @@ export default function CameraGuide(p: CameraGuideProps) {
         <p className="sr-only" role="status" aria-live="polite" data-testid="camera-title">
           {step?.text}
         </p>
-        <TurnPill icon={card.icon} text={card.pill} theme={theme} />
+        {p.pill && <TurnPill icon={card.icon} text={card.pill} theme={theme} />}
         {card.stairsM !== null && (
           <p role="alert" className="rounded-[var(--ui-button-radius)] bg-[var(--ui-warning)] px-3 py-2 text-sm font-semibold text-[var(--ui-warning-text)]" data-testid="camera-stairs">
             Stairs ahead — {card.stairsM} m. Lower the phone and hold the rail.
@@ -310,10 +311,7 @@ export default function CameraGuide(p: CameraGuideProps) {
             <button type="button" className={`${btn} bg-[var(--ui-sheet)] text-[var(--ui-text)]`} onClick={p.onShowMap} data-testid="camera-show-map">
               Map
             </button>
-            <button type="button" className={`${btn} bg-[var(--ui-sheet)] text-[var(--ui-text)]`} onClick={p.onExit} data-testid="camera-exit">
-              Exit camera
-            </button>
-            <p className="w-full text-right text-[11px] text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">The camera picture stays on this phone.</p>
+            <p className="w-full text-right text-xs text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">The camera picture stays on this phone.</p>
           </div>
         </div>
       )}

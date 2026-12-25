@@ -13,12 +13,14 @@ import {
   displayDroppedNote,
   displayRules,
   pickViewerTheme,
+  withInterfaceRules,
   type DisplayRules,
   type PickedTheme,
   type ViewerThemes,
 } from '@campus-nav/core';
 import { campus, subscribeTheme } from './floor';
 import { getDisplay, setDisplay, subscribeDisplay, type Display } from './display';
+import { campusInterface } from './viewerInterface';
 
 const media = (q: string): MediaQueryList | null => {
   try {
@@ -59,13 +61,14 @@ const sameRules = (a: DisplayRules, b: DisplayRules) => JSON.stringify(a) === JS
 function refresh(): void {
   const settings = campusSettings();
   const d = getDisplay();
-  const nextRules = displayRules(settings);
+  const nextRules = withInterfaceRules(displayRules(settings), campusInterface());
   const next = pickViewerTheme({ settings, saved: savedThemeChoice(), phoneDark: phoneDark(), phoneMoreContrast: phoneMoreContrast() });
   const kept = allowedDisplayChoices({ contrast: d.contrast, text: d.text, motion: d.motion }, nextRules);
   // Only what changes what the visitor sees is worth a note: a dropped look that isn't the one showing now,
   // reduced motion the phone itself doesn't already ask for.
   const lookGone = next.dropped && next.dropped !== next.id && !(next.dropped === 'auto' && next.reason === 'phone-scheme') ? next.dropped : null;
-  const settingsGone = kept.dropped.filter((k) => !(k === 'motion' && phoneReducesMotion()));
+  // (A text size the campus no longer lets visitors change goes back quietly.)
+  const settingsGone = kept.dropped.filter((k) => !(k === 'motion' && phoneReducesMotion()) && !(k === 'text' && campusInterface()?.viewerChoices === false));
   const id = campus.manifest.campusId;
   const settingsSig = settingsGone.join('|');
   const noted = d.noted[id] ?? '';

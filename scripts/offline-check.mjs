@@ -93,7 +93,7 @@ try {
     if (await done.count()) await done.click();
     else {
       const next = page.getByRole('button', { name: 'Next', exact: true });
-      if (await next.isDisabled()) break;
+      if (!(await next.count())) break; // arrived: no Next any more
       await next.click();
     }
     await page.waitForTimeout(1400);
@@ -102,7 +102,7 @@ try {
   const changes = walked.filter((w) => /^(Go outside|Go in through|Take the (stairs|elevator))/.test(w));
   check(changes.length === 3, 'route out of Main Block, across, into Science Block and up, offline', `${changes.length} floor changes`);
   const final = await page.locator('[data-testid=instruction]').innerText();
-  const finalFloor = await page.getByRole('button', { name: 'Floor 2', exact: true }).getAttribute('aria-pressed');
+  const finalFloor = String(/Floor 2\s+Science Block/.test(await page.getByTestId('floor-chip').innerText()));
   check(/You have arrived/.test(final) && /Robotics Lab/.test(final) && /Science Block/.test(walked[walked.length - 1]) && finalFloor === 'true', 'arrives at Robotics Lab on Science Block Floor 2 in airplane mode');
   const shot = 'screenshots/offline-route-arrived.png';
   await page.screenshot({ path: shot });

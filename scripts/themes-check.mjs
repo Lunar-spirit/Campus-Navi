@@ -10,6 +10,7 @@
 // accessibility button or link, yet the phone's dark mode and text size still apply. Maps already in
 // public/maps are put back afterwards. Screenshots: screenshots/themes-*.png.
 import { chromium } from 'playwright';
+import { openMore, pressInMore } from './phone-ui.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -128,7 +129,7 @@ try {
   const NAV = `${VIEWER}nav?from=B1-F2-R201&to=B1-F2-R214`;
   const look = () => ph.evaluate(() => ({ name: window.__look?.name, sheet: getComputedStyle(document.documentElement).getPropertyValue('--ui-sheet').trim(), route: window.__map?.getLayer('route-line') ? window.__map.getPaintProperty('route-line', 'line-color') : null }));
   const openSettings = async () => {
-    await ph.getByTestId('display-button').click();
+    await pressInMore(ph, 'display');
     await ph.getByTestId('display-settings').waitFor();
   };
   const tiles = () => ph.locator('[data-testid="theme-picker"] [data-theme-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-theme-id')));
@@ -265,14 +266,18 @@ try {
   await ph.reload();
   await waitMap();
   await ph.waitForTimeout(500);
-  check('phone: no Display & accessibility button on the map', (await ph.getByTestId('display-button').count()) === 0);
+  await openMore(ph);
+  check('phone: no Display & accessibility in More', (await ph.getByTestId('more-display').count()) === 0);
+  await ph.keyboard.press('Escape');
   check('phone (dark mode): the dark look of the pair', await lookIs('Night shift'), (await look()).name);
   check('phone: its own text size still applies (root 20 px)', (await ph.evaluate(() => getComputedStyle(document.documentElement).fontSize)) === '20px', await ph.evaluate(() => getComputedStyle(document.documentElement).fontSize));
   await ph.screenshot({ path: 'screenshots/themes-phone-hidden-nav.png' });
   await ph.goto(VIEWER);
-  await ph.waitForSelector('[data-testid="display-button"], input[type=search], [role=search]', { timeout: 30000 }).catch(() => {});
+  await ph.waitForSelector('input[type=search]', { timeout: 30000 }).catch(() => {});
   await ph.waitForTimeout(800);
+  await openMore(ph);
   check('phone: no Display & accessibility link on the home screen either', (await ph.getByRole('button', { name: /Display (&|and) accessibility/ }).count()) === 0);
+  await ph.keyboard.press('Escape');
   await ph.screenshot({ path: 'screenshots/themes-phone-hidden-home.png' });
   await ph.goto(`${VIEWER}dev/info`);
   await ph.getByTestId('info-display').waitFor({ timeout: 15000 });

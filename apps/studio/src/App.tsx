@@ -2,6 +2,7 @@
 // Steps: upload plan → calibrate → rooms → paths → doors → landmarks → check → route test → export.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import DesignPanel from './design/DesignPanel';
+import InterfacePanel from './design/InterfacePanel';
 import ViewerThemesPanel from './design/ViewerThemesPanel';
 import EditingLookBar from './design/EditingLookBar';
 import PhonePreview from './design/PhonePreview';
@@ -303,6 +304,7 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     if (look) sendThemeToPreview(look);
   };
   const viewerThemesLocked = team.active && !can(team.campus, 'publisher') ? 'Only owners and publishers can change the viewer display options. You can still copy and edit looks.' : null;
+  const interfaceLocked = team.active && !can(team.campus, 'publisher') ? 'Only owners and publishers can change the interface.' : null;
   const setMode = (m: Mode) => {
     setModeState(m);
     try {
@@ -595,6 +597,12 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
                     if (r.id && edit(r.doc)) pickLook(r.id);
                   }}
                 />
+              </div>
+            </details>
+            <details open className="mb-5 rounded-lg border border-slate-200 p-3 open:pb-4" data-testid="interface-box">
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">Interface</summary>
+              <div className="mt-2">
+                <InterfacePanel doc={doc} onEdit={(d) => edit(d)} locked={interfaceLocked} settingsHidden={docViewerThemes(doc)?.showSettings === false} />
               </div>
             </details>
             <EditingLookBar

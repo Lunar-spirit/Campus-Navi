@@ -95,3 +95,13 @@ export function bestFit(points: Array<Point & { z?: number }>, view: FitView, bo
 export function furthestPxPerMeter(fitted: number, camera: { minPxPerMeter: number; followPxPerMeter: number; minFitShare: number }): number {
   return Math.min(fitted, camera.followPxPerMeter, Math.max(camera.minPxPerMeter, fitted * camera.minFitShare));
 }
+
+/** A scale bar: the longest round distance (1, 2, 5, 10, 20…) that fits in `maxPx`, or null with no scale yet. */
+export function scaleBar(pxPerMeter: number, maxPx: number): { meters: number; px: number } | null {
+  if (!(pxPerMeter > 0) || !Number.isFinite(pxPerMeter)) return null;
+  const most = maxPx / pxPerMeter;
+  const ten = 10 ** Math.floor(Math.log10(most));
+  const meters = Math.max(1, [5, 2, 1].map((n) => n * ten).find((m) => m <= most) ?? ten);
+  const px = Math.round(meters * pxPerMeter);
+  return px <= maxPx ? { meters, px } : null; // under a metre fits: no useful bar
+}

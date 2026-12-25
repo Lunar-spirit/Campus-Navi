@@ -2,18 +2,17 @@
 import { forwardRef } from 'react';
 import type { Room } from '@campus-nav/core';
 import Sheet, { iconButton, primaryButton } from '../components/Sheet';
-import { RoomSearch, StarIcon } from '../components/RoomList';
+import { RoomSearch } from '../components/RoomList';
 import { useSearchSheet } from '../hooks/useSearchSheet';
-import { ShareIcon } from './icons';
+import { ShareIcon, StarIcon } from './icons';
 import { roomTitle } from '../data/floor';
 
 interface Props {
   destination: Room;
   rooms: Room[];
   favourite: boolean;
-  onToggleFavourite: () => void;
-  onShare: () => void;
-  onReport?: () => void; // "Report wrong info" about this room (when the campus turned it on)
+  onToggleFavourite?: () => void; // missing: the campus hides favourites
+  onShare?: () => void; // missing: the campus hides sharing
   onScan: () => void;
   onPickStart: (room: Room) => void;
 }
@@ -26,15 +25,15 @@ const PickStart = forwardRef<HTMLElement, Props>(function PickStart(p, ref) {
       <>
       <div className="mb-3 flex shrink-0 items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ui-primary)]">Going to</p>
-          <p className="truncate text-lg font-bold">{roomTitle(p.destination)}</p>
+          <p className="text-sm text-[var(--ui-muted)]">Going to</p>
+          <p className="truncate text-xl font-bold">{roomTitle(p.destination)}</p>
         </div>
-        <button type="button" className={iconButton} aria-label={p.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={p.favourite} onClick={p.onToggleFavourite}>
+        {p.onToggleFavourite && <button type="button" className={iconButton} aria-label={p.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={p.favourite} onClick={p.onToggleFavourite}>
           <StarIcon filled={p.favourite} />
-        </button>
-        <button type="button" className={iconButton} aria-label="Share this destination" onClick={p.onShare}>
+        </button>}
+        {p.onShare && <button type="button" className={iconButton} aria-label="Share this destination" onClick={p.onShare}>
           <ShareIcon />
-        </button>
+        </button>}
       </div>
 
       <button type="button" onClick={p.onScan} className={`shrink-0 ${primaryButton}`}>
@@ -44,11 +43,6 @@ const PickStart = forwardRef<HTMLElement, Props>(function PickStart(p, ref) {
       </>
       )}
       <RoomSearch sheet={search} rooms={p.rooms.filter((r) => r.id !== p.destination.id)} placeholder="Room you're next to" onPick={p.onPickStart} />
-      {p.onReport && !search.expanded && (
-        <button type="button" onClick={p.onReport} className="mt-2 min-h-10 shrink-0 self-center text-sm font-semibold text-[var(--ui-primary)]">
-          Something wrong about this room? Report it
-        </button>
-      )}
     </Sheet>
   );
 });

@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const STUDIO = process.env.STUDIO_URL ?? 'http://localhost:5174/';
-const PORT = 5186;
+const PORT = Number(process.env.DECOR_PORT ?? 5186);
 const VIEWER = `http://127.0.0.1:${PORT}/`;
 const MAPS = 'apps/viewer/public/maps';
 const results = [];

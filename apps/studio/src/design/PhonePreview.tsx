@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { exportMap, FloorSchema, pickDemoRoute, type StudioDoc, type Theme } from '@campus-nav/core';
 import sampleFloorJson from '@campus-nav/core/samples/sample-floor.json';
-import { connectPreview, disconnectPreview, sendThemeToPreview } from './previewChannel';
+import { connectPreview, disconnectPreview, sendInterfaceToPreview, sendThemeToPreview } from './previewChannel';
 
 /**
  * Where the phone app runs (the Studio dev server starts it on this port when it isn't running).
@@ -29,19 +29,22 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
+  // The interface settings go to the phone on their own, so changing them never reloads the preview.
+  const face = doc.project?.viewerInterface ?? null;
+  const projectParts = JSON.stringify({ ...doc.project, viewerInterface: undefined, viewerThemes: undefined, customThemes: undefined });
   // The campus being drawn (the demo route is on the open floor), when it is complete enough to export; otherwise the sample floor.
   const map = useMemo(() => {
     if (doc.floor.rooms.length < 2) return null;
     const out = exportMap({ ...doc, theme: undefined });
     if (!out.ok || !pickDemoRoute(out.files.floor)) return null;
     return { campus: out.files.campus, floor: out.files.floor, floors: out.files.floors.map((x) => x.floor) };
-  }, [doc.floor, doc.calibration, doc.campusName, doc.buildingName, doc.floorLabel, doc.project]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [doc.floor, doc.calibration, doc.campusName, doc.buildingName, doc.floorLabel, projectParts]); // eslint-disable-line react-hooks/exhaustive-deps
   const demo = useMemo(() => pickDemoRoute(map?.floor ?? sampleFloor), [map]);
 
   const path = screen === 'nav' && demo ? `/nav?from=${encodeURIComponent(demo.from)}&to=${encodeURIComponent(demo.to)}&` : '/?';
   const src = `${VIEWER_URL}${path}preview=1${threeD ? '&3d=1' : ''}`;
-  const latest = useRef({ theme, map });
-  latest.current = { theme, map };
+  const latest = useRef({ theme, map, face });
+  latest.current = { theme, map, face };
 
   // Fit the phone into the available height.
   useLayoutEffect(() => {
@@ -60,10 +63,10 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
       if (e.source !== frameRef.current?.contentWindow || e.origin !== VIEWER_ORIGIN) return;
       if ((e.data as { type?: string })?.type !== 'campus-nav:preview-ready') return;
       setConnected(true);
-      const { map: m, theme: t } = latest.current;
+      const { map: m, theme: t, face: settings } = latest.current;
       const win = frameRef.current?.contentWindow;
       if (!win) return;
-      win.postMessage({ type: 'campus-nav:preview-init', theme: t, ...(m ? { campus: m.campus, floor: m.floors } : {}) }, VIEWER_ORIGIN); // every floor, so links to other floors work
+      win.postMessage({ type: 'campus-nav:preview-init', theme: t, settings, ...(m ? { campus: m.campus, floor: m.floors } : {}) }, VIEWER_ORIGIN); // every floor, so links to other floors work
       connectPreview(win, VIEWER_ORIGIN);
       sendThemeToPreview(t);
     };
@@ -80,6 +83,10 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
   useEffect(() => {
     if (connected) sendThemeToPreview(theme);
   }, [theme, connected]);
+
+  useEffect(() => {
+    if (connected) sendInterfaceToPreview(face);
+  }, [face, connected]);
 
   // A new page (screen, 2D/3D, map) reconnects.
   useEffect(() => {

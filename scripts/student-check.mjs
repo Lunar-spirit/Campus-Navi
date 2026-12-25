@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { openMore, pressInMore } from './phone-ui.mjs';
 
 const PORT = 5182;
 const BASE = `http://localhost:${PORT}/`;
@@ -80,14 +81,16 @@ await page.clock.setFixedTime(new Date(2026, 11, 8, 10, 30)); // Tuesday 10:30: 
 try {
   // Home: the published manifest turned the student links on
   await page.goto(BASE);
-  await page.getByRole('navigation', { name: 'More' }).waitFor({ timeout: 20000 });
-  const links = await page.getByRole('navigation', { name: 'More' }).getByRole('button').allInnerTexts();
-  check('home shows the student links from the published manifest', links.join('|').startsWith('My timetable|Exam seat|Report wrong info'), links.join('|'));
+  await page.getByTestId('more-button').waitFor({ timeout: 20000 });
+  await openMore(page);
+  const links = await page.getByRole('region', { name: 'Campus and settings' }).getByRole('button').allInnerTexts();
+  await page.keyboard.press('Escape');
+  check('More shows the student links from the published manifest', links.join('|').startsWith('My timetable|Exam seat|Report wrong info'), links.join('|'));
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'screenshots/student-home.png' });
 
   // Timetable: pick a section once
-  await page.getByRole('button', { name: 'My timetable' }).click();
+  await pressInMore(page, 'timetable');
   await page.getByRole('combobox').selectOption('cse-3a');
   const rows = page.getByRole('list', { name: 'Today’s classes' }).getByRole('listitem');
   await rows.first().waitFor();
@@ -137,7 +140,7 @@ try {
 
   // Report wrong info (from the room's own sheet)
   await page.goto(`${BASE}to/B1-F2-R214`);
-  await page.getByRole('button', { name: /Report it/ }).click();
+  await pressInMore(page, 'report');
   await page.waitForURL((u) => u.pathname === '/report' && u.searchParams.get('room') === 'B1-F2-R214');
   await page.waitForTimeout(1500);
   await page.getByLabel('What’s wrong?').fill('214 is now the physics staff room');
@@ -151,6 +154,7 @@ try {
   await page.goto(BASE);
   await page.getByRole('heading', { name: 'Where do you want to go?' }).waitFor();
   await page.waitForTimeout(500);
+  await openMore(page);
   check('after rollback the phone shows version 1 (student links gone)', (await page.getByRole('button', { name: /My timetable|Exam seat|Report wrong info/ }).count()) === 0);
   await page.goto(`${BASE}exam`);
   await page.waitForTimeout(500);

@@ -3,6 +3,7 @@
 // door, with a halo); a wrong turn warns and offers a scan; a floor change waits for its tap; refusing
 // motion access (iPhone) and a phone without sensors fall back to Steps; sensors are off outside Auto.
 import { chromium } from 'playwright';
+import { modeNow, openModes } from './phone-ui.mjs';
 import { browserArgs } from './servers.mjs';
 
 const VIEWER = process.env.VIEWER_URL ?? 'http://localhost:5180/';
@@ -89,7 +90,10 @@ const card = (page) => page.locator('[data-testid="instruction"]').first().inner
   await page.exposeFunction('__card', (t) => cards.push(t.split('\n')[0]));
   await page.evaluate(() => {
     const el = document.querySelector('[data-testid="instruction"]');
-    new MutationObserver(() => window.__card(el.innerText)).observe(el, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(() => {
+      window.__card(el.innerText);
+      window.__status = document.querySelector('[data-testid="auto-controls"]')?.innerText ?? window.__status; // gone on arrival
+    }).observe(el, { childList: true, subtree: true, characterData: true });
   });
   const steps = await page.evaluate((legs) => window.__walk([{ meters: 0.01, turnDeg: 150 }, ...legs], { stepLengthM: 0.66, seed: 4 }), legs);
   await page.waitForTimeout(1500);
@@ -108,7 +112,7 @@ const card = (page) => page.locator('[data-testid="instruction"]').first().inner
   const finalCard = await card(page);
   const firsts = [...new Set(cards)];
   check('Auto: the card advanced through the steps and arrived', /You have arrived/.test(finalCard) && firsts.length >= 3, firsts.join(' | '));
-  const status = await page.getByTestId('auto-controls').innerText();
+  const status = await page.evaluate(() => window.__status ?? '');
   check('Auto: status shows steps and the ± uncertainty', /Following your steps · \d+ steps · about ±\d+ m/.test(status), status);
   await page.screenshot({ path: 'screenshots/auto-1-arrived.png' });
 
@@ -154,9 +158,10 @@ const card = (page) => page.locator('[data-testid="instruction"]').first().inner
   await page.goto(VIEWER + 'nav?from=qr:m1en&to=B1-F1-R101');
   await page.waitForSelector('.maplibregl-canvas', { timeout: 30000 });
   check('Steps mode: motion sensors are off', (await page.evaluate(() => window.__auto.status)) === 'off');
+  await openModes(page);
   await page.getByRole('radio', { name: 'Auto' }).click();
   await page.waitForTimeout(500);
-  const checked = await page.getByRole('radio', { name: 'Steps' }).getAttribute('aria-checked');
+  const checked = String((await modeNow(page)) === 'Steps');
   const body = await page.locator('body').innerText();
   check('iPhone, motion refused: back to Steps with a message', checked === 'true' && body.includes('Motion sensors are off for this site'), body.slice(-200));
   await context.close();
@@ -178,7 +183,7 @@ const card = (page) => page.locator('[data-testid="instruction"]').first().inner
   await page.goto(VIEWER + 'nav?from=qr:m1en&to=B1-F1-R101');
   await page.waitForSelector('.maplibregl-canvas', { timeout: 30000 });
   const said = await page.getByText(/no motion sensors/i).first().waitFor({ timeout: 6000 }).then(() => true, () => false);
-  const checked = await page.getByRole('radio', { name: 'Steps' }).getAttribute('aria-checked');
+  const checked = String((await modeNow(page)) === 'Steps');
   check('No motion sensors: falls back to Steps and says why', checked === 'true' && said, `steps ${checked}, message ${said}`);
   await context.close();
 }

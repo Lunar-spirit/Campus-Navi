@@ -27,12 +27,13 @@ const failures = [];
 async function shoot(name, { path = '', mode = 'steps', xr = false, act } = {}) {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' });
   const page = await context.newPage();
+  page.setDefaultTimeout(8000);
   await page.addInitScript(
     ({ mode, xr, LAYOUT }) => {
       localStorage.setItem('campus-nav:use-sample', '1');
       localStorage.setItem('campus-nav:nav-mode', mode);
       localStorage.setItem('campus-nav:camera', JSON.stringify({ mode: mode === 'camera' ? 'facing' : 'heading', threeD: false }));
-      if (LAYOUT) localStorage.setItem('campus-nav:display', JSON.stringify({ layouts: { 'demo-college': LAYOUT } }));
+      if (LAYOUT) localStorage.setItem('campus-nav:display', JSON.stringify({ layouts: { 'demo-campus': LAYOUT } }));
       window.__xrMockEnabled = xr;
       window.__xrMockSupported = true;
       // A phone held up, and a corridor for its camera.
@@ -89,7 +90,7 @@ const jobs = [
   ['11-camera-mode-start', { path: 'nav?from=qr:a3f9&to=B1-F2-R214', mode: 'camera', act: async (p) => p.getByTestId('camera-show-map').tap() }],
   ['12-camera-guide', { path: 'nav?from=qr:a3f9&to=B1-F2-R214', mode: 'camera' }],
   ['13-ar-start', { path: 'nav?from=qr:a3f9&to=B1-F2-R214', mode: 'ar', xr: true }],
-  ['14-scanner', { act: async (p) => p.getByRole('button', { name: /^Scan a sticker/ }).first().tap() }],
+  ['14-scanner', { act: async (p) => (LAYOUT === 'minimal' ? (await more(p), await p.getByTestId('more-scan').tap()) : p.getByRole('button', { name: /^Scan a sticker/ }).first().tap()) }],
   ['15-settings', { act: async (p) => {
     await more(p);
     await p.getByRole('button', { name: /Display (&|and) accessibility/ }).first().tap();

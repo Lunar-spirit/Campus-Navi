@@ -5,6 +5,7 @@
 // pauses there and lines up again at a sticker upstairs; /survey marks points. Phones without
 // immersive-ar never see the AR button, and the service worker never keeps the AR files.
 import { chromium } from 'playwright';
+import { openModes } from './phone-ui.mjs';
 import { browserArgs } from './servers.mjs';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -124,7 +125,7 @@ for (const [label, opts] of [
 ]) {
   const { context, page } = await phone(opts);
   await page.goto(`${VIEWER}nav?from=qr:a3f9&to=B1-F2-R214`);
-  await page.waitForSelector('[role="radio"]:has-text("Steps")', { timeout: 15000 });
+  await openModes(page);
   await sleep(400);
   check(`${label}: no AR button`, (await page.locator('[role="radio"]:has-text("AR")').count()) === 0);
   check(`${label}: falls back to Walk`, (await page.locator('[role="radio"][aria-checked="true"]:has-text("Walk")').count()) === 1);
@@ -136,8 +137,10 @@ await section("Line up, arrows on the route, walking, tracking, drift, exit", as
   const { context, page } = await phone();
   await page.goto(`${VIEWER}nav?from=qr:a3f9&to=B1-F2-R214`);
   await page.waitForSelector('[data-testid="ar-start"]', { timeout: 15000 });
+  await openModes(page);
   check('AR button on a supported phone', (await page.locator('[role="radio"]:has-text("AR")').count()) === 1);
   check('asks to stand at the scanned sticker', /Stand at the sticker/.test(await page.textContent('[data-testid="ar-controls"]')));
+  await page.getByTestId('mode-chip').click();
   await page.screenshot({ path: `${OUT}ar-1-start.png` });
 
   await page.click('[data-testid="ar-start"]');
