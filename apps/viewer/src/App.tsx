@@ -2,11 +2,19 @@
 // (lazy-loaded) map underneath, and shows the right sheet on top of it.
 import { Suspense, lazy, type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  achievements,
   activeClosures,
   activeEvents,
   allStickers,
   availableTours,
   exitsShown,
+  exploreTour,
+  floorsBetween,
+  highlightedClass,
+  newAchievements,
+  OUTDOOR_ID,
+  routeFloors,
+  todaysClasses,
   floorName,
   isExamDay,
   nextClosureChange,
@@ -41,10 +49,19 @@ import Notices, { hasNotices, type NoticesProps } from './components/Notices';
 import type { MoreItem } from './components/MoreSheet';
 import PickStart from './screens/PickStart';
 import Message from './screens/Message';
-import { CalendarIcon, DisplayIcon, ExitIcon, GpsIcon, OverviewIcon, ReportIcon, ScanIcon, SeatIcon, ShareIcon, SpeakerIcon, StarIcon, StepFreeIcon, ToursIcon } from './screens/icons';
+import { CalendarIcon, DisplayIcon, ExitIcon, GpsIcon, LayersIcon, OverviewIcon, ReportIcon, ScanIcon, SeatIcon, ShareIcon, SpeakerIcon, StarIcon, StepFreeIcon, ToursIcon, TrophyIcon } from './screens/icons';
 import { useLayout } from './layouts';
 import type { MorePart } from './layouts/types';
 import { useInterface } from './data/viewerInterface';
+import { KIOSK_FROM, LINK_PREFIX } from './data/campusLink';
+import { useSearchState } from './data/searchState';
+import { readSection } from './data/section';
+import { forgetExplore, loadExplore, rememberArrival } from './data/explore';
+import { morphTo } from './effects/morph';
+import { MapLoading } from './effects/skeleton';
+import { splashShown, takeSplash } from './effects/splashDue';
+import type { Sound } from './effects/sounds';
+import type { NextClass } from './layouts/types';
 import { useControlsFade } from './hooks/useControlsFade';
 import { campus, features, getMapStatus, mapSource, pickableRooms, roomFloor, roomTitle, subscribeMapStatus, timetable } from './data/floor';
 import { cloudConfigured } from './data/storage';
@@ -87,6 +104,8 @@ const DevRecord = lazy(() => import('./screens/DevRecord'));
 const DevInfo = lazy(() => import('./screens/DevInfo'));
 const MapMissing = lazy(() => import('./screens/MapMissing')); // a campus is set but its map is not published / not reachable
 const Survey = lazy(() => import('./ar/Survey')); // AR + three.js: only downloaded when opened
+const FloorStack = lazy(() => import('./effects/FloorStack')); // the floor change and X-ray pictures: only where the campus uses them
+const Xray = lazy(() => import('./effects/Xray'));
 const CameraGuide = lazy(() => import('./camera/CameraGuide')); // the Camera guide + QR reading: only when used
 
 /** AR lines up at the sticker you scanned while you're still this close to it (meters along the route). */
@@ -94,6 +113,9 @@ const AR_AT_STICKER_M = 3;
 
 const CAMERA_KEY = 'campus-nav:camera';
 const STEP_FREE_KEY = 'campus-nav:step-free';
+const ARRIVED_BUZZ_MS = [30, 70, 50]; // a gentle double tap
+const ACHIEVEMENT_MS = 4000;
+const KIOSK_RELOAD_MS = 3_600_000; // starting over after this long also loads the newest map and app
 const DEMO_STOP_MS = 1200; // the preview waits this long at stairs before "tapping" on
 const DEMO_SPEED = 2; // the Design Studio preview walks the demo route at 2×
 const DEMO_PAUSE_MS = 2500; // ...and waits this long at the destination before starting again
@@ -211,6 +233,19 @@ function Viewer() {
   const turnedBefore = useRef<CameraMode>('facing'); // what the compass goes back to after north up
   const look = useInterface(); // layout, density and which elements show
   const layout = useLayout(look.layout);
+  const fx = look.effects;
+  const kiosk = look.layout === 'kiosk';
+  const search = useSearchState();
+  const [mapReady, setMapReady] = useState(false);
+  const [Splash, setSplash] = useState(() => takeSplash());
+  const [attractFloor, setAttractFloor] = useState<string | null>(null); // a kiosk nobody uses: this floor, turning
+  const [stackChange, setStackChange] = useState<{ from: string; to: string } | null>(null);
+  const [xrayOpen, setXrayOpen] = useState(false);
+  const [sheetLeft, setSheetLeft] = useState(0); // the sheet is a panel at the left this wide (kiosk)
+  const [explored, setExplored] = useState(loadExplore);
+  const [achieved, setAchieved] = useState<string | null>(null);
+  const [visit, setVisit] = useState(0); // a kiosk's next visitor gets a fresh home screen
+  const ringRef = useRef<HTMLSpanElement>(null);
   const [speed, setSpeed] = useState(1);
   const [following, setFollowing] = useState(true);
   const [sheetHeight, setSheetHeight] = useState(300);
@@ -255,10 +290,17 @@ function Viewer() {
   const closureKey = closuresNow.map((c) => c.id).join(',');
   const eventsNow = useMemo(() => (PREVIEW ? [] : activeEvents(campus.manifest, clock)), [clock]);
   const examToday = !PREVIEW && isExamDay(campus.manifest, clock);
-  const toursNow = useMemo(() => availableTours(campus.manifest, clock), [clock]);
+  // Explore mode on a campus without tours of its own: one past its main places.
+  const ownTour = useMemo(() => (fx.explore && !campus.manifest.tours.length ? exploreTour(campus, pickableRooms) : null), [fx.explore]);
+  const toursNow = useMemo(() => (ownTour ? [ownTour] : availableTours(campus.manifest, clock)), [clock, ownTour]);
   const exitsAvailable = exitsShown(campus.manifest) && [...campus.floors.values()].some((f) => f.exits.length > 0);
   const reducedMotion = usePrefersReducedMotion();
   const theme = useTheme();
+  const playSound = (sound: Sound) => {
+    if (fx.sounds && getDisplay().sounds && !PREVIEW) void import('./effects/sounds').then((m) => m.play(sound, theme.effects.soundVolume));
+  };
+  const playRef = useRef(playSound);
+  playRef.current = playSound;
 
   const mapRef = useRef<MapViewHandle>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -290,13 +332,16 @@ function Viewer() {
 
   // A tour being followed: /nav?…&tour=<id>&stop=<n> walks to stop n.
   const tourId = screen.name === 'nav' ? screen.tour : screen.name === 'tour' ? screen.id : undefined;
-  const tour = tourId ? campus.manifest.tours.find((t) => t.id === tourId) : undefined;
+  const tour = tourId ? [...campus.manifest.tours, ...(ownTour ? [ownTour] : [])].find((t) => t.id === tourId) : undefined;
   const stops = useMemo(() => (tour ? tourStops(tour, pickableRooms) : []), [tour]);
   const tourStop = screen.name === 'nav' ? screen.stop : undefined;
   // Only offer "Step-free" where it changes something (a campus with stairs or steps).
   const hasSteps = useMemo(() => campus.manifest.connections.some((c) => !c.stepFree) || [...campus.floors.values()].some((f) => f.edges.some((e) => !e.stepFree)), []);
   const noStepFreeRoute = screen.name === 'nav' && !nav && stepFree && !!start && !!dest && !!planJourney(campus, start.key, roomKey(dest));
   const track = nav?.track ?? null;
+  useEffect(() => {
+    if (track && fx.sounds && getDisplay().sounds && !PREVIEW) void import('./effects/sounds').then((m) => m.warmUp());
+  }, [track, fx.sounds]);
   // Anonymous counts: routes started and finished, per destination (a re-route after a scan is the same trip).
   useEffect(() => {
     if (nav && toId && start && repeats.fresh(`start:${toId}`, Date.now())) logEvent({ kind: 'route_start', room: toId, floor: start.floorId });
@@ -317,22 +362,38 @@ function Viewer() {
   useEffect(() => {
     setYouFloor(track ? track.floorId : null);
     setViewFloor(null);
+    lastYouFloor.current = track ? track.floorId : null; // a new route starting elsewhere is no floor change
+    setStackChange(null);
+    setXrayOpen(false);
   }, [track]);
   const lastYouFloor = useRef<string | null>(null);
+  const stackWanted = useRef(false);
+  stackWanted.current = fx.floorStack && !reducedMotion;
   useEffect(() => {
     return engine.subscribe(({ distance }) => {
       const t = engine.state.track;
       if (!t) return;
       const f = pointAtDistance(t, distance).floorId;
       if (f === lastYouFloor.current) return;
+      const before = lastYouFloor.current;
       lastYouFloor.current = f;
+      if (before && !scrubbing.current) {
+        if (stackWanted.current && floorsBetween(campus, before, f).length) setStackChange({ from: before, to: f });
+        playRef.current('floor');
+      }
       setYouFloor(f);
       setViewFloor(null); // reaching a new floor shows it
     });
   }, [engine]);
   const destFloor = dest ? roomFloor.get(dest.id) : undefined;
   const exitsFloor = screen.name === 'exits' ? campus.order.find((id) => (campus.floors.get(id)?.exits.length ?? 0) > 0) : undefined;
-  const shownFloorId: string = viewFloor || youFloor || here?.floorId || destFloor || exitsFloor || campus.order[0];
+  const previewId = fx.searchPreview && !reducedMotion ? search.roomId : null; // the result being looked at in the search
+  const heroOn = fx.hero && !reducedMotion && screen.name === 'home' && !start && !viewFloor && !kiosk;
+  const heroFloor = heroOn ? (campus.floors.has(OUTDOOR_ID) ? OUTDOOR_ID : campus.order[0]) : undefined;
+  const shownFloorId: string = attractFloor || (previewId && roomFloor.get(previewId)) || viewFloor || youFloor || here?.floorId || destFloor || exitsFloor || heroFloor || campus.order[0];
+  const rising = fx.arrival && ui.arrived && !!nav && !reducedMotion;
+  const orbit = reducedMotion ? null : attractFloor ? 'forever' : heroOn && !search.open ? 'awhile' : null;
+  const threeD = (camera.threeD && look.show.threeD) || look.layout === 'immersive' || kiosk || heroOn || !!previewId || rising;
   const marginM = theme.map.floorMarginM;
   const showExits = screen.name === 'exits' && exitsAvailable;
   const tourStopIds = screen.name === 'tour' || tourStop !== undefined ? stops.map((x) => x.roomId) : undefined;
@@ -443,7 +504,8 @@ function Viewer() {
   const cameraAvailable = cameraSupported && floorGuidance.camera && !PREVIEW;
   // AR remembered from a phone that supports it, opened on one that doesn't (or a floor without it) → Walk.
   // The campus hides the mode switch: everybody walks with the Walk buttons.
-  const activeMode: NavMode = !look.show.modeSwitch || (mode === 'ar' && !arAvailable) || (mode === 'camera' && !cameraAvailable) ? 'walk' : mode;
+  // A kiosk stays where it is: people look through the steps there.
+  const activeMode: NavMode = kiosk ? 'steps' : !look.show.modeSwitch || (mode === 'ar' && !arAvailable) || (mode === 'camera' && !cameraAvailable) ? 'walk' : mode;
 
   // Walking onto a floor where the Camera guide is off: back to the map (Auto keeps counting steps), saying why.
   const guideFloorBefore = useRef<string | null>(null);
@@ -572,23 +634,30 @@ function Viewer() {
   const faded = useControlsFade(engine, look.fadeControls && !!nav && !ui.arrived && !moreOpen && !displayOpen && !highContrast, look.fadeDelayS);
 
   // Keep the map's "covered area" in sync with whichever sheet is showing.
-  const sheetKey = `${layout ? look.layout : ''}:${screen.name}:${nav ? 1 : 0}:${stickerUnknown || roomUnknown ? 1 : 0}`;
+  const sheetKey = `${screen.name}:${nav ? 1 : 0}:${stickerUnknown || roomUnknown ? 1 : 0}`;
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
     // The sheet's normal height only: never the one it has while searching or with the keyboard open.
     const measure = () => {
-      if (el.dataset.searchSheet !== 'expanded' && !keyboardOpen()) setSheetHeight(el.getBoundingClientRect().height);
+      if (el.dataset.searchSheet === 'expanded' || keyboardOpen()) return;
+      const box = el.getBoundingClientRect();
+      const beside = box.height > window.innerHeight * 0.9 && box.width < window.innerWidth * 0.7; // a panel at the left (kiosk)
+      const below = window.innerHeight - box.bottom; // a floating card (Immersive) leaves a gap under it
+      setSheetHeight(beside ? 0 : box.height + (below > 0 && below < 40 ? below : 0));
+      setSheetLeft(beside ? box.right : 0);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    window.addEventListener('resize', measure);
     const stop = subscribeKeyboard(measure);
     return () => {
+      window.removeEventListener('resize', measure);
       observer.disconnect();
       stop();
     };
-  }, [sheetKey]);
+  }, [sheetKey, layout]); // the layout itself: its code may arrive after its name
 
   // Instruction card: update React only when a shown value changes; progress bar every frame.
   useEffect(() => {
@@ -613,10 +682,12 @@ function Viewer() {
       if (stepIndex > prevStep && distance > prevDistance) {
         const passedTurn = t.steps.slice(prevStep, stepIndex).some((s) => s.endAction === 'left' || s.endAction === 'right' || s.endAction === 'uturn');
         if (passedTurn && !PREVIEW) navigator.vibrate?.(40);
+        if (passedTurn) playRef.current('turn');
       }
       prevStep = stepIndex;
       prevDistance = distance;
 
+      ringRef.current?.style.setProperty('--p', String(t.length > 0 ? distance / t.length : 1));
       const scrubber = scrubberRef.current;
       if (scrubber) {
         scrubber.style.setProperty('--progress', `${t.length > 0 ? (distance / t.length) * 100 : 100}%`);
@@ -626,6 +697,26 @@ function Viewer() {
       }
     });
   }, [engine]);
+
+  // Arriving: a gentle buzz, a soft sound, and Explore's log (kept on this phone).
+  useEffect(() => {
+    if (!ui.arrived || !toId || !nav || PREVIEW) return;
+    if (fx.arrival) navigator.vibrate?.(ARRIVED_BUZZ_MS);
+    let won: string[] = [];
+    if (fx.explore && !kiosk) {
+      const lastStop = tour && tourStop !== undefined && tourStop === stops.length - 1;
+      const next = rememberArrival(explored, toId, lastStop ? tour.id : undefined);
+      won = newAchievements(campus, toursNow, explored, next).map((a) => a.name);
+      setExplored(next);
+    }
+    if (won.length) setAchieved(won.join(', '));
+    playSound(won.length ? 'achievement' : 'arrive');
+  }, [ui.arrived]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!achieved) return;
+    const t = window.setTimeout(() => setAchieved(null), ACHIEVEMENT_MS);
+    return () => window.clearTimeout(t);
+  }, [achieved]);
 
   // Voice guidance: say each new step (and the arrival) out loud, in the chosen language.
   const voiceLang = display.voiceLang && voices?.some((v) => v.lang === display.voiceLang) ? display.voiceLang : 'en';
@@ -711,20 +802,48 @@ function Viewer() {
     ...(timetable?.sections.length ? [{ id: 'timetable', label: 'My timetable', icon: <CalendarIcon />, onClick: () => navigate({ name: 'timetable' }) }] : []),
     ...(features.examLookup && cloudConfigured() ? [{ id: 'exam', label: 'Exam seat', icon: <SeatIcon />, onClick: () => navigate({ name: 'exam' }) }] : []),
     ...(features.reports && cloudConfigured() ? [{ id: 'report', label: 'Report wrong info', icon: <ReportIcon />, onClick: () => navigate({ name: 'report', room: screen.name === 'to' && dest ? dest.id : null }) }] : []),
-    ...(toursNow.length ? [{ id: 'tours', label: 'Tours', icon: <ToursIcon />, onClick: () => navigate({ name: 'tours' }) }] : []),
+    ...(toursNow.length || fx.explore ? [{ id: 'tours', label: fx.explore ? 'Explore' : 'Tours', icon: fx.explore ? <TrophyIcon /> : <ToursIcon />, onClick: () => navigate({ name: 'tours' }) }] : []),
     ...(exitsAvailable && !PREVIEW ? [{ id: 'exits', label: 'Exits', icon: <ExitIcon />, onClick: () => navigate({ name: 'exits' }) }] : []),
     ...(!PREVIEW && displayRules.section ? [{ id: 'display', label: 'Display & accessibility', icon: <DisplayIcon />, onClick: () => setDisplayOpen(true) }] : []),
   ];
   const examHalls = (campus.manifest.exam?.hallIds ?? []).map((id) => findPickable(id)).filter((r): r is Room => !!r);
   const tourPurpose = useRef<string | null>(null); // a sticker scan to start this tour
 
+  /** My section's class now or next, for the Dashboard. */
+  const nextClass = (): NextClass | null => {
+    if (!timetable?.sections.length) return null;
+    const timetableScreen = () => navigate({ name: 'timetable' });
+    const id = readSection();
+    const section = timetable.sections.find((s) => s.id === id);
+    if (!section) return { when: 'My timetable', title: 'Pick your section', place: 'Then your next class shows here.', onOpen: timetableScreen };
+    const now = new Date();
+    const classes = todaysClasses(timetable, section.id, now);
+    const { index, kind } = highlightedClass(classes, now);
+    const c = classes[index];
+    if (!c) return { when: section.name, title: classes.length ? 'Classes are over for today' : 'No classes today', place: '', onOpen: timetableScreen };
+    const room = c.roomId ? allRoomsById.get(c.roomId) : undefined;
+    return { when: kind === 'now' ? `Now, until ${c.end}` : `Next class at ${c.start}`, title: c.subject, place: room ? roomTitle(room) : c.room ? `Room ${c.room}` : '', onOpen: room ? () => goTo(room) : timetableScreen };
+  };
+
   // --- Actions ---
   const goTo = (room: Room) => {
-    if (start && fromRef) {
-      setRecents(addRecent(room.id));
-      navigate({ name: 'nav', from: fromRef, to: room.id });
-    } else navigate({ name: 'to', roomId: room.id }); // destination first, then "where are you?"
+    if (!kiosk && start && fromRef) setRecents(addRecent(room.id)); // a kiosk keeps nobody's destinations
+    // Without a start: destination first, then "where are you?"
+    morphTo(room.id, () => navigate(start && fromRef ? { name: 'nav', from: fromRef, to: room.id } : { name: 'to', roomId: room.id }));
   };
+  /** The next visitor starts clean: the kiosk's own place, nothing of the one before. */
+  const startOver = useCallback(() => {
+    if (performance.now() > KIOSK_RELOAD_MS && navigator.onLine) return location.replace(`${LINK_PREFIX}/kiosk/${KIOSK_FROM ? `?from=${encodeURIComponent(KIOSK_FROM)}` : ''}`);
+    setViewFloor(null);
+    setMoreOpen(false);
+    setDisplayOpen(false);
+    setXrayOpen(false);
+    setToast(null);
+    setStepFree(false);
+    setVisit((n) => n + 1);
+    navigate({ name: 'home', from: KIOSK_FROM }, true);
+  }, []);
+  const phoneLink = () => new URL(pathFor({ name: 'nav', from: fromRef!, to: toId! }), (import.meta.env.VITE_PUBLIC_URL as string | undefined)?.trim() || location.origin).href;
   const goToPreset = (preset: Preset) => {
     const room = nearestCampusRoom(presetRooms(preset, pickableRooms), start?.key ?? null, stepFree);
     if (room) goTo(room);
@@ -803,7 +922,7 @@ function Viewer() {
     const room = screen.room ? (allRoomsById.get(screen.room) ?? null) : null;
     sheet = <ReportScreen ref={sheetRef} campusId={campus.manifest.campusId} room={room} floorId={room ? (roomFloor.get(room.id) ?? null) : null} onBack={() => history.back()} />;
   } else if (screen.name === 'tours') {
-    sheet = <ToursScreen ref={sheetRef} tours={toursNow} events={eventsNow} onOpen={(t) => navigate({ name: 'tour', id: t.id, from: null })} onBack={() => navigate({ name: 'home', from: null })} />;
+    sheet = <ToursScreen ref={sheetRef} tours={toursNow} events={eventsNow} {...(fx.explore ? { achievements: achievements(campus, toursNow, explored), onForget: () => setExplored(forgetExplore()) } : {})} onOpen={(t) => navigate({ name: 'tour', id: t.id, from: null })} onBack={() => navigate({ name: 'home', from: null })} />;
   } else if (screen.name === 'tour' && tour && stops.length >= 2) {
     const tourStart = resolveStart(screen.from);
     sheet = (
@@ -842,13 +961,16 @@ function Viewer() {
       trackLength: nav.track.length,
       routeTimeS: nav.route.timeS,
       scrubberRef,
+      ringRef,
+      ...(hasSteps ? { stepFree: { on: stepFree, onChange: changeStepFree } } : {}),
+      ...(kiosk ? { phoneLink: phoneLink() } : {}),
       onScrub: (m) => engine.state.setDistance(m),
       onScrubbing: (active) => {
         scrubbing.current = active;
         if (active) resumeFollow();
       },
       destinationName: roomTitle(dest),
-      onSomewhereElse: () => navigate({ name: 'home', from: dest.id }),
+      onSomewhereElse: kiosk ? startOver : () => navigate({ name: 'home', from: dest.id }),
       auto: {
         status: auto.status,
         warning: auto.warning,
@@ -903,8 +1025,8 @@ function Viewer() {
         onShare={show.share ? () => void share(dest) : undefined}
         onScan={() => setScanFor('start')}
         onPickStart={(room) => {
-          setRecents(addRecent(dest.id));
-          navigate({ name: 'nav', from: room.id, to: dest.id });
+          if (!kiosk) setRecents(addRecent(dest.id));
+          morphTo(null, () => navigate({ name: 'nav', from: room.id, to: dest.id }));
         }}
       />
     );
@@ -920,7 +1042,10 @@ function Viewer() {
     };
     sheet = layout && (
       <layout.Home
+        key={visit}
         sheetRef={sheetRef}
+        campusName={campus.manifest.name}
+        nextClass={nextClass()}
         rooms={pickableRooms.filter((r) => r.id !== (start?.kind === 'room' ? start.room.id : ''))}
         presets={campus.manifest.presets ?? defaultPresets}
         hereLabel={hereLabel}
@@ -957,6 +1082,7 @@ function Viewer() {
         ...(nav && behind('overview') ? [{ id: 'overview', label: 'Overview', icon: <OverviewIcon />, onClick: overview }] : []),
         ...(show.share ? [{ id: 'share', label: 'Share', icon: <ShareIcon />, hint: 'Share this destination', onClick: () => void share(tripRoom) }] : []),
         ...(show.recents ? [{ id: 'favourite', label: 'Favourite', icon: <StarIcon filled={starred} />, on: starred, onClick: () => flipFavourite(tripRoom) }] : []),
+        ...(fx.xray && track && routeFloors(track).length > 1 ? [{ id: 'xray', label: 'X-ray view', hint: 'The route through every floor, without walls', icon: <LayersIcon />, onClick: () => setXrayOpen(true) }] : []),
         ...(nav && voices?.length && !PREVIEW ? [{ id: 'voice', label: 'Voice guidance', icon: <SpeakerIcon on={display.voice} />, on: display.voice, onClick: () => setDisplay({ voice: !display.voice }) }] : []),
         ...(nav && hasSteps ? [{ id: 'step-free', label: 'Step-free route', hint: 'Avoid stairs and steps (elevators and ramps only)', icon: <StepFreeIcon />, on: stepFree, onClick: () => changeStepFree(!stepFree) }] : []),
       ],
@@ -968,7 +1094,7 @@ function Viewer() {
 
   return (
     <main data-faded={faded || undefined} className="app-screen overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
-      <Suspense fallback={<div className="absolute inset-0 grid place-items-center text-sm text-[var(--ui-muted)]">Loading map…</div>}>
+      <Suspense fallback={null}>
         <MapView
           ref={mapRef}
           scene={scene}
@@ -980,9 +1106,17 @@ function Viewer() {
           keepRoomsForStep={keepRoomsForStep}
           reducedMotion={reducedMotion}
           padTop={padTop}
-          padBottom={sheetHeight}
+          padBottom={attractFloor ? 0 : sheetHeight}
           cameraMode={effectiveCamera}
-          threeD={camera.threeD && show.threeD}
+          threeD={threeD}
+          padLeft={attractFloor ? 0 : sheetLeft}
+          still={kiosk}
+          covered={!!stackChange}
+          orbit={orbit}
+          focusRoomId={previewId}
+          fly={fx.morph || fx.searchPreview}
+          arrivalFx={fx.arrival}
+          onReady={() => setMapReady(true)}
           onFollowChange={setFollowing}
           onBearingChange={onBearing}
           onScaleChange={setPxPerMeter}
@@ -992,6 +1126,12 @@ function Viewer() {
           gps={gps.status === 'on' && outdoorShown ? { point: gps.point, accuracyM: gps.accuracyM } : null}
         />
       </Suspense>
+      {!mapReady && <MapLoading />}
+      {stackChange && track && !cameraShown && !ar && (
+        <Suspense fallback={null}>
+          <FloorStack key={`${stackChange.from}>${stackChange.to}`} campus={campus} theme={theme} track={track} from={stackChange.from} to={stackChange.to} bearingDeg={mapRef.current?.bearing() ?? 0} cover={{ left: sheetLeft, bottom: sheetHeight }} onDone={() => setStackChange(null)} />
+        </Suspense>
+      )}
 
       {devPanel && fromRef && toId && (
         <DevPanel
@@ -1056,7 +1196,39 @@ function Viewer() {
 
       {sheet}
 
+      {kiosk && !PREVIEW && layout?.Kiosk && (
+        <layout.Kiosk
+          atHome={screen.name === 'home'}
+          resetS={look.kioskResetS}
+          campusName={campus.manifest.name}
+          floors={[...campus.order].reverse()}
+          calm={reducedMotion}
+          attracting={attractFloor !== null}
+          onStartOver={startOver}
+          onAttract={setAttractFloor}
+        />
+      )}
+
+      {achieved && (
+        <p role="status" className="fade-in pointer-events-none absolute inset-x-6 z-[1500] flex items-center gap-3 rounded-[var(--ui-button-radius)] bg-[var(--ui-success-soft)] px-4 py-3 text-[var(--ui-success-text)] shadow-[var(--ui-shadow)]" style={{ top: padTop }} data-testid="achievement">
+          <TrophyIcon />
+          <span className="min-w-0">
+            <span className="block text-sm">Achievement </span>
+            <span className="block font-bold">{achieved}</span>
+          </span>
+        </p>
+      )}
+      {Splash && (
+        <Splash
+          onDone={() => {
+            splashShown();
+            setSplash(null);
+          }}
+        />
+      )}
+
       <Suspense fallback={null}>
+        {xrayOpen && track && <Xray campus={campus} theme={theme} track={track} destinationName={dest ? roomTitle(dest) : ''} reducedMotion={reducedMotion} onClose={() => setXrayOpen(false)} />}
         {displayOpen && displayRules.section && <DisplaySettings onClose={() => setDisplayOpen(false)} voices={voices} phoneReducesMotion={phoneReducesMotion} />}
         {moreOpen && (
           <MoreSheet

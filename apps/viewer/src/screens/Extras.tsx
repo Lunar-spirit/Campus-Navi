@@ -1,16 +1,17 @@
 // Extras.tsx — guided tours (with today's event), one tour's stops, and the exits view (shown only:
 // never routed to, with a clear disclaimer).
 import { forwardRef } from 'react';
-import { EXITS_DISCLAIMER, exitTitle, floorName, type CampusEvent, type Exit, type Room, type Tour } from '@campus-nav/core';
+import { type Achievement, EXITS_DISCLAIMER, exitTitle, floorName, type CampusEvent, type Exit, type Room, type Tour } from '@campus-nav/core';
 import Sheet, { primaryButton, secondaryButton } from '../components/Sheet';
 import { campus, roomPlace, roomTitle } from '../data/floor';
+import { CheckIcon, TrophyIcon } from './icons';
 
 const backLink = 'min-h-11 self-start rounded-full px-2 text-sm font-semibold text-[var(--ui-primary)] underline-offset-2 active:underline';
 
 /** Today's events and the tours visitors can take. */
-export const ToursScreen = forwardRef<HTMLElement, { tours: Tour[]; events: CampusEvent[]; onOpen: (tour: Tour) => void; onBack: () => void }>(function ToursScreen(p, ref) {
+export const ToursScreen = forwardRef<HTMLElement, { tours: Tour[]; events: CampusEvent[]; achievements?: Achievement[]; onForget?: () => void; onOpen: (tour: Tour) => void; onBack: () => void }>(function ToursScreen(p, ref) {
   return (
-    <Sheet ref={ref} label="Tours" tall>
+    <Sheet ref={ref} label={p.achievements ? 'Explore' : 'Tours'} tall>
       <button type="button" className={backLink} onClick={p.onBack}>
         ← Back
       </button>
@@ -40,10 +41,48 @@ export const ToursScreen = forwardRef<HTMLElement, { tours: Tour[]; events: Camp
             ))}
           </ul>
         )}
+        {p.achievements && <Achievements list={p.achievements} onForget={p.onForget} />}
       </div>
     </Sheet>
   );
 });
+
+/** Explore mode: what this phone has reached so far (never leaves the phone). */
+function Achievements({ list, onForget }: { list: Achievement[]; onForget?: () => void }) {
+  const done = list.filter((a) => a.done).length;
+  return (
+    <section className="mt-4" aria-label="Achievements" data-testid="achievements">
+      <h2 className="text-xl font-bold">
+        Achievements{' '}
+        <span className="text-sm font-semibold text-[var(--ui-muted)]">
+          {done} of {list.length}
+        </span>
+      </h2>
+      <ul className="mt-2 grid gap-2">
+        {list.map((a) => (
+          <li key={a.id} className={`flex items-center gap-3 rounded-[var(--ui-button-radius)] p-3 ${a.done ? 'bg-[var(--ui-success-soft)] text-[var(--ui-success-text)]' : 'border border-[var(--ui-border)]'}`}>
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${a.done ? 'bg-[var(--ui-success)] text-[var(--ui-primary-text)]' : 'bg-[var(--ui-surface)] text-[var(--ui-muted)]'}`} aria-hidden>
+              {a.done ? <CheckIcon /> : <TrophyIcon />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{a.name}</span>
+              <span className={`block text-sm ${a.done ? '' : 'text-[var(--ui-muted)]'}`}>{a.description}</span>
+            </span>
+            <span className="shrink-0 text-sm font-semibold tabular-nums">
+              {a.done ? <span className="sr-only">Reached</span> : `${a.have} of ${a.of}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-[var(--ui-muted)]">Kept only on this phone.</p>
+      {onForget && list.some((a) => a.have > 0) && (
+        <button type="button" className={`${secondaryButton} mt-2 w-full text-sm`} onClick={onForget}>
+          Clear my achievements
+        </button>
+      )}
+    </section>
+  );
+}
 
 /** One tour: its stops in order, and how to start. */
 export const TourScreen = forwardRef<

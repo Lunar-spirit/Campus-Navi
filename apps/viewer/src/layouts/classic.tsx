@@ -37,7 +37,7 @@ function Home(p: HomeProps) {
 
 const quiet = 'flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm font-semibold text-[var(--ui-muted)] active:bg-[var(--ui-surface)]';
 
-function Directions({ sheetRef, ...p }: DirectionsProps) {
+export function Directions({ sheetRef, ...p }: DirectionsProps) {
   const { show, buttons } = useInterface();
   const open = useSheetOpen();
   const [panel, setPanel] = useState<null | 'mode' | 'steps'>(null);
@@ -51,7 +51,7 @@ function Directions({ sheetRef, ...p }: DirectionsProps) {
           <div className="flex items-center">
             <p className="min-w-0 flex-1 truncate text-sm">
               <span className="text-[var(--ui-muted)]">To </span>
-              <span className="font-semibold">{p.destinationName}</span>
+              <span className="font-semibold" data-destination>{p.destinationName}</span>
             </p>
             {show.modeSwitch && (
               <button type="button" className={quiet} aria-expanded={panel === 'mode'} aria-controls={panelId} aria-label={`Mode: ${mode.label}. Change`} onClick={() => flip('mode')} data-testid="mode-chip">
@@ -83,7 +83,7 @@ function Directions({ sheetRef, ...p }: DirectionsProps) {
   );
 }
 
-function MapPieces(p: Pieces) {
+export function MapPieces(p: Pieces) {
   return (
     <>
       <div className="fades absolute right-3 z-[1000]" style={{ top: p.top }}>

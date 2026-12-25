@@ -3,7 +3,7 @@
 // the map on screen and its source, the copy saved on the phone, the app build the service worker
 // serves, the guidance modes (AR / Camera guide) in effect on each floor, and "Clear cache and reload".
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { CampusManifestSchema, followPhonePair, guidanceTable, DENSITIES, INTERFACE_ELEMENTS, LAYOUTS, offeredThemeIds, viewerThemeName } from '@campus-nav/core';
+import { CampusManifestSchema, followPhonePair, guidanceTable, DENSITIES, EFFECTS, INTERFACE_ELEMENTS, LAYOUTS, offeredThemeIds, viewerThemeName } from '@campus-nav/core';
 import { getDisplayRules, getPickedTheme, getShownDisplay, phoneDark, phoneMoreContrast, phoneReducesMotion, savedThemeChoice, subscribeViewerTheme } from '../data/viewerTheme';
 import { getDisplay, subscribeDisplay } from '../data/display';
 import { campusInterface, useInterface } from '../data/viewerInterface';
@@ -239,6 +239,7 @@ function DisplayInEffect() {
         <Row label="Reduce motion" value={phoneReducesMotion() ? 'on (the phone asks)' : shown.motion === 'reduce' ? 'on (chosen)' : `off${saved.motion !== shown.motion ? ' (on chosen, option hidden)' : ''}`} testId="info-display-motion" />
         <Row label="Layout" value={`${LAYOUTS[face.layout].name}, ${DENSITIES[face.density]}${face.layoutPicker ? ' (visitors may choose)' : ''}`} testId="info-interface-layout" />
         <Row label="Interface" value={`${campusInterface() ? 'set in the Studio' : 'standard'}; hidden: ${INTERFACE_ELEMENTS.filter((e) => !face.show[e.id]).map((e) => e.label).join(', ') || 'nothing'}; buttons ${face.buttons}`} testId="info-interface" />
+        <Row label="Effects" value={EFFECTS.filter((e) => face.effects[e.id]).map((e) => e.label).join(', ') || 'none'} testId="info-effects" />
         <Row label="Phone settings" value={phone} testId="info-display-phone" />
       </dl>
     </section>

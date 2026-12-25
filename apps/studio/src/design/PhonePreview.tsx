@@ -1,9 +1,9 @@
 // PhonePreview.tsx — the real phone app in a phone-sized frame, walking a demo route. The Studio
 // sends it the map and theme with postMessage; every theme change restyles it instantly.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { exportMap, FloorSchema, pickDemoRoute, type StudioDoc, type Theme } from '@campus-nav/core';
+import { exportMap, FloorSchema, LAYOUTS, pickDemoRoute, type StudioDoc, type Theme } from '@campus-nav/core';
 import sampleFloorJson from '@campus-nav/core/samples/sample-floor.json';
-import { connectPreview, disconnectPreview, sendInterfaceToPreview, sendThemeToPreview } from './previewChannel';
+import { connectPreview, disconnectPreview, sendInterfaceToPreview, sendThemeToPreview, setPreviewLayout, usePreviewLayout } from './previewChannel';
 
 /**
  * Where the phone app runs (the Studio dev server starts it on this port when it isn't running).
@@ -13,6 +13,7 @@ import { connectPreview, disconnectPreview, sendInterfaceToPreview, sendThemeToP
 export const VIEWER_URL = ((import.meta.env.VITE_VIEWER_URL as string | undefined) ?? 'http://127.0.0.1:5180').replace(/\/$/, '');
 const VIEWER_ORIGIN = new URL(VIEWER_URL).origin;
 const PHONE = { width: 375, height: 812 }; // CSS pixels of a common phone
+const TABLET = { width: 1280, height: 800 }; // the Kiosk is for lobby screens
 const BEZEL = 12;
 const NOT_RUNNING_MS = 8000;
 
@@ -21,6 +22,8 @@ const sampleFloor = FloorSchema.parse(sampleFloorJson);
 type Screen = 'nav' | 'home';
 
 export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Theme }) {
+  const layout = usePreviewLayout();
+  const size = layout === 'kiosk' ? TABLET : PHONE;
   const [screen, setScreen] = useState<Screen>('nav');
   const [threeD, setThreeD] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -43,19 +46,19 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
 
   const path = screen === 'nav' && demo ? `/nav?from=${encodeURIComponent(demo.from)}&to=${encodeURIComponent(demo.to)}&` : '/?';
   const src = `${VIEWER_URL}${path}preview=1${threeD ? '&3d=1' : ''}`;
-  const latest = useRef({ theme, map, face });
-  latest.current = { theme, map, face };
+  const latest = useRef({ theme, map, face, layout });
+  latest.current = { theme, map, face, layout };
 
   // Fit the phone into the available height.
   useLayoutEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const fit = () => setScale(Math.min(1, (el.clientHeight - 16) / (PHONE.height + 2 * BEZEL), (el.clientWidth - 16) / (PHONE.width + 2 * BEZEL)));
+    const fit = () => setScale(Math.min(1, (el.clientHeight - 16) / (size.height + 2 * BEZEL), (el.clientWidth - 16) / (size.width + 2 * BEZEL)));
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [size]);
 
   // Handshake: the phone app says it's ready → send it the map and theme.
   useEffect(() => {
@@ -63,10 +66,10 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
       if (e.source !== frameRef.current?.contentWindow || e.origin !== VIEWER_ORIGIN) return;
       if ((e.data as { type?: string })?.type !== 'campus-nav:preview-ready') return;
       setConnected(true);
-      const { map: m, theme: t, face: settings } = latest.current;
+      const { map: m, theme: t, face: settings, layout } = latest.current;
       const win = frameRef.current?.contentWindow;
       if (!win) return;
-      win.postMessage({ type: 'campus-nav:preview-init', theme: t, settings, ...(m ? { campus: m.campus, floor: m.floors } : {}) }, VIEWER_ORIGIN); // every floor, so links to other floors work
+      win.postMessage({ type: 'campus-nav:preview-init', theme: t, settings, layout, ...(m ? { campus: m.campus, floor: m.floors } : {}) }, VIEWER_ORIGIN); // every floor, so links to other floors work
       connectPreview(win, VIEWER_ORIGIN);
       sendThemeToPreview(t);
     };
@@ -86,7 +89,7 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
 
   useEffect(() => {
     if (connected) sendInterfaceToPreview(face);
-  }, [face, connected]);
+  }, [face, connected, layout]);
 
   // A new page (screen, 2D/3D, map) reconnects.
   useEffect(() => {
@@ -117,12 +120,17 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
             3D
           </button>
         </div>
+        {layout && (
+          <button className="rounded-full bg-indigo-600 px-3 py-1 text-sm text-white" onClick={() => setPreviewLayout(null)} data-testid="preview-layout">
+            {LAYOUTS[layout].name} layout ✕
+          </button>
+        )}
         <span className="text-xs text-slate-500">{map ? 'Your floor' : 'Sample floor (yours appears once it passes Check)'}</span>
       </div>
       <div ref={boxRef} className="relative min-h-0 overflow-hidden">
         <div
           className="absolute left-1/2 top-1/2 rounded-[48px] bg-slate-900 shadow-2xl"
-          style={{ width: PHONE.width + 2 * BEZEL, height: PHONE.height + 2 * BEZEL, padding: BEZEL, transform: `translate(-50%, -50%) scale(${scale})` }}
+          style={{ width: size.width + 2 * BEZEL, height: size.height + 2 * BEZEL, padding: BEZEL, transform: `translate(-50%, -50%) scale(${scale})` }}
           data-testid="phone-frame"
         >
           <iframe
@@ -130,10 +138,10 @@ export default function PhonePreview({ doc, theme }: { doc: StudioDoc; theme: Th
             ref={frameRef}
             title="Phone preview"
             src={src}
-            width={PHONE.width}
-            height={PHONE.height}
+            width={size.width}
+            height={size.height}
             className="block rounded-[36px] bg-white"
-            style={{ width: PHONE.width, height: PHONE.height }}
+            style={{ width: size.width, height: size.height }}
           />
           {!connected && late && (
             <div className="absolute inset-3 grid place-items-center rounded-[36px] bg-white/95 p-6 text-center text-sm text-slate-700">

@@ -158,6 +158,7 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
             </div>
           </fieldset>
         )}
+        {look.effects.sounds && toggleRow('Sounds', 'Soft tones for turns, floors and arriving.', d.sounds, (on) => setDisplay({ sounds: on }), 'sounds')}
         {toggleRow('Tilt-down mini map', 'Camera guide and AR: point the phone at the floor to see a mini map, raise it for the path.', d.tiltMap, (on) => setDisplay({ tiltMap: on }), 'tilt-map')}
         {d.tiltMap && 'vibrate' in navigator && toggleRow('Vibrate with the mini map', 'A light tap when the mini map appears.', d.tiltVibrate, (on) => setDisplay({ tiltVibrate: on }), 'tilt-vibrate')}
     </Dialog>

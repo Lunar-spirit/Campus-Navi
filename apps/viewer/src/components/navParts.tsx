@@ -1,7 +1,7 @@
 // navParts.tsx — the pieces of the directions, shared by every layout: instruction, distance line, progress,
 // step list, mode switch and the controls of the chosen mode. A layout decides which of them its sheet shows
 // (the rest is offered under More). Values and actions come in as one NavProps.
-import { useRef, type ReactNode, type RefObject } from 'react';
+import { useRef, type ReactNode, type Ref, type RefObject } from 'react';
 import { upcomingText, type AutoWarning, type Step } from '@campus-nav/core';
 import { useInterface } from '../data/viewerInterface';
 import { NAV_MODES, type NavMode } from '../nav/modes';
@@ -9,6 +9,7 @@ import { arrivalClock, arrivedAtText, spokenStep, tapWhenText, type NavUi } from
 import type { AutoStatus } from '../nav/useAutoTracking';
 import { CheckIcon, MODE_ICONS } from '../screens/icons';
 import HoldButton from './HoldButton';
+import { ProgressRing, TurnArrow } from './TurnArrow';
 import { primaryButton, secondaryButton } from './Sheet';
 
 export interface NavProps {
@@ -26,6 +27,9 @@ export interface NavProps {
   onBack: () => void;
   trackLength: number;
   routeTimeS: number; // walking time of the whole route
+  ringRef?: Ref<HTMLSpanElement>; // the progress ring: the app moves it every frame
+  stepFree?: { on: boolean; onChange: (on: boolean) => void }; // where the campus has stairs
+  phoneLink?: string; // kiosk: this route on the visitor's own phone
   scrubberRef: RefObject<HTMLInputElement | null>;
   onScrub: (meters: number) => void;
   onScrubbing: (active: boolean) => void;
@@ -72,18 +76,23 @@ export function Detour({ detours, ui }: Pick<NavProps, 'detours' | 'ui'>) {
   );
 }
 
+/** What screen readers hear (the text on the screen says the same, so it is hidden from them): only when the step changes. */
+export const LiveStep = (p: Pick<NavProps, 'steps' | 'ui' | 'destinationName'>) => (
+  <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="live-step">
+    {spokenStep(p.steps, p.ui, p.destinationName)}
+  </p>
+);
+
 /** What to do now, then how far; on arrival the "You have arrived" card. Swipe sideways in Steps mode. */
 export function Instruction(p: NavProps) {
-  const { show } = useInterface();
+  const { show, effects } = useInterface();
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
   const step = p.steps[p.ui.stepIndex];
   const changing = !!step.change;
+  const clock = arrivalClock(Date.now(), p.routeTimeS, p.ui.remaining, p.trackLength);
   return (
     <>
-      {/* What screen readers hear (the text below says the same, so it is hidden from them): only when the step changes */}
-      <p className="sr-only" aria-live="polite" aria-atomic="true" data-testid="live-step">
-        {spokenStep(p.steps, p.ui, p.destinationName)}
-      </p>
+      <LiveStep {...p} />
       <div
         className="touch-pan-y select-none"
         data-testid="instruction"
@@ -102,7 +111,9 @@ export function Instruction(p: NavProps) {
         {p.ui.arrived ? (
           <Arrived {...p} />
         ) : (
-          <>
+          <div className="flex items-center gap-3">
+            {effects.turnArrow && <TurnArrow step={step} id={p.ui.stepIndex} />}
+            <div className="min-w-0 flex-1">
             <p className="text-[length:var(--ui-instruction-size)] font-semibold leading-snug" aria-hidden>
               {step.text}
             </p>
@@ -116,13 +127,21 @@ export function Instruction(p: NavProps) {
                 {show.distance && (
                   <span className="text-[var(--ui-muted)]" data-testid="distance-left">
                     <span className="sr-only">. </span>
-                    {p.ui.remaining} m to go <span aria-hidden>·</span> <span className="sr-only">arriving at </span>
-                    {arrivalClock(Date.now(), p.routeTimeS, p.ui.remaining, p.trackLength)}
+                    {p.ui.remaining} m to go
+                    {!effects.progressRing && (
+                      <>
+                        {' '}
+                        <span aria-hidden>·</span> <span className="sr-only">arriving at </span>
+                        {clock}
+                      </>
+                    )}
                   </span>
                 )}
               </p>
             )}
-          </>
+            </div>
+            {effects.progressRing && p.ringRef && <ProgressRing ringRef={p.ringRef} clock={show.distance ? clock : null} />}
+          </div>
         )}
       </div>
     </>
@@ -168,9 +187,9 @@ function Arrived({ destinationName, tour, onSomewhereElse }: NavProps) {
 }
 
 /** Every step, for reading ahead (and for screen readers: a plain numbered list). */
-export function StepList({ steps, ui, destinationName }: Pick<NavProps, 'steps' | 'ui' | 'destinationName'>) {
+export function StepList({ steps, ui, destinationName, tall }: Pick<NavProps, 'steps' | 'ui' | 'destinationName'> & { tall?: boolean }) {
   return (
-    <ol className="max-h-[30dvh] list-none overflow-y-auto rounded-[var(--ui-button-radius)] border border-[var(--ui-border)]" aria-label="All steps" tabIndex={0} data-testid="step-list">
+    <ol className={`${tall ? '' : 'max-h-[30dvh]'} list-none overflow-y-auto rounded-[var(--ui-button-radius)] border border-[var(--ui-border)]`} aria-label="All steps" tabIndex={0} data-testid="step-list">
       {steps.map((s, i) => {
         const now = i === ui.stepIndex && !ui.arrived;
         return (

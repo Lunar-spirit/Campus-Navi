@@ -1,7 +1,7 @@
 // DestinationSearch.tsx — "Where to?", shared by every layout: the search with favourites and recents, the row of
 // quick chips and the "You are here" card. The campus can hide the chips, and recents with favourites.
 import type { ReactNode } from 'react';
-import type { Room } from '@campus-nav/core';
+import { greeting, type Room } from '@campus-nav/core';
 import { shortTitle } from '../data/floor';
 import { useInterface } from '../data/viewerInterface';
 import type { SearchSheet } from '../hooks/useSearchSheet';
@@ -22,10 +22,19 @@ export function OfflineBadge() {
 }
 
 export function HereCard({ hereLabel, offlineReady }: Pick<HomeProps, 'hereLabel' | 'offlineReady'>) {
+  const { hero } = useInterface().effects;
   if (!hereLabel)
     return (
       <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Where do you want to go?</h1>
+        <h1 className="text-xl font-bold">
+          {hero && (
+            <span className="block text-sm font-semibold text-[var(--ui-primary)]" data-testid="greeting">
+              {greeting(new Date())}
+              <span className="sr-only">. </span>
+            </span>
+          )}
+          Where do you want to go?
+        </h1>
         {offlineReady && <OfflineBadge />}
       </div>
     );
@@ -66,7 +75,7 @@ const Chips = ({ p, favourites, className }: { p: HomeProps; favourites: Room[];
 export function QuickChips(p: HomeProps) {
   const { show } = useInterface();
   if (!show.quickChips) return null;
-  return <Chips p={p} favourites={show.recents ? byId(p.rooms, p.favourites) : []} className="-mx-[var(--pad)] mt-[var(--gap)] flex shrink-0 gap-2 overflow-x-auto px-[var(--pad)] [scrollbar-width:none]" />;
+  return <Chips p={p} favourites={show.recents ? byId(p.rooms, p.favourites) : []} className="springs -mx-[var(--pad)] mt-[var(--gap)] flex shrink-0 gap-2 overflow-x-auto px-[var(--pad)] [scrollbar-width:none]" />;
 }
 
 export function DestinationSearch({ search, children, placeholder, ...p }: HomeProps & { search: SearchSheet; children?: ReactNode; placeholder?: string }) {

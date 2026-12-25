@@ -6,6 +6,9 @@ import type { LayoutModule } from './types';
 const loaders: Record<LayoutId, () => Promise<{ default: LayoutModule }>> = {
   classic: () => import('./classic'),
   minimal: () => import('./minimal'),
+  dashboard: () => import('./dashboard'),
+  immersive: () => import('./immersive'),
+  kiosk: () => import('./kiosk'),
 };
 const loaded: Partial<Record<LayoutId, LayoutModule>> = {};
 let last: LayoutModule | null = null;

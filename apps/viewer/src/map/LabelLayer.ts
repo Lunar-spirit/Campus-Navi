@@ -36,10 +36,22 @@ export class LabelLayer {
   private root: HTMLDivElement;
   private shown = new Set<string>();
   private important = new Map<string, number>(); // id → priority boost
+  private lifts = new Map<string, number>(); // meters a room has risen
   private lastDeclutter = 0;
   private threeD = false;
   private onRender = () => this.update();
-  private onSettled = () => this.update(true);
+  private settleTimer = 0;
+  // Following a route ends a move every frame: the labels are sorted once more when it really stands still.
+  private onSettled = () => {
+    window.clearTimeout(this.settleTimer);
+    this.settleTimer = window.setTimeout(() => this.update(true), DECLUTTER_INTERVAL_MS);
+  };
+  private size = { width: 0, height: 0 }; // of the map, read only when it changes (reading it makes the browser lay out the page)
+  private onResize = () => {
+    const { clientWidth: width, clientHeight: height } = this.map.getCanvas();
+    this.size = { width, height };
+    this.update(true);
+  };
 
   constructor(
     private map: MapLibreMap,
@@ -76,8 +88,8 @@ export class LabelLayer {
     this.shown = new Set(this.labels.map((l) => l.id)); // all labels start visible
     map.on('render', this.onRender);
     map.on('moveend', this.onSettled);
-    map.on('resize', this.onSettled);
-    this.update(true);
+    map.on('resize', this.onResize);
+    this.onResize();
   }
 
   /** Rooms that must win when labels overlap (destination, rooms named in the instruction). */
@@ -112,6 +124,13 @@ export class LabelLayer {
     requestAnimationFrame(() => this.update(true)); // after the new CSS variables apply
   }
 
+  /** A room that rises takes its label along. */
+  setLift(id: string, m: number): void {
+    if (m) this.lifts.set(id, m);
+    else this.lifts.delete(id);
+    this.update();
+  }
+
   setFaded(id: string, faded: boolean): void {
     this.labels.find((l) => l.id === id)?.el.classList.toggle('room-label--faded', faded);
   }
@@ -124,7 +143,7 @@ export class LabelLayer {
     const lift = this.threeD ? pxPerMeter * Math.sin((this.map.getPitch() * Math.PI) / 180) : 0;
     const points = this.labels.map((l) => {
       const p = this.map.project(toLngLat(l.center));
-      return { x: p.x, y: p.y - l.heightM * lift };
+      return { x: p.x, y: p.y - (l.heightM + (this.lifts.get(l.id) ?? 0)) * lift };
     });
     this.labels.forEach((l, i) => {
       if (l.width === 0) {
@@ -137,7 +156,6 @@ export class LabelLayer {
     const now = performance.now();
     if (!force && now - this.lastDeclutter < DECLUTTER_INTERVAL_MS) return;
     this.lastDeclutter = now;
-    const canvas = this.map.getCanvas();
     // Zoomed far out (the whole campus), only building names stay.
     const candidates = this.labels.map((l, i) => ({ l, i })).filter(({ l }) => l.el.textContent !== '' && (zoomOk || l.pin || l.id.startsWith(BUILDING_ROOM_PREFIX)));
     const next = candidates.length
@@ -151,7 +169,7 @@ export class LabelLayer {
             priority: (this.important.get(l.id) ?? (l.pin ? PIN_PRIORITY : l.decor ? DECOR_PRIORITY : 0)) + l.area,
           })),
           this.theme.labels.paddingPx,
-          { width: canvas.clientWidth, height: canvas.clientHeight },
+          this.size,
         )
       : new Set<string>();
     for (const l of this.labels) {
@@ -164,7 +182,8 @@ export class LabelLayer {
   destroy(): void {
     this.map.off('render', this.onRender);
     this.map.off('moveend', this.onSettled);
-    this.map.off('resize', this.onSettled);
+    this.map.off('resize', this.onResize);
+    window.clearTimeout(this.settleTimer);
     this.root.remove();
   }
 }

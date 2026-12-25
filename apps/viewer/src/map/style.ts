@@ -200,6 +200,7 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
   const vis = layerVisibility(threeD);
   const fade = ['coalesce', ['feature-state', 'fade'], 0]; // 0 = normal, 1 = fully faded
   const arrived = ['boolean', ['feature-state', 'arrived'], false]; // destination reached
+  const lifted = (height: unknown) => ['+', height, ['coalesce', ['feature-state', 'lift'], 0]]; // a room picked out: it rises
   const r = theme.route;
 
   /** A fill and a border layer for the decoration blocks matching a filter. */
@@ -288,7 +289,7 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       layout: { visibility: vis[LAYERS.rooms3d] },
       paint: {
         'fill-extrusion-color': ['case', arrived, ['get', 'arrivedFill'], ['interpolate', ['linear'], fade, 0, ['get', 'fill'], 1, ['get', 'fadedFill']]],
-        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-height': lifted(['get', 'height']),
         'fill-extrusion-base': 0,
         'fill-extrusion-opacity': theme.rooms.extrusionOpacity,
         'fill-extrusion-vertical-gradient': theme.rooms.verticalGradient,
@@ -302,7 +303,7 @@ export function buildStyle(scene: Scene, theme: Theme, threeD: boolean): StyleSp
       layout: { visibility: vis[LAYERS.decor3d] },
       paint: {
         'fill-extrusion-color': ['case', arrived, ['get', 'arrivedFill'], ['interpolate', ['linear'], fade, 0, ['get', 'blockFill'], 1, ['get', 'fadedFill']]],
-        'fill-extrusion-height': ['get', 'top'],
+        'fill-extrusion-height': lifted(['get', 'top']),
         'fill-extrusion-base': ['get', 'base'],
         'fill-extrusion-opacity': theme.rooms.extrusionOpacity,
         'fill-extrusion-vertical-gradient': theme.rooms.verticalGradient,

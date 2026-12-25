@@ -1,5 +1,6 @@
 // icons.tsx — the app's one icon set: 24×24 line drawings with the same stroke (no icon font download).
 import type { ReactNode } from 'react';
+import type { PillIcon } from '@campus-nav/core';
 import type { CameraMode } from '../map/MapView';
 import type { NavMode } from '../nav/modes';
 
@@ -7,7 +8,7 @@ const SIZE = 22;
 
 function Icon({ children, size = SIZE }: { children: ReactNode; size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
+    <svg viewBox="0 0 24 24" width={size} height={size} style={{ zoom: 'var(--icon-scale, 1)' }} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
       {children}
     </svg>
   );
@@ -30,6 +31,22 @@ export const SeatIcon = drawing(<path d="M7 4v10h10M17 14v6M7 14v6M7 9h7" />);
 export const ReportIcon = drawing(<path d="M5 21V4h12l-2 4.5 2 4.5H5" />);
 export const ToursIcon = drawing(<path d="M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7" />);
 export const ExitIcon = drawing(<path d="M13 4H6v16h7M10 12h11M17.5 8.5 21 12l-3.5 3.5" />);
+export const LayersIcon = drawing(<path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" />);
+export const TrophyIcon = drawing(<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4.5c0 3 1.2 4.6 3.7 5M16 6h3.5c0 3-1.2 4.6-3.7 5M12 14v4M8.5 21h7M10 18h4v3h-4z" />);
+export const ClockIcon = drawing(<path d="M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0M12 7v5.2l3.5 2" />);
+export const HistoryIcon = drawing(<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4.3l3 1.7" />);
+export const FlagIcon = drawing(<path d="M6 21V4M6 5h11l-2.2 3.5L17 12H6" />);
+
+/** Turn arrows and what waits at the end of a step (Camera guide, AR, the large turn arrow). */
+export const TURN_PATHS: Record<PillIcon, string> = {
+  left: 'M19 19v-5a4 4 0 0 0-4-4H5M10 5l-5 5 5 5',
+  right: 'M5 19v-5a4 4 0 0 1 4-4h10M14 5l5 5-5 5',
+  uturn: 'M7 20V10a5 5 0 0 1 10 0v7M13 13l4 4 4-4',
+  straight: 'M12 20V4M6 10l6-6 6 6',
+  stairs: 'M4 19h4v-4h4v-4h4V7h4',
+  door: 'M6 21V4h12v17M3 21h18M14.5 12.5v.5',
+  arrive: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 10v.01',
+};
 export const MoreIcon = () => (
   <Icon>
     <path d="M5 12v.01M12 12v.01M19 12v.01" strokeWidth="3.4" />

@@ -1,20 +1,31 @@
 // InterfacePanel.tsx — Design tab → "Interface": exactly what viewers see. Layouts to offer and the default,
-// density, which optional elements show, icons or labels, instruction size, sheet height, fading, and what
+// the lobby Kiosk, effects, density, which optional elements show, icons or labels, instruction size, sheet height, fading, and what
 // visitors may change themselves. Only owners and publishers (the database refuses others). The phone preview
 // follows every change at once; phones get them with the next Publish.
+import { useEffect } from 'react';
 import {
   DENSITIES,
   docViewerInterface,
+  EFFECTS,
+  FULL_EFFECTS,
   INTERFACE_ELEMENTS,
   LAYOUT_IDS,
+  isPhoneLayout,
+  kioskOffered,
   LAYOUTS,
+  MINIMAL_EFFECTS,
   offeredLayouts,
+  sameEffects,
   setDefaultLayout,
+  setEffect,
+  setEffects,
   setElementShown,
   setLayoutOffered,
   setViewerInterface,
   type StudioDoc,
 } from '@campus-nav/core';
+import KioskLink from './KioskLink';
+import { setPreviewLayout, usePreviewLayout } from './previewChannel';
 import Switch from './Switch';
 
 interface Props {
@@ -44,6 +55,8 @@ export default function InterfacePanel({ doc, onEdit, locked, settingsHidden }: 
   const s = docViewerInterface(doc);
   const off = !!locked;
   const offered = offeredLayouts(s);
+  const previewed = usePreviewLayout();
+  useEffect(() => () => setPreviewLayout(null), []);
   const set = (change: Parameters<typeof setViewerInterface>[1]) => onEdit(setViewerInterface(doc, change));
   const heading = 'text-sm font-semibold';
   return (
@@ -58,20 +71,51 @@ export default function InterfacePanel({ doc, onEdit, locked, settingsHidden }: 
         <h3 className={heading}>Layouts</h3>
         {LAYOUT_IDS.map((id) => (
           <div key={id} className="flex items-start gap-2 rounded-lg border border-slate-200 p-2 text-sm" data-layout={id}>
-            <input type="checkbox" className="mt-1 h-4 w-4" checked={offered.includes(id)} disabled={off || (offered.length === 1 && offered[0] === id)} aria-label={`Offer ${LAYOUTS[id].name}`} onChange={(e) => onEdit(setLayoutOffered(doc, id, e.target.checked))} />
+            <input type="checkbox" className="mt-1 h-4 w-4" checked={s.layouts.includes(id)} disabled={off || (offered.length === 1 && offered[0] === id)} aria-label={`Offer ${LAYOUTS[id].name}`} onChange={(e) => onEdit(setLayoutOffered(doc, id, e.target.checked))} />
             <span className="min-w-0 flex-1">
               <span className="font-medium">{LAYOUTS[id].name}</span>
               <span className="block text-xs text-slate-500">{LAYOUTS[id].description}</span>
             </span>
-            <label className="flex items-center gap-1 text-xs">
+            <button type="button" className={`rounded border px-2 py-0.5 text-xs ${previewed === id ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 hover:bg-slate-50'}`} aria-pressed={previewed === id} aria-label={`Preview ${LAYOUTS[id].name}`} onClick={() => setPreviewLayout(previewed === id ? null : id)}>
+              Preview
+            </button>
+            {isPhoneLayout(id) && <label className="flex items-center gap-1 text-xs">
               <input type="radio" name="default-layout" checked={s.defaultLayout === id} disabled={off} onChange={() => onEdit(setDefaultLayout(doc, id))} aria-label={`${LAYOUTS[id].name} is the default`} />
               Default
-            </label>
+            </label>}
           </div>
         ))}
-        <Switch label="Let viewers choose a layout" hint={offered.length < 2 ? 'Tick both layouts for a choice.' : 'In Display & accessibility on the phone.'} on={s.layoutChoice} disabled={off || settingsHidden} onChange={(on) => set({ layoutChoice: on })} testId="layout-choice" />
+        <Switch label="Let viewers choose a layout" hint={offered.length < 2 ? 'Tick two phone layouts for a choice.' : 'In Display & accessibility on the phone.'} on={s.layoutChoice} disabled={off || settingsHidden} onChange={(on) => set({ layoutChoice: on })} testId="layout-choice" />
         <Switch label="Let viewers change density and text size" on={s.viewerChoices} disabled={off || settingsHidden} onChange={(on) => set({ viewerChoices: on })} testId="viewer-choices" />
+        {kioskOffered(s) && (
+          <KioskLink doc={doc}>
+            <label className="flex items-center gap-2 text-sm">
+              Starts over after
+              <input type="range" min={20} max={600} step={10} value={s.kioskResetS} disabled={off} onChange={(e) => set({ kioskResetS: Number(e.target.value) })} className="flex-1" aria-label="Kiosk starts over after, in seconds" />
+              <span className="w-12 text-right tabular-nums">{s.kioskResetS} s</span>
+            </label>
+          </KioskLink>
+        )}
         {settingsHidden && <p className="text-xs text-slate-500">Display & accessibility is hidden from viewers (Viewer display options), so there is nothing for them to choose.</p>}
+      </div>
+      <div className="grid gap-3" data-testid="effects">
+        <h3 className={heading}>Effects</h3>
+        <div className="flex gap-2">
+          {([['Minimal effects', MINIMAL_EFFECTS], ['Full effects', FULL_EFFECTS]] as const).map(([label, set]) => (
+            <button key={label} type="button" disabled={off} aria-pressed={sameEffects(s.effects, set)} className={`flex-1 rounded border px-2 py-1.5 text-sm font-medium disabled:opacity-50 ${sameEffects(s.effects, set) ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-300 hover:bg-slate-50'}`} onClick={() => onEdit(setEffects(doc, set))}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">Phones set to reduce motion get a simple fade or nothing. “Full effects” leaves sounds off.</p>
+        {[...new Set(EFFECTS.map((e) => e.group))].map((group) => (
+          <fieldset key={group} className="grid gap-2">
+            <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{group}</legend>
+            {EFFECTS.filter((e) => e.group === group).map((e) => (
+              <Switch key={e.id} label={e.label} hint={e.hint} on={s.effects[e.id]} disabled={off} onChange={(on) => onEdit(setEffect(doc, e.id, on))} testId={`effect-${e.id}`} />
+            ))}
+          </fieldset>
+        ))}
       </div>
       <div className="grid gap-2">
         <h3 className={heading}>Style</h3>

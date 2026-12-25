@@ -14,6 +14,15 @@ export const CAMPUS_ID = LINK_CAMPUS ?? OWN;
 /** Put in front of every link made by this page, so it stays on this campus. */
 export const LINK_PREFIX = LINK_CAMPUS ? campusPath(LINK_CAMPUS) : '';
 
+/**
+ * The Kiosk link (/kiosk/…, after the campus): a lobby screen. It stays on the kiosk on every screen, and its own
+ * place, given once as ?from=qr:<sticker>, is where every route starts.
+ */
+const rest = splitCampusPath(path).rest;
+export const KIOSK_LINK = /^\/kiosk(\/|$)/.test(rest);
+export const withoutKiosk = (p: string): string => p.replace(/^\/kiosk(?=\/|$)/, '') || '/';
+export const KIOSK_FROM: string | null = KIOSK_LINK ? (/^\/kiosk\/q\/([A-Za-z0-9]+)/.exec(rest)?.[1].replace(/^/, 'qr:') ?? new URLSearchParams(location.search).get('from')) : null;
+
 /** A storage key for things that belong to one campus (recents, favourites, my section). */
 export const campusKey = (key: string): string => (LINK_CAMPUS && LINK_CAMPUS !== OWN ? `${key}:${LINK_CAMPUS}` : key);
 

@@ -26,7 +26,7 @@ const PickStart = forwardRef<HTMLElement, Props>(function PickStart(p, ref) {
       <div className="mb-3 flex shrink-0 items-center gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm text-[var(--ui-muted)]">Going to</p>
-          <p className="truncate text-xl font-bold">{roomTitle(p.destination)}</p>
+          <p className="w-fit max-w-full truncate text-xl font-bold" data-destination>{roomTitle(p.destination)}</p>
         </div>
         {p.onToggleFavourite && <button type="button" className={iconButton} aria-label={p.favourite ? 'Remove from favourites' : 'Add to favourites'} aria-pressed={p.favourite} onClick={p.onToggleFavourite}>
           <StarIcon filled={p.favourite} />

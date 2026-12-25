@@ -4,9 +4,11 @@
 import { displayRules, pickInterface, type Density, type LayoutId, type PickedInterface, type ViewerInterface } from '@campus-nav/core';
 import { useSyncExternalStore } from 'react';
 import { campus, subscribeTheme } from './floor';
+import { KIOSK_LINK } from './campusLink';
 import { getDisplay, setDisplay, subscribeDisplay } from './display';
 
 let preview: ViewerInterface | null = null; // sent by the Studio while designing
+let previewLayout: LayoutId | null = null; // the layout being looked at in the Studio, offered or not
 let inPreview = false;
 
 /** The campus's settings (undefined: an older map). */
@@ -16,7 +18,8 @@ const work = (): PickedInterface => {
   const id = campus.manifest.campusId;
   const d = getDisplay();
   const saved = inPreview ? {} : { layout: d.layouts[id] ?? null, density: d.densities[id] ?? null };
-  return pickInterface(campusInterface(), saved, displayRules(campus.manifest.viewerThemes).section);
+  const now = pickInterface(campusInterface(), saved, displayRules(campus.manifest.viewerThemes).section, KIOSK_LINK && !inPreview);
+  return inPreview && previewLayout ? { ...now, layout: previewLayout } : now;
 };
 
 let picked = work();
@@ -38,8 +41,9 @@ export function subscribeInterface(l: () => void): () => void {
 export const useInterface = (): PickedInterface => useSyncExternalStore(subscribeInterface, getInterface);
 
 /** The Studio's phone preview shows these settings and no saved choices. */
-export function setPreviewInterface(settings: ViewerInterface | null): void {
+export function setPreviewInterface(settings: ViewerInterface | null, layout: LayoutId | null = null): void {
   inPreview = true;
+  previewLayout = layout;
   preview = settings;
   refresh();
 }

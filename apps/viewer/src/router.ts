@@ -14,10 +14,11 @@
 //   /report?room=…         report wrong info (anonymous)
 // Any of them may start with /c/<campus>/ (e.g. /c/city-college/q/a3f9): that college's map. Without it: the
 // app's own campus, so links and stickers from before there were several keep working.
+// After that may come /kiosk/ (a lobby screen, see data/campusLink.ts): the same screens in the Kiosk layout.
 // A start is "qr:<shortId>" (a sticker) or a room id ("I'm at room 201").
 import { useEffect, useState } from 'react';
 import { splitCampusPath } from '@campus-nav/core';
-import { LINK_PREFIX } from './data/campusLink';
+import { KIOSK_LINK, LINK_PREFIX, withoutKiosk } from './data/campusLink';
 
 export type Screen =
   | { name: 'home'; from: string | null }
@@ -37,7 +38,7 @@ export type Screen =
 
 export function parseLocation(pathname: string, search: string): Screen {
   const params = new URLSearchParams(search);
-  const parts = splitCampusPath(pathname).rest.replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = withoutKiosk(splitCampusPath(pathname).rest).replace(/\/+$/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'q' && parts[1]) return { name: 'sticker', shortId: parts[1].toLowerCase() };
   if (parts[0] === 'to' && parts[1]) return { name: 'to', roomId: parts[1] };
   if (parts[0] === 'nav' && params.get('from') && params.get('to')) {
@@ -111,7 +112,7 @@ export function stickerIdFromScan(text: string): string | null {
 }
 
 export function navigate(screen: Screen, replace = false): void {
-  const url = pathFor(screen);
+  const url = pathFor(screen, KIOSK_LINK ? `${LINK_PREFIX}/kiosk` : LINK_PREFIX);
   if (replace) history.replaceState(null, '', url);
   else history.pushState(null, '', url);
   window.dispatchEvent(new PopStateEvent('popstate'));

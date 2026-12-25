@@ -17,6 +17,27 @@ export interface HomeProps extends NoticesProps {
   onToggleFavourite: (room: Room) => void;
   onScan: () => void;
   offlineReady: boolean; // the app and map work without a connection now
+  campusName: string;
+  nextClass: NextClass | null; // my section's class now or next (or: pick a section); null = no timetables
+}
+
+export interface NextClass {
+  when: string; // "Next class · 11:00"
+  title: string;
+  place: string; // "Room 214"
+  onOpen: () => void; // the way there, or the timetable
+}
+
+/** The kiosk's own behaviour while nobody touches it. */
+export interface KioskProps {
+  atHome: boolean;
+  resetS: number;
+  campusName: string;
+  floors: string[]; // shown one after the other while idle
+  calm: boolean; // reduced motion
+  attracting: boolean;
+  onStartOver: () => void;
+  onAttract: (floorId: string | null) => void; // show this floor turning; null = somebody is there
 }
 
 export interface DirectionsProps extends NavProps {
@@ -46,4 +67,5 @@ export interface LayoutModule {
   Home: ComponentType<HomeProps>;
   Directions: ComponentType<DirectionsProps>;
   MapPieces: ComponentType<MapPieces>;
+  Kiosk?: ComponentType<KioskProps>;
 }

@@ -44,6 +44,7 @@ export interface MapViewHandle {
   overview(): void;
   recenter(): void;
   resetNorth(): void;
+  bearing(): number;
 }
 
 interface Props {
@@ -65,12 +66,24 @@ interface Props {
   here: { point: Point; headingDeg: number; floorId: string } | null; // where you are when there is no route yet (e.g. a scanned sticker)
   isWalking: () => boolean;
   gps: { point: Point; accuracyM: number } | null; // the GPS dot (outdoors only)
+  padLeft?: number; // covered by a panel at the left (kiosk)
+  covered?: boolean; // the floor-change picture hides the map: it keeps up at a third of the frames
+  still?: boolean; // nobody walks with this screen (kiosk): show the whole floor, or the whole way on it, instead of following
+  orbit?: 'awhile' | 'forever' | null; // turn slowly around the whole floor (home hero, kiosk idle)
+  focusRoomId?: string | null; // live search preview: glide to this room and lift it
+  fly?: boolean; // glide to a new place instead of jumping there
+  arrivalFx?: boolean; // the destination rises, glows and sends out ripples
+  onReady?: () => void; // the first picture is there
   halo?: () => number | null; // Auto mode: uncertainty radius in meters, read every frame
 }
 
 const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
 const KEYBOARD_SETTLE_MS = 150; // the keyboard slides away and the sheet takes its normal height
 const CAMERA_EPSILON_M = 0.0005;
+const ORBIT_AWHILE_MS = 90_000; // the home screen's campus stops turning after this (battery)
+const FOCUS_SHARE = 0.4; // a previewed room takes this much of the free map
+const COVERED_FRAMES = 3;
+const LIFT_DONE_M = 0.01;
 
 /** Every decoration block's outline, worked out once per floor (used by the fading check). */
 const ringCache = new WeakMap<Floor, Array<{ id: string; ring: Point[] }>>();
@@ -112,6 +125,9 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const shownScene = useRef(props.scene); // the scene the map shows now
   const markerOnFloor = useRef(true);
   const placeAgain = useRef<'fit' | 'follow' | null>(null); // the view was set while the keyboard made the screen short
+  const placed = useRef(false); // the camera has been placed once: from now on it may glide
+  const lifts = useRef(new Map<string, { value: number; source: string }>()); // rooms risen or on their way
+  const ripple = useRef<Marker | null>(null);
   const lastHalo = useRef<{ x: number; y: number; r: number } | null>(null);
 
   const setFollowing = (value: boolean) => {
@@ -128,15 +144,19 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     else map.once('load', () => fn(map));
   };
 
+  const mapHeight = useRef(0); // read only when it changes: reading it every frame makes the browser lay out the page
+
   /** Padding that puts the map centre at the marker's screen height (lower-middle of the visible map). */
   const cameraPadding = () => {
-    const map = mapRef.current!;
     const { padTop, padBottom, theme } = propsRef.current;
-    const h = map.getContainer().clientHeight;
+    const h = mapHeight.current;
     const visible = Math.max(50, h - padTop - padBottom);
     const desiredY = padTop + visible * theme.camera.markerScreenY;
-    return { top: Math.max(0, 2 * desiredY - h + padBottom), bottom: padBottom, left: 0, right: 0 };
+    return { top: Math.max(0, 2 * desiredY - h + padBottom), bottom: padBottom, left: propsRef.current.padLeft ?? 0, right: 0 };
   };
+
+  /** Glide to a new view? Not for the first one, nor with reduced motion. */
+  const flies = () => !!propsRef.current.fly && !propsRef.current.reducedMotion && placed.current;
 
   /** Where the camera wants to be for distance d in the current mode. */
   const targetCam = (d: number): Cam => {
@@ -175,10 +195,11 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   };
 
   /** Smoothly moves the camera to the follow position (Recenter / first view / mode change). */
-  const easeToFollow = (animate: boolean) => {
+  const easeToFollow = (animate: boolean, duration = propsRef.current.theme.camera.transitionMs) => {
     const map = mapRef.current;
     const { track, here, theme, reducedMotion, engine } = propsRef.current;
     if (!map || (!track && !here)) return;
+    if (propsRef.current.still) return showWhole(map, animate);
     if (keyboardOpen()) placeAgain.current = 'follow';
     const target = targetCam(engine.state.distance);
     const done = () => {
@@ -192,12 +213,13 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       zoom: zoomForPxPerMeter(theme.camera.followPxPerMeter),
       padding: cameraPadding(),
     };
+    placed.current = true;
     if (!animate || reducedMotion) {
       map.jumpTo(options);
       done();
     } else {
       map.once('moveend', done);
-      map.easeTo({ ...options, duration: theme.camera.transitionMs });
+      map.easeTo({ ...options, duration });
     }
   };
 
@@ -213,7 +235,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     const fit = bestFit(
       pts,
       { width: frame.width, height: frame.height, pitchDeg, fovDeg: map.getVerticalFieldOfView(), maxPxPerMeter: theme.camera.maxPxPerMeter },
-      freeBoxes({ left: 0, right: frame.width, top: padTop, bottom: frame.height - padBottom }, buttons, theme.camera.overviewPaddingPx),
+      freeBoxes({ left: propsRef.current.padLeft ?? 0, right: frame.width, top: padTop, bottom: frame.height - padBottom }, buttons, theme.camera.overviewPaddingPx),
     );
     return { center: toLngLat(fit.center), zoom: zoomForPxPerMeter(fit.pxPerMeter), bearing: 0, pitch: pitchDeg, padding: { top: 0, bottom: 0, left: 0, right: 0 } };
   };
@@ -227,6 +249,39 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     ];
   };
 
+  const sourceOf = (id: string) => (shownScene.current.floor.decor.some((d) => d.id === id) ? SOURCES.decor : SOURCES.rooms);
+  const ringOf = (id: string): Point[] => {
+    const { floor } = shownScene.current;
+    const block = floor.decor.find((d) => d.id === id);
+    return floor.rooms.find((r) => r.id === id)?.polygon ?? (block ? decorPolygon(block.shape) : []);
+  };
+
+  /** The whole floor from the side, at a size that fits whichever way it is turned. */
+  const orbitCamera = (map: MapLibreMap) => {
+    const { theme, padTop, padBottom, padLeft = 0 } = propsRef.current;
+    const pts = floorPoints();
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const center = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    const radius = Math.max(1, ...pts.map((p) => Math.hypot(p.x - center.x, p.y - center.y)));
+    const box = map.getContainer();
+    const pitch = theme.effects.heroPitchDeg;
+    const tall = (box.clientHeight - padTop - padBottom) / Math.cos((pitch * Math.PI) / 180);
+    const pxPerMeter = Math.min(theme.camera.maxPxPerMeter, Math.min(box.clientWidth - padLeft, tall) / (2 * radius));
+    return { center: toLngLat(center), zoom: zoomForPxPerMeter(pxPerMeter), pitch, padding: { top: padTop, bottom: padBottom, left: padLeft, right: 0 } };
+  };
+
+  /** Kiosk: the way on this floor, or the whole floor. Counts as following, so Recenter shows once it is moved away. */
+  const showWhole = (map: MapLibreMap, animate: boolean) => {
+    const { track, theme, reducedMotion, destRoomId } = propsRef.current;
+    const way = track ? trackPartsOnFloor(track, shownScene.current.floorId).flat() : [];
+    const pts = way.length ? [...way, ...(destRoomId ? ringOf(destRoomId) : [])] : floorPoints();
+    if (!pts.length) return;
+    map.easeTo({ ...cameraFor(map, pts), duration: animate && !reducedMotion ? theme.camera.transitionMs : 0 });
+    placed.current = true;
+    setFollowing(true);
+  };
+
   /** How far out this floor can be zoomed: it never becomes a speck. */
   const limitZoomOut = (map: MapLibreMap) => {
     const { theme } = propsRef.current;
@@ -236,6 +291,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   };
 
   useImperativeHandle(ref, () => ({
+    bearing: () => mapRef.current?.getBearing() ?? 0,
     overview() {
       const map = mapRef.current;
       const { track, scene, destRoomId, theme, reducedMotion } = propsRef.current;
@@ -281,6 +337,9 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       pitchWithRotate: true,
     });
     mapRef.current = map;
+    const measure = () => void (mapHeight.current = map.getContainer().clientHeight);
+    measure();
+    map.on('resize', measure);
     if (import.meta.env.DEV) (window as unknown as { __map: MapLibreMap }).__map = map;
 
     // The "you are here" marker: lies flat on the map and rotates with it.
@@ -295,6 +354,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       labelsRef.current = new LabelLayer(map, shownScene.current.floor, propsRef.current.theme, shownScene.current.pins);
       labelsRef.current.setThreeD(propsRef.current.threeD);
       marker.setLngLat(toLngLat(allPoints[0])).addTo(map);
+      propsRef.current.onReady?.();
     });
 
     // A finger or mouse panning the map stops following (a Recenter button appears).
@@ -352,6 +412,10 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       labelsRef.current = new LabelLayer(map, scene.floor, theme, scene.pins);
       labelsRef.current.setThreeD(threeD);
       if (arrivedRoom.current) arrivedRoom.current = null;
+      ripple.current?.remove();
+      ripple.current = null;
+      for (const [id, l] of lifts.current) map.setFeatureState({ source: l.source, id }, { lift: 0 });
+      lifts.current.clear();
       fade.current.clear();
       drawRoute(map);
       lastStep.current = -1;
@@ -415,7 +479,10 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     whenReady((map) => {
       for (const [id, visibility] of Object.entries(layerVisibility(props.threeD))) map.setLayoutProperty(id, 'visibility', visibility);
       labelsRef.current?.setThreeD(props.threeD);
-      if (!following.current || propsRef.current.cameraMode === 'free') {
+      const { track, here, orbit, focusRoomId } = propsRef.current;
+      const nobody = !track && !here; // nothing to follow: the frame loop leaves the camera alone
+      if (nobody && placed.current && !orbit && !focusRoomId && !propsRef.current.still) requestAnimationFrame(() => fitFloor(map, propsRef.current.theme.camera.transitionMs));
+      else if (!following.current || propsRef.current.cameraMode === 'free') {
         const { theme } = propsRef.current;
         map.easeTo({ pitch: props.threeD ? theme.camera.threeDPitchDeg : 0, duration: theme.camera.transitionMs });
       }
@@ -441,22 +508,23 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         heading.current = here.headingDeg;
         markerRef.current?.setLngLat(toLngLat(here.point)).setRotation(here.headingDeg).addTo(map);
         following.current = false;
-        easeToFollow(false);
+        if (!propsRef.current.orbit) easeToFollow(flies(), propsRef.current.theme.effects.flyMs);
         return;
       }
       const start = pointAtDistance(track, 0);
       heading.current = start.headingDeg;
       markerRef.current?.setLngLat(toLngLat(start)).setRotation(start.headingDeg).addTo(map);
       following.current = false;
-      easeToFollow(false); // first view of a route: no flight from somewhere random
+      easeToFollow(flies(), propsRef.current.theme.effects.flyMs); // first view of a route: no flight from somewhere random, unless the campus wants it
     });
   }, [props.track, props.here?.point.x, props.here?.point.y, props.here?.headingDeg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Shows the whole floor being shown above the sheet. */
-  const fitFloor = (map: MapLibreMap) => {
+  const fitFloor = (map: MapLibreMap, ms = flies() ? propsRef.current.theme.effects.flyMs : 0) => {
     if (keyboardOpen()) placeAgain.current = 'fit';
     const pts = floorPoints();
-    if (pts.length) map.jumpTo(cameraFor(map, pts));
+    if (pts.length) map.easeTo({ ...cameraFor(map, pts), duration: propsRef.current.reducedMotion ? 0 : ms });
+    placed.current = true;
   };
 
   /** Where "you are" is: on the route, or the spot you scanned. */
@@ -469,19 +537,125 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   // yours: show the whole floor above the sheet. Only then: a keyboard, a turned phone, browser bars or a
   // sheet that grows never move the camera (MapLibre resizes itself and keeps centre, zoom, bearing and pitch).
   const { floorId } = props.scene;
+  const focusing = !!props.focusRoomId;
+  const wasFocusing = useRef(false);
   useEffect(() => {
+    const backFromPreview = wasFocusing.current && !focusing;
+    wasFocusing.current = focusing;
     const wanted = !((props.track || props.here) && youFloor() === floorId);
     // Next frame: by then a new screen's sheet and buttons have been measured.
     const frame = requestAnimationFrame(() => {
       const map = mapRef.current;
       if (!map) return;
       limitZoomOut(map);
+      if (propsRef.current.orbit || propsRef.current.focusRoomId) return; // those place the camera themselves
+      if (backFromPreview && !wanted && !map.isMoving()) return easeToFollow(true);
       if (!wanted) return;
       if (propsRef.current.track || propsRef.current.here) setFollowing(false);
       fitFloor(map);
     });
     return () => cancelAnimationFrame(frame);
-  }, [props.track, props.here, props.destRoomId, floorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [props.track, props.here, props.destRoomId, floorId, focusing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Kiosk: placed again when the screen, the panel, the floor or the route changes (the next frame has them measured).
+  useEffect(() => {
+    if (!props.still || props.orbit) return;
+    let frame = 0;
+    const place = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => whenReady((map) => !propsRef.current.focusRoomId && !keyboardOpen() && showWhole(map, true)));
+    };
+    place();
+    const map = mapRef.current;
+    map?.on('resize', place); // the screen turned (a kiosk has no route to lose)
+    return () => {
+      cancelAnimationFrame(frame);
+      map?.off('resize', place);
+    };
+  }, [props.still, props.orbit, props.track, props.padLeft, props.padBottom, floorId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 4d. Turning slowly around the whole floor, until the map is touched.
+  useEffect(() => {
+    const forever = props.orbit === 'forever';
+    const map = mapRef.current;
+    if (!props.orbit || !map) return;
+    let raf = 0;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      cancelAnimationFrame(raf);
+    };
+    const canvas = map.getCanvasContainer();
+    canvas.addEventListener('pointerdown', stop);
+    whenReady((m) => {
+      if (stopped) return;
+      raf = requestAnimationFrame(() => {
+        setFollowing(false);
+        m.easeTo({ ...orbitCamera(m), duration: placed.current ? propsRef.current.theme.effects.flyMs : 0 });
+        placed.current = true;
+        const startedAt = performance.now();
+        let last = startedAt;
+        const turn = (now: number) => {
+          const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+          last = now;
+          if (!m.isMoving()) m.jumpTo({ bearing: m.getBearing() + propsRef.current.theme.effects.heroTurnDegPerS * dt });
+          if (forever || now - startedAt < ORBIT_AWHILE_MS) raf = requestAnimationFrame(turn);
+        };
+        raf = requestAnimationFrame(turn);
+      });
+    });
+    return () => {
+      stop();
+      canvas.removeEventListener('pointerdown', stop);
+      const { here, track, orbit } = propsRef.current;
+      if (mapRef.current && !orbit && (here || track)) easeToFollow(true);
+    };
+  }, [props.orbit, floorId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 4e. Live search preview: glide to the room (the frame loop lifts it).
+  useEffect(() => {
+    const id = props.focusRoomId;
+    if (!id) return;
+    const frame = requestAnimationFrame(() =>
+      whenReady((map) => {
+        const { theme, padTop, padLeft = 0, reducedMotion } = propsRef.current;
+        const ring = ringOf(id);
+        if (!ring.length) return;
+        setFollowing(false);
+        const box = map.getContainer().getBoundingClientRect();
+        const sheet = document.querySelector('[data-sheet]')?.getBoundingClientRect();
+        const bottom = sheet && sheet.left <= box.left + padLeft && sheet.height < box.height * 0.9 ? Math.max(0, box.bottom - sheet.top) : 0;
+        const center = polygonCenter(ring);
+        const size = 2 * Math.max(1, ...ring.map((p) => Math.hypot(p.x - center.x, p.y - center.y)));
+        const free = Math.min(box.width - padLeft, box.height - padTop - bottom);
+        map.easeTo({
+          center: toLngLat(center),
+          zoom: zoomForPxPerMeter(Math.min(theme.camera.followPxPerMeter, (free * FOCUS_SHARE) / size)),
+          pitch: theme.camera.threeDPitchDeg,
+          padding: { top: padTop, bottom, left: padLeft, right: 0 },
+          duration: reducedMotion ? 0 : theme.effects.flyMs,
+        });
+        placed.current = true;
+      }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [props.focusRoomId, floorId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Rooms picked out rise (and sink back) a little every frame; without motion they stay flat. */
+  const stepLifts = (map: MapLibreMap, dt: number) => {
+    const { theme, focusRoomId, reducedMotion, arrivalFx } = propsRef.current;
+    const up = new Set(reducedMotion ? [] : [focusRoomId, arrivalFx ? arrivedRoom.current : null].filter((id): id is string => !!id && ringOf(id).length > 0));
+    for (const id of up) if (!lifts.current.has(id)) lifts.current.set(id, { value: 0, source: sourceOf(id) });
+    const share = 1 - Math.exp((-dt * 4000) / Math.max(1, theme.effects.arrivalMs));
+    for (const [id, l] of lifts.current) {
+      const target = up.has(id) ? theme.effects.liftM : 0;
+      if (l.value === target) continue;
+      l.value = Math.abs(target - l.value) < LIFT_DONE_M ? target : l.value + (target - l.value) * share;
+      map.setFeatureState({ source: l.source, id }, { lift: l.value });
+      labelsRef.current?.setLift(id, l.value);
+      if (l.value === 0) lifts.current.delete(id);
+    }
+  };
 
   // 4c. A room picked with the keyboard still open put the new view on a short screen: once the keyboard is
   // gone, place that same view again on the whole one. A view from before the keyboard is left alone.
@@ -508,11 +682,19 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
   // 5. Every frame.
   useEffect(() => {
-    return props.engine.subscribe(({ distance, dt, now }) => {
+    let hidden = 0;
+    let waited = 0;
+    return props.engine.subscribe(({ distance, dt: frameS, now }) => {
+      waited += frameS;
+      if (propsRef.current.covered && hidden++ % COVERED_FRAMES) return;
+      const dt = waited;
+      waited = 0;
       const map = mapRef.current;
       const { track, here, theme, reducedMotion, keepRoomsForStep, destRoomId } = propsRef.current;
       const floor = shownScene.current.floor;
-      if (!map || !readyRef.current || (!track && !here)) return;
+      if (!map || !readyRef.current) return;
+      stepLifts(map, dt);
+      if (!track && !here) return;
 
       // Facing mode: smooth the phone direction (dead band; calmer while walking).
       const facingMode = propsRef.current.cameraMode === 'facing';
@@ -562,7 +744,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       }
 
       // Camera follow: ease centre, bearing and pitch every frame; never a per-step flight.
-      if (following.current && !map.isMoving()) {
+      if (following.current && !map.isMoving() && !propsRef.current.still) {
         const current = cam.current ?? { ...fromLngLat(map.getCenter()), bearing: map.getBearing(), pitch: map.getPitch() };
         if (propsRef.current.cameraMode === 'free') {
           current.bearing = map.getBearing(); // the user owns the angle in Free mode
@@ -610,7 +792,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
         const keep = track ? keepRoomsForStep(stepIndex) : new Set<string>();
         if (destRoomId) keep.add(destRoomId);
         const setFar = (id: string, source: string, distanceM: number) => {
-          const far = !keep.has(id) && distanceM > theme.fading.distanceM;
+          const far = !propsRef.current.still && !keep.has(id) && distanceM > theme.fading.distanceM;
           const f = fade.current.get(id) ?? { value: 0, target: 0, source };
           if (f.target !== (far ? 1 : 0)) labelsRef.current?.setFaded(id, far);
           f.target = far ? 1 : 0;
@@ -632,10 +814,17 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       // Arrival: highlight the destination room.
       const arrived = track && distance >= track.length - 0.01 ? destRoomId : null;
       if (arrived !== arrivedRoom.current) {
-        const sourceOf = (id: string) => (floor.decor.some((d) => d.id === id) ? SOURCES.decor : SOURCES.rooms);
         if (arrivedRoom.current) map.setFeatureState({ source: sourceOf(arrivedRoom.current), id: arrivedRoom.current }, { arrived: false });
         if (arrived) map.setFeatureState({ source: sourceOf(arrived), id: arrived }, { arrived: true });
         arrivedRoom.current = arrived;
+        ripple.current?.remove();
+        ripple.current = null;
+        if (arrived && propsRef.current.arrivalFx && !reducedMotion && ringOf(arrived).length) {
+          const el = document.createElement('div');
+          el.className = 'arrival-ripple';
+          el.innerHTML = '<i></i><i></i><i></i>';
+          ripple.current = new Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(toLngLat(polygonCenter(ringOf(arrived)))).addTo(map);
+        }
       }
     });
   }, [props.engine, props.theme]); // eslint-disable-line react-hooks/exhaustive-deps

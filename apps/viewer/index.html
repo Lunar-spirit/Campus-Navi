@@ -7,9 +7,25 @@
     <meta name="theme-color" content="#4f46e5" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon.svg" />
+    <style>
+      /* The first moment, before the app is there: shapes of what is coming (removed when the app draws itself).
+         Colours: the look this phone showed last, else the phone's own. */
+      .boot { position: fixed; inset: 0; background: var(--boot-map, Canvas); color-scheme: light dark; animation: boot 0.3s 0.15s both; }
+      .boot div { position: absolute; inset: 62% 0 0; padding: 28px 16px; border-radius: 20px 20px 0 0; background: var(--boot-sheet, Canvas); box-shadow: 0 -4px 24px rgb(0 0 0 / 0.12); }
+      .boot i { display: block; height: 20px; margin-bottom: 16px; border-radius: 10px; background: var(--boot-shape, color-mix(in srgb, CanvasText 10%, Canvas)); }
+      .boot i + i { height: 48px; }
+      @keyframes boot { from { opacity: 0; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" aria-hidden="true"><div><i style="width: 60%"></i><i></i><i></i></div></div></div>
+    <script>
+      try {
+        const last = JSON.parse(localStorage.getItem('campus-nav:boot') || '{}');
+        if (last.off) document.querySelector('.boot').remove();
+        else for (const k of ['map', 'sheet', 'shape']) if (last[k]) document.querySelector('.boot').style.setProperty('--boot-' + k, last[k]);
+      } catch (e) {}
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

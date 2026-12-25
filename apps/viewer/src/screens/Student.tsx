@@ -3,24 +3,8 @@
 import { forwardRef, useEffect, useMemo, useState } from 'react';
 import { highlightedClass, todaysClasses, type Room, type Timetable } from '@campus-nav/core';
 import Sheet, { iconButton, primaryButton, secondaryButton } from '../components/Sheet';
-import { campusKey } from '../data/campusLink';
+import { readSection, saveSection } from '../data/section';
 import { examLookup, submitReport, type ExamAnswer } from '../data/storage';
-
-const SECTION_KEY = campusKey('campus-nav:section');
-const readSection = () => {
-  try {
-    return localStorage.getItem(SECTION_KEY);
-  } catch {
-    return null;
-  }
-};
-const saveSection = (id: string) => {
-  try {
-    localStorage.setItem(SECTION_KEY, id);
-  } catch {
-    /* not remembered */
-  }
-};
 
 const field = 'min-h-12 w-full rounded-[var(--ui-button-radius)] border border-[var(--ui-border)] bg-[var(--ui-sheet)] px-3 text-base';
 

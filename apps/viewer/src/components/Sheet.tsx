@@ -11,7 +11,7 @@ export function SheetHandle({ resizable }: { resizable?: boolean }) {
   const from = useRef(0);
   const swiped = useRef(false);
   const grip = <span className="block h-1 w-10 rounded-full bg-[var(--ui-border)]" aria-hidden />;
-  if (!resizable) return <div className="mx-auto mb-2 w-10 shrink-0">{grip}</div>;
+  if (!resizable) return <div className="mx-auto mb-2 w-10 shrink-0" data-grip>{grip}</div>;
   return (
     <button
       type="button"
@@ -45,16 +45,17 @@ interface Props {
   tall?: boolean;
   search?: 'collapsed' | 'expanded';
   resizable?: boolean;
+  floating?: boolean; // Immersive: a card over the map instead of a sheet from edge to edge
 }
 
-const Sheet = forwardRef<HTMLElement, Props>(function Sheet({ children, label, tall, search, resizable }, ref) {
+const Sheet = forwardRef<HTMLElement, Props>(function Sheet({ children, label, tall, search, resizable, floating }, ref) {
   return (
     <section
       ref={ref}
       aria-label={label}
       data-sheet
       data-search-sheet={search}
-      className={`absolute inset-x-0 bottom-0 z-[1000] flex flex-col overflow-y-auto overscroll-contain rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-[var(--pad)] pb-[max(var(--pad),env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)] ${search === 'expanded' ? 'top-16' : tall ? 'sheet-tall' : 'sheet-low'}`}
+      className={`absolute z-[1000] flex flex-col overflow-y-auto overscroll-contain ${floating && search !== 'expanded' ? 'hud inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] rounded-[var(--ui-radius)] pb-[var(--pad)]' : 'inset-x-0 bottom-0 rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] pb-[max(var(--pad),env(safe-area-inset-bottom))]'} px-[var(--pad)] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)] ${search === 'expanded' ? 'top-16' : tall ? 'sheet-tall' : 'sheet-low'}`}
     >
       <SheetHandle resizable={resizable && search !== 'expanded'} />
       {children}

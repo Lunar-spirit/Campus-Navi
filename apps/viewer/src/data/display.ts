@@ -14,6 +14,7 @@ export interface Display {
   voiceLang: string | null; // "en", or the campus's language (e.g. "kn-IN"); null = English
   tiltMap: boolean; // Camera guide and AR: pointing the phone at the floor shows the mini map
   tiltVibrate: boolean; // …with a light vibration when it appears
+  sounds: boolean; // soft sounds, where the campus uses them
   themes: Record<string, string>; // campus id → the look picked there (a theme id or "auto")
   layouts: Record<string, string>; // campus id → the layout picked there
   densities: Record<string, string>; // campus id → the density picked there
@@ -21,7 +22,7 @@ export interface Display {
 }
 
 const KEY = 'campus-nav:display';
-const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, tiltMap: true, tiltVibrate: true, themes: {}, layouts: {}, densities: {}, noted: {} };
+const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, tiltMap: true, tiltVibrate: true, sounds: true, themes: {}, layouts: {}, densities: {}, noted: {} };
 
 const strings = (v: unknown): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string')) : {};
@@ -37,6 +38,7 @@ function load(): Display {
       voiceLang: typeof v.voiceLang === 'string' ? v.voiceLang : null,
       tiltMap: v.tiltMap !== false,
       tiltVibrate: v.tiltVibrate !== false,
+      sounds: v.sounds !== false,
       themes: strings(v.themes),
       layouts: strings(v.layouts),
       densities: strings(v.densities),
