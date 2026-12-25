@@ -91,6 +91,8 @@ above it, normal sheet back; floor fit in 2D / 3D, furthest zoom out, turning th
 `npm run check:interface` (own Studio 5207 / viewer 5208: Interface settings from the Studio to the phone, live preview, both layouts in every mode, 44 px targets, fading,
 choices kept and falling back; `interface-*.png`). `npm run screenshots:ui [folder name]` (every viewer screen → `docs/screenshots/<folder>/`; `LAYOUT=minimal`). Checks find moved controls
 with `scripts/phone-ui.mjs`.
+`npm run check:effects` (own Studio 5210 / viewer 5211: layouts and effects from the Studio to the phone, minimal effects, reduced motion, Kiosk, Explore, 44 px + axe per layout; `effects-*.png`).
+`npm run check:speed` (builds, own viewer 5212, needs a graphics card, run it alone: frames a second with and without effects). `npm run screenshots:layouts [filter]` (5185 → `docs/screenshots/layouts/` + README).
 `npm run check:tiltmap` (own viewer 5184: tilt-down mini map in Camera guide and pretend AR; `GPU=1` = graphics card; `tiltmap-check-*.png`), `npm run
 screenshots:tiltmap [look… | all]` (5185, `tiltmap-*.png`).
 `npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed with no high contrast (note, not a block) + default + a custom look in the Studio, sent;
@@ -278,6 +280,11 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `guard_viewer_interface`, history kind `viewer_interface`). Viewer: `src/layouts/` (lazy; `classic.tsx`, `minimal.tsx` only arrange the shared parts in `components/navParts.tsx`,
   `MapButtons.tsx`, `DestinationSearch.tsx`, `MoreSheet.tsx`; a new layout = a new file + an entry in `LAYOUT_IDS`), `data/viewerInterface.ts` (`useInterface`). Every optional element must hide from
   the screen and from More. Rarely used controls go in More, never on the map. Sizes, spacing and densities: theme `layout`; icons only from `screens/icons.tsx`.
+- Layouts and effects (step 18): `LAYOUT_IDS` also has dashboard, immersive, kiosk; `viewerInterface.effects` (`EFFECT_IDS`; default only skeleton) and `kioskResetS`. Pure in core: `design/effects.ts`
+  (labels, `MINIMAL_EFFECTS`, `FULL_EFFECTS`, `greeting`, `kioskIdle`), `stack.ts` (floor stack and X-ray geometry), `design/logo.ts` (splash lines), `explore.ts` (own tour, achievements); sizes and timings: theme `effects`. Viewer:
+  `src/effects/` (lazy), `<html data-fx data-layout>` set in `main.tsx` (styles in `index.css` hang on them), `effects/morph.ts` (View Transitions, plain change without them), `MapView` props `orbit`, `focusRoomId`, `fly`, `arrivalFx`,
+  `still` (kiosk: whole floor / route instead of following), `covered`. Every effect checks `usePrefersReducedMotion`. Kiosk link `/kiosk/…` (after `/c/<campus>`; `campusLink.ts` `KIOSK_LINK`, `KIOSK_FROM`; the router keeps it), never offered to
+  visitors; it saves nothing. Studio: `design/InterfacePanel.tsx`, `KioskLink.tsx`; a layout is previewed with `setPreviewLayout` (`previewChannel.ts`). Never read sizes of the page in per-frame code (`LabelLayer`, `MapView` keep them from `resize`).
 - Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)

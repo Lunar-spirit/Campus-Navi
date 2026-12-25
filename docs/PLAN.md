@@ -420,3 +420,21 @@ Classic, Comfortable, labels, a medium sheet, everything shown except the scale 
 and text size choices show only while Display & accessibility shows; a choice no longer offered is quietly not used and comes back if
 offered again. A hidden element is gone from More too. Mode switch hidden: everyone uses Walk. Controls never fade in high contrast.
 "Bottom sheet starts small" shows the handle, search or instruction only. Migration `20261225000000_viewer_interface.sql`: only owners and publishers.
+
+## 18. More layouts and effects
+
+**Goal:** Dashboard, Immersive and Kiosk layouts, and effects editors switch on or off one by one; reduced motion always wins.
+
+**Check:** `npm run check:effects` (own Studio 5210 / viewer 5211; `effects-*.png`): Classic, Dashboard and Immersive allowed, floor stack, morph and
+arrival on, splash and sounds off, sent; the phone shows exactly those; "Minimal effects" turns them off in one click; everything with reduced
+motion; the Kiosk's code, "Still there?", starting over; 44 px and axe in four looks. `npm run check:speed` (built viewer, graphics card, CPU
+slowed 4 times): frames a second with and without effects. `npm run screenshots:layouts` → `docs/screenshots/layouts/`.
+
+**Built / decided:** phones start with the minimal effects (skeleton only) until an editor turns others on; "Full effects" is everything but
+sounds. The Kiosk opens only from its link (`/kiosk/?from=qr:<sticker>`, after `/c/<campus>`; Studio → Design → Interface, once Kiosk is ticked), is
+never in the visitor's layout picker and can't be the default. Left alone for 60 s (20 s to 10 min) it asks "Still there?" for the last 10 s, starts
+over, then shows the campus turning, floor after floor. It keeps nothing of a visitor, and reloads itself about hourly between visitors for new maps.
+Its QR code opens the same route on the phone's normal layout. The floor stack shows between floors joined by stairs or a lift, not at
+building entrances, nor in Camera guide or AR. X-ray is in More for routes over two or more floors. Explore without tours of its own makes one past the main places;
+achievements stay on the phone and can be cleared. Sounds are made on the spot (no files) and visitors can turn them off. No new migration: the
+step 17 guard covers the whole `viewerInterface`.
