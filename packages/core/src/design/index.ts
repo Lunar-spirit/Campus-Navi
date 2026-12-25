@@ -5,5 +5,6 @@ export * from './fields';
 export * from './demo';
 export * from './themeFile';
 export * from './viewerThemes';
+export * from './viewerInterface';
 export * from './thumbnail';
 export * from './colourBlind';

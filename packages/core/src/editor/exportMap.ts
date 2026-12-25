@@ -9,6 +9,7 @@ import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, p
 import { lintShafts } from './shafts';
 import { lintLinks } from './links';
 import { pruneGuidance } from '../guidance/settings';
+import { exportViewerInterface } from './viewerInterfaceOps';
 import { exportViewerThemes, importViewerThemes } from './viewerThemeOps';
 
 export interface ExportedMap {
@@ -108,6 +109,7 @@ function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number
   const gps = gpsControlPoints(doc);
   const theme = doc.theme ? themeOverride(doc.theme) : {};
   const viewerThemes = exportViewerThemes(p);
+  const viewerInterface = exportViewerInterface(p);
   const manifest: CampusManifest = {
     schemaVersion: 1,
     mapVersion,
@@ -124,6 +126,7 @@ function manifestOf(doc: StudioDoc, included: ProjectFloor[], mapVersion: number
     ...extrasFor(p.extras, ids, new Set(connections.map((c) => c.id))),
     ...(p.guidance ? { guidance: pruneGuidance(p.guidance, new Set([...buildings.map((b) => b.id), OUTDOOR_ID]), ids) } : {}),
     ...(viewerThemes ? { viewerThemes } : {}),
+    ...(viewerInterface ? { viewerInterface } : {}),
   };
   return { manifest, broken: broken.size };
 }
@@ -210,6 +213,7 @@ export function importMap(json: unknown | unknown[], campusJson?: unknown): Impo
     ...(m ? { extras: { closures: m.closures, events: m.events, tours: m.tours, ...(m.exam ? { exam: m.exam } : {}), ...(m.language ? { language: m.language } : {}), ...(m.exitsSignOff ? { exitsSignOff: m.exitsSignOff } : {}) } } : {}),
     ...(m?.guidance ? { guidance: m.guidance } : {}),
     ...importViewerThemes(m?.viewerThemes),
+    ...(m?.viewerInterface ? { viewerInterface: m.viewerInterface } : {}),
   };
   return { ok: true, doc: { ...base, floor: first, ...(theme ? { theme } : {}), project } };
 }

@@ -45,7 +45,7 @@ export function changedFloors(before: StudioDoc, after: StudioDoc): string[] {
 
 const campusPart = (doc: StudioDoc) => {
   const p = projectOf(doc);
-  return { name: doc.campusName, theme: doc.theme, buildings: p.buildings, connections: p.connections, gps: p.gps, extras: p.extras, guidance: p.guidance, viewerThemes: p.viewerThemes, customThemes: p.customThemes };
+  return { name: doc.campusName, theme: doc.theme, buildings: p.buildings, connections: p.connections, gps: p.gps, extras: p.extras, guidance: p.guidance, viewerThemes: p.viewerThemes, viewerInterface: p.viewerInterface, customThemes: p.customThemes };
 };
 /** Did anything that belongs to the whole campus change (names, buildings, links, GPS, look)? */
 export const campusChanged = (before: StudioDoc, after: StudioDoc): boolean => stableJson(campusPart(before)) !== stableJson(campusPart(after));
@@ -139,7 +139,7 @@ function mergeExtras(base: ProjectExtras | undefined, mine: ProjectExtras | unde
     ...(exitsSignOff ? { exitsSignOff } : {}),
   };
 }
-const withoutGuidance = ({ guidance: _g, viewerThemes: _v, customThemes: _c, ...rest }: Project): Omit<Project, 'guidance' | 'viewerThemes' | 'customThemes'> => rest;
+const withoutGuidance = ({ guidance: _g, viewerThemes: _v, viewerInterface: _i, customThemes: _c, ...rest }: Project): Omit<Project, 'guidance' | 'viewerThemes' | 'viewerInterface' | 'customThemes'> => rest;
 const EMPTY_EXTRAS: ProjectExtras = { closures: [], events: [], tours: [] };
 
 /**
@@ -180,6 +180,7 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
   const guidance = pick(pb.guidance, pm.guidance, pt.guidance, sameJson) ?? { value: pt.guidance };
   // Looks for visitors: like guidance (publishers only); custom looks merged one by one.
   const viewerThemes = pick(pb.viewerThemes, pm.viewerThemes, pt.viewerThemes, sameJson) ?? { value: pt.viewerThemes };
+  const viewerInterface = pick(pb.viewerInterface, pm.viewerInterface, pt.viewerInterface, sameJson) ?? { value: pt.viewerInterface };
   const customThemes = pb.customThemes || pm.customThemes || pt.customThemes ? mergeById(pb.customThemes ?? [], pm.customThemes ?? [], pt.customThemes ?? []) : undefined;
 
   const { theme: _theme, ...shell } = mine;
@@ -188,7 +189,7 @@ export function mergeProjects(base: StudioDoc, mine: StudioDoc, theirs: StudioDo
       ...shell,
       ...(theme ? { theme } : {}),
       campusName: name ? name.value : mine.campusName,
-      project: { ...withoutGuidance(pm), ...(extras ? { extras } : {}), ...(guidance.value ? { guidance: guidance.value } : {}), ...(viewerThemes.value ? { viewerThemes: viewerThemes.value } : {}), ...(customThemes ? { customThemes } : {}), gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
+      project: { ...withoutGuidance(pm), ...(extras ? { extras } : {}), ...(guidance.value ? { guidance: guidance.value } : {}), ...(viewerThemes.value ? { viewerThemes: viewerThemes.value } : {}), ...(viewerInterface.value ? { viewerInterface: viewerInterface.value } : {}), ...(customThemes ? { customThemes } : {}), gps: gps ? gps.value : pm.gps, mapVersion: Math.max(pm.mapVersion, pt.mapVersion), printedStickers: { ...pt.printedStickers, ...pm.printedStickers } },
     },
     floors,
     buildings,

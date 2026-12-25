@@ -11,6 +11,7 @@ export * from './decorOps';
 export * from './extrasOps';
 export * from './guidanceOps';
 export * from './viewerThemeOps';
+export * from './viewerInterfaceOps';
 export * from './selection';
 export * from './transform';
 export * from './clipboard';

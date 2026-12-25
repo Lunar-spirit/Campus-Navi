@@ -1,7 +1,7 @@
 // doc.ts — the Studio's working document: one floor being traced, plus how the plan image maps to
 // meters and the counters that hand out stable IDs (numbers are never reused after a delete).
 import { z } from 'zod';
-import { CampusManifestSchema, ClosureFieldsSchema, ConnectionSchema, GuidanceSchema, ViewerThemeSettingsSchema, CustomThemeSchema, TourSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
+import { CampusManifestSchema, ClosureFieldsSchema, ConnectionSchema, GuidanceSchema, ViewerThemeSettingsSchema, ViewerInterfaceSchema, CustomThemeSchema, TourSchema, FloorSchema, IdSchema, PlacementSchema, PointSchema, RoomSchema, type Floor } from '../schema';
 import { defaultTheme, mergeTheme, ThemeSchema } from '../theme';
 
 export const CalibrationSchema = z.object({
@@ -95,6 +95,8 @@ export const ProjectSchema = z.object({
   // Looks visitors may pick (viewerThemeOps.ts): allowed list, default, light/dark pair, keep brand. Missing = only
   // the campus look. Only owners and publishers may change it (the database refuses others).
   viewerThemes: ViewerThemeSettingsSchema.optional(),
+  // What viewers see (viewerInterfaceOps.ts): layouts, density, optional elements. Missing = the standard interface.
+  viewerInterface: ViewerInterfaceSchema.optional(),
   // The campus's own themes (duplicated from a built-in one and edited in the Design tab). Any editor may change them.
   customThemes: z.array(CustomThemeSchema).optional(),
 });

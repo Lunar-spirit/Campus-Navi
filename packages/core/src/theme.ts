@@ -42,6 +42,14 @@ export const builtInDecorPresets = ['lawn', 'garden', 'pillar', 'parking', 'wate
 export type BuiltInDecorPreset = (typeof builtInDecorPresets)[number];
 const decorPresetShape = Object.fromEntries(builtInDecorPresets.map((t) => [t, DecorStyleSchema])) as Record<BuiltInDecorPreset, typeof DecorStyleSchema>;
 
+/** The spacing of one density. */
+export const DensitySizesSchema = z.object({
+  padPx: Px, // sheet edges
+  gapPx: Px, // between things
+  rowPx: z.number().min(44), // list rows, search bar
+  actionPx: z.number().min(44), // the main buttons
+});
+
 export const ThemeSchema = z.object({
   name: z.string().min(1),
   map: z.object({
@@ -233,6 +241,18 @@ export const ThemeSchema = z.object({
   access: z.object({
     largeTextScale: z.number().min(1).max(2), // "Large text": everything written grows this much
     largestTextScale: z.number().min(1).max(3), // "Largest text"
+  }),
+  // Sizes of the app's own interface: one type scale, one spacing scale (multiples of 4 px) per density.
+  layout: z.object({
+    captionPx: Px, // small print
+    bodyPx: Px, // secondary text
+    strongPx: Px, // rows, buttons
+    titlePx: Px, // headings
+    largeInstructionScale: z.number().min(1).max(2), // "Instruction text: large"
+    controlPx: z.number().min(44), // round buttons on the map (never smaller than a fingertip)
+    controlsFadeOpacity: z.number().min(0.1).max(1), // the map's buttons while walking
+    controlsFadeMs: z.number().min(0).max(3000),
+    density: z.object({ compact: DensitySizesSchema, comfortable: DensitySizesSchema, spacious: DensitySizesSchema }),
   }),
   ui: z.object({
     fontFamily: z.string().min(1),
@@ -458,6 +478,21 @@ export const defaultTheme: Theme = {
     exitIcons: { exit: '🚪', assembly: '🟢', extinguisher: '🧯', 'first-aid': '⛑️', alarm: '🔔' },
   },
   access: { largeTextScale: 1.25, largestTextScale: 1.5 },
+  layout: {
+    captionPx: 12,
+    bodyPx: 14,
+    strongPx: 16,
+    titlePx: 20,
+    largeInstructionScale: 1.3,
+    controlPx: 44,
+    controlsFadeOpacity: 0.3,
+    controlsFadeMs: 400,
+    density: {
+      compact: { padPx: 12, gapPx: 4, rowPx: 44, actionPx: 48 },
+      comfortable: { padPx: 16, gapPx: 8, rowPx: 48, actionPx: 56 },
+      spacious: { padPx: 20, gapPx: 12, rowPx: 56, actionPx: 64 },
+    },
+  },
   ui: {
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     sheet: '#ffffff',

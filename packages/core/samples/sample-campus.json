@@ -318,5 +318,33 @@
       "reduceMotion": true,
       "highContrast": true
     }
+  },
+  "viewerInterface": {
+    "layouts": [
+      "classic",
+      "minimal"
+    ],
+    "defaultLayout": "classic",
+    "layoutChoice": true,
+    "density": "comfortable",
+    "show": {
+      "quickChips": true,
+      "recents": true,
+      "floorChip": true,
+      "modeSwitch": true,
+      "threeD": true,
+      "compass": true,
+      "scaleBar": false,
+      "distance": true,
+      "progressBar": true,
+      "nextTurn": true,
+      "share": true
+    },
+    "buttons": "labels",
+    "instructionText": "normal",
+    "sheetStart": "medium",
+    "fadeControls": true,
+    "fadeDelayS": 4,
+    "viewerChoices": true
   }
 }

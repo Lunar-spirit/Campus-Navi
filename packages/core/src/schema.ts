@@ -424,6 +424,50 @@ export const ViewerThemesSchema = ViewerThemeSettingsSchema.extend({
 });
 export type ViewerThemes = z.infer<typeof ViewerThemesSchema>;
 
+/** The viewer's layouts: whole arrangements of the same search, map and directions. */
+export const LAYOUT_IDS = ['classic', 'minimal'] as const;
+export const LayoutIdSchema = z.enum(LAYOUT_IDS);
+export type LayoutId = z.infer<typeof LayoutIdSchema>;
+export const DensitySchema = z.enum(['compact', 'comfortable', 'spacious']);
+export type Density = z.infer<typeof DensitySchema>;
+
+/** Optional parts of the viewer's interface, each shown unless turned off (the scale bar: only when turned on). */
+export const InterfaceElementsSchema = z.object({
+  quickChips: z.boolean().default(true),
+  recents: z.boolean().default(true), // recents and favourites
+  floorChip: z.boolean().default(true),
+  modeSwitch: z.boolean().default(true),
+  threeD: z.boolean().default(true),
+  compass: z.boolean().default(true),
+  scaleBar: z.boolean().default(false),
+  distance: z.boolean().default(true), // distance and arrival time
+  progressBar: z.boolean().default(true),
+  nextTurn: z.boolean().default(true), // "In 6 m, turn left"
+  share: z.boolean().default(true),
+});
+export type InterfaceElements = z.infer<typeof InterfaceElementsSchema>;
+export type InterfaceElement = keyof InterfaceElements;
+
+/**
+ * "Interface", set by owners / publishers in the Studio's Design tab: exactly what viewers see. A map without it
+ * (published before this existed) gets these defaults. Rules: design/viewerInterface.ts.
+ */
+export const ViewerInterfaceSchema = z.object({
+  layouts: z.array(LayoutIdSchema).min(1).max(LAYOUT_IDS.length).default(['classic']), // the layouts phones may use
+  defaultLayout: LayoutIdSchema.default('classic'),
+  layoutChoice: z.boolean().default(true), // "Let viewers choose a layout" (needs two layouts)
+  density: DensitySchema.default('comfortable'),
+  show: InterfaceElementsSchema.default(() => InterfaceElementsSchema.parse({})),
+  buttons: z.enum(['icons', 'labels']).default('labels'), // floating and header buttons
+  instructionText: z.enum(['normal', 'large']).default('normal'),
+  sheetStart: z.enum(['small', 'medium']).default('medium'), // how high the bottom sheet starts
+  fadeControls: z.boolean().default(true), // the map's buttons fade back while walking
+  fadeDelayS: z.number().min(1).max(30).default(4), // …this long after the last touch
+  viewerChoices: z.boolean().default(true), // "Let viewers change density and text size"
+});
+export type ViewerInterface = z.infer<typeof ViewerInterfaceSchema>;
+export const DEFAULT_VIEWER_INTERFACE: ViewerInterface = ViewerInterfaceSchema.parse({});
+
 export const CampusManifestSchema = z.object({
   schemaVersion: z.literal(1), // version of THIS data format (bump only if the format changes)
   mapVersion: z.number().int().min(1), // goes up by 1 on every publish
@@ -460,5 +504,6 @@ export const CampusManifestSchema = z.object({
   exitsSignOff: z.object({ by: z.string().min(1), on: CalendarDaySchema }).optional(), // safety officer's sign-off; without it phones show no exits
   guidance: GuidanceSchema.optional(), // AR / Camera guide on or off per campus, building, floor; missing = both off
   viewerThemes: ViewerThemesSchema.optional(), // looks visitors may pick (Display & accessibility); missing = only the campus look
+  viewerInterface: ViewerInterfaceSchema.optional(), // layouts, density and which elements viewers see; missing = the standard interface
 });
 export type CampusManifest = z.infer<typeof CampusManifestSchema>;

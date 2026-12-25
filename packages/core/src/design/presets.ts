@@ -190,6 +190,7 @@ function fromPalette(name: string, p: Palette): Theme {
       exitIcons: { ...d.extras.exitIcons },
     },
     access: { ...d.access },
+    layout: structuredClone(d.layout),
     ui: p.ui,
   };
   return ThemeSchema.parse(p.tweaks ? mergeTheme(theme, p.tweaks) : theme);
