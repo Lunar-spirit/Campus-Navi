@@ -3,7 +3,7 @@
 // calibrate, turn the grid on, trace on it (Alt = no snapping, corners win), draw a lawn and pillars, colour
 // them, copy / paste, undo / redo, a path through a solid pillar is caught, theme presets restyle blocks;
 // then on the phone: same route as without decoration, shown in 2D and 3D, and the lawn found by search.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -350,8 +350,9 @@ try {
     for (const [f, data] of Object.entries(savedMaps)) writeFileSync(`${MAPS}/${f}`, data);
   }
   await browser.close();
-  server?.kill();
-  if (server && process.platform === 'win32') spawn('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  // On Windows the whole tree first: killing only the outer shell would leave the server running.
+  if (server && process.platform === 'win32') spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  else server?.kill();
 }
 
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : `  (${r.detail})`}`);
