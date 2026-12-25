@@ -56,7 +56,7 @@ export const sameProject = (a: StudioDoc, b: StudioDoc): boolean => a === b || (
 /** Builds a project out of floors, keeping `shell`'s campus settings. `open` = the floor to show. */
 function assemble(shell: StudioDoc, floors: ParkedFloor[], buildings: ProjectBuilding[], connections: Connection[], open: string): StudioDoc {
   const active = floors.find((f) => f.floor.id === open) ?? floors[0];
-  const { grid: _grid, ...rest } = shell;
+  const { grid: _grid, arrange: _arrange, ...rest } = shell;
   return {
     ...rest,
     floor: active.floor,
@@ -64,6 +64,7 @@ function assemble(shell: StudioDoc, floors: ParkedFloor[], buildings: ProjectBui
     calibration: active.calibration,
     plan: active.plan,
     ...(active.grid ? { grid: active.grid } : {}),
+    ...(active.arrange ? { arrange: active.arrange } : {}),
     floorLabel: active.floorLabel,
     elevationM: active.elevationM,
     buildingName: buildings.find((b) => b.id === active.floor.buildingId)?.name ?? active.floorLabel,

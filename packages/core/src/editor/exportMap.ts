@@ -7,6 +7,7 @@ import { resolveTheme, themeOverride } from '../theme';
 import { OUTDOOR_ID, buildCampus, type Campus } from '../campus';
 import { brokenConnections, gpsControlPoints, projectFloorName, projectFloors, projectOf, type ProjectFloor } from './project';
 import { lintShafts } from './shafts';
+import { lintLinks } from './links';
 import { pruneGuidance } from '../guidance/settings';
 import { exportViewerThemes, importViewerThemes } from './viewerThemeOps';
 
@@ -62,7 +63,7 @@ export function exportMap(doc: StudioDoc, mapVersion = 1): ExportResult {
   if (schemaErrors.length) return { ok: false, errors: schemaErrors, issues };
   const out = floors.map((f) => ({ file: f.file, floor: f.parsed.data! }));
   const active = out.find((f) => f.floor.id === doc.floor.id)!;
-  const warnings = [...issues, ...otherIssues.filter((i) => i.severity !== 'error'), ...lintShafts(doc)];
+  const warnings = [...issues, ...otherIssues.filter((i) => i.severity !== 'error'), ...lintShafts(doc), ...lintLinks(doc).filter((i) => !i.id.startsWith('link-broken-'))];
   if (broken) warnings.push({ id: 'broken-links', severity: 'warning', message: `${broken} stairs/elevator/entrance link(s) point at a deleted point and were left out. Link them again.`, target: { kind: 'node', id: '' }, at: { x: 0, y: 0 } });
   return { ok: true, files: { campus: campus.data!, floor: active.floor, floorFile: active.file, floors: out }, warnings };
 }

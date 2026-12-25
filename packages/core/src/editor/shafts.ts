@@ -121,11 +121,11 @@ export function onFloor(doc: StudioDoc, floorId: string, fn: (d: StudioDoc) => S
   const i = p.floors.findIndex((f) => f.floor.id === floorId);
   if (i < 0) return doc;
   const f = p.floors[i];
-  const temp: StudioDoc = { ...doc, floor: f.floor, counters: f.counters, calibration: f.calibration, plan: f.plan, floorLabel: f.floorLabel, elevationM: f.elevationM, project: p };
+  const temp: StudioDoc = { ...doc, floor: f.floor, counters: f.counters, calibration: f.calibration, plan: f.plan, floorLabel: f.floorLabel, elevationM: f.elevationM, grid: f.grid, arrange: f.arrange, project: p };
   const out = fn(temp);
   if (out === temp) return doc;
   const floors = [...p.floors];
-  floors[i] = { floor: out.floor, counters: out.counters, calibration: out.calibration, plan: out.plan, floorLabel: out.floorLabel, elevationM: out.elevationM };
+  floors[i] = { ...f, floor: out.floor, counters: out.counters, calibration: out.calibration, plan: out.plan, floorLabel: out.floorLabel, elevationM: out.elevationM };
   return { ...doc, project: { ...(out.project ?? p), floors } };
 }
 
@@ -262,6 +262,7 @@ export function lintShafts(doc: StudioDoc): LintIssue[] {
         id: `shaft-gap-${g.key}-${gap.floorId}`,
         severity: 'warning',
         message: `${what(g)} is missing on ${gap.floorLabel}, between its other floors. Draw it there too (“Copy to all floors”).`,
+        fix: { do: 'copy-shaft', floorId: gap.floorId, fromFloorId: first.floorId, roomId: first.roomId, label: `Draw it on ${gap.floorLabel}` },
         ...target(first),
       });
     for (const far of g.farApart)

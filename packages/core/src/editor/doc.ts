@@ -45,6 +45,23 @@ export const defaultGrid: Grid = GridSchema.parse({});
  */
 const DraftFloorSchema = FloorSchema.extend({ rooms: z.array(RoomSchema.extend({ doorNodes: z.array(IdSchema) })).default([]) });
 
+/**
+ * How one floor is arranged for editing: groups that move together, and things locked or hidden so they
+ * can't be picked by accident. Ids are those of the floor's own things. Only used in the Studio; never published.
+ */
+export const ArrangeSchema = z.object({
+  groups: z.array(z.object({ id: IdSchema, items: z.array(IdSchema) })).default([]),
+  locked: z.array(IdSchema).default([]),
+  hidden: z.array(IdSchema).default([]),
+});
+export type Arrange = z.infer<typeof ArrangeSchema>;
+
+/** The Layers panel. The plan image and the grid keep their own switches (plan.visible, grid.visible). */
+export const LayerIdSchema = z.enum(['rooms', 'paths', 'walls', 'decor', 'stickers', 'places', 'labels']);
+export type LayerId = z.infer<typeof LayerIdSchema>;
+export const LayersSchema = z.object({ hidden: z.array(LayerIdSchema).default([]), locked: z.array(LayerIdSchema).default([]) });
+export type Layers = z.infer<typeof LayersSchema>;
+
 export const ParkedFloorSchema = z.object({
   floor: DraftFloorSchema,
   counters: CountersSchema,
@@ -53,6 +70,7 @@ export const ParkedFloorSchema = z.object({
   floorLabel: z.string().min(1),
   elevationM: z.number(),
   grid: GridSchema.optional(), // missing = the default grid, hidden
+  arrange: ArrangeSchema.optional(), // groups, locked and hidden things (missing = none)
 });
 export type ParkedFloor = z.infer<typeof ParkedFloorSchema>;
 
@@ -103,6 +121,8 @@ export const StudioDocSchema = z.object({
   calibration: CalibrationSchema.nullable(), // null until the plan is calibrated
   plan: z.object({ opacity: z.number().min(0).max(1), visible: z.boolean() }),
   grid: GridSchema.optional(), // this floor's measuring grid
+  arrange: ArrangeSchema.optional(), // this floor's groups, locked and hidden things
+  layers: LayersSchema.optional(), // layers hidden or locked in the Studio (all floors)
   // The campus look from the Design tab (missing = default look). A look saved before a setting
   // existed gets that setting's default, so old projects keep opening.
   theme: z.preprocess((t) => (t === undefined ? t : mergeTheme(defaultTheme, t)), ThemeSchema.optional()).optional(),
@@ -159,6 +179,23 @@ export function nextId(doc: StudioDoc, kind: IdKind): { id: string; doc: StudioD
     .filter(Number.isFinite);
   const n = Math.max(doc.counters[kind], ...existing, 0) + 1;
   return { id: `${prefix}${String(n).padStart(3, '0')}`, doc: { ...doc, counters: { ...doc.counters, [kind]: n } } };
+}
+
+/** Hands out many new IDs in one go (pasting hundreds of things): the same IDs nextId would give, counted once. */
+export function idMaker(doc: StudioDoc): { next: (kind: IdKind) => string; apply: (d: StudioDoc) => StudioDoc } {
+  const counters = { ...doc.counters };
+  const started = new Set<IdKind>();
+  return {
+    next(kind) {
+      if (!started.has(kind)) {
+        counters[kind] = nextId(doc, kind).doc.counters[kind] - 1;
+        started.add(kind);
+      }
+      counters[kind]++;
+      return `${doc.floor.id}-${PREFIX[kind]}${String(counters[kind]).padStart(3, '0')}`;
+    },
+    apply: (d) => ({ ...d, counters }),
+  };
 }
 
 export { IdSchema };

@@ -13,8 +13,15 @@ export interface LintIssue {
   message: string;
   target: { kind: 'room' | 'node' | 'edge' | 'wall' | 'landmark' | 'decor'; id: string };
   at: Point; // where "Show me" zooms to
+  fix?: LintFix; // the checker can repair it (fixIssue in links.ts)
   floorId?: string; // set when the problem is on a floor other than the one being checked (campus checks)
 }
+
+/** A repair offered with a "Fix" button. */
+export type LintFix =
+  | { do: 'relink'; connectionId: string; label: string } // join the same stairs / lift floor by floor
+  | { do: 'unlink'; connectionId: string; label: string }
+  | { do: 'copy-shaft'; floorId: string; fromFloorId: string; roomId: string; label: string }; // draw the staircase on a floor that misses it
 
 const SOLID_TOUCH_M = 0.05; // a path only brushing a solid block is fine
 const SEARCH_PAST_M = 1; // a path line passing this much nearer than any path point: a point is missing
