@@ -36,6 +36,10 @@ export * from './walls';
 export * from './decor';
 export * from './colors';
 
+// The floors of a building above each other (floor change, X-ray) and Explore mode's achievements.
+export * from './stack';
+export * from './explore';
+
 // Phone facing direction for the Facing camera mode (sticker + gyro + corridor + light compass).
 export * from './heading';
 

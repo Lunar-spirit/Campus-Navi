@@ -425,7 +425,7 @@ export const ViewerThemesSchema = ViewerThemeSettingsSchema.extend({
 export type ViewerThemes = z.infer<typeof ViewerThemesSchema>;
 
 /** The viewer's layouts: whole arrangements of the same search, map and directions. */
-export const LAYOUT_IDS = ['classic', 'minimal'] as const;
+export const LAYOUT_IDS = ['classic', 'minimal', 'dashboard', 'immersive', 'kiosk'] as const;
 export const LayoutIdSchema = z.enum(LAYOUT_IDS);
 export type LayoutId = z.infer<typeof LayoutIdSchema>;
 export const DensitySchema = z.enum(['compact', 'comfortable', 'spacious']);
@@ -448,6 +448,27 @@ export const InterfaceElementsSchema = z.object({
 export type InterfaceElements = z.infer<typeof InterfaceElementsSchema>;
 export type InterfaceElement = keyof InterfaceElements;
 
+/** The viewer's effects, each switched on or off by the campus (design/effects.ts). Missing: only the essential ones. */
+export const EFFECT_IDS = ['splash', 'hero', 'skeleton', 'morph', 'searchPreview', 'glass', 'turnArrow', 'progressRing', 'floorStack', 'xray', 'arrival', 'explore', 'sounds'] as const;
+export type EffectId = (typeof EFFECT_IDS)[number];
+const off = z.boolean().default(false);
+export const EffectsSchema = z.object({
+  splash: off,
+  hero: off,
+  skeleton: z.boolean().default(true),
+  morph: off,
+  searchPreview: off,
+  glass: off,
+  turnArrow: off,
+  progressRing: off,
+  floorStack: off,
+  xray: off,
+  arrival: off,
+  explore: off,
+  sounds: off,
+} satisfies Record<EffectId, z.ZodType>);
+export type Effects = z.infer<typeof EffectsSchema>;
+
 /**
  * "Interface", set by owners / publishers in the Studio's Design tab: exactly what viewers see. A map without it
  * (published before this existed) gets these defaults. Rules: design/viewerInterface.ts.
@@ -464,6 +485,8 @@ export const ViewerInterfaceSchema = z.object({
   fadeControls: z.boolean().default(true), // the map's buttons fade back while walking
   fadeDelayS: z.number().min(1).max(30).default(4), // …this long after the last touch
   viewerChoices: z.boolean().default(true), // "Let viewers change density and text size"
+  effects: EffectsSchema.default(() => EffectsSchema.parse({})),
+  kioskResetS: z.number().int().min(20).max(600).default(60), // a kiosk starts over after this long without a touch
 });
 export type ViewerInterface = z.infer<typeof ViewerInterfaceSchema>;
 export const DEFAULT_VIEWER_INTERFACE: ViewerInterface = ViewerInterfaceSchema.parse({});

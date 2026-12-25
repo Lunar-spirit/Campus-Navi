@@ -254,6 +254,28 @@ export const ThemeSchema = z.object({
     controlsFadeMs: z.number().min(0).max(3000),
     density: z.object({ compact: DensitySizesSchema, comfortable: DensitySizesSchema, spacious: DensitySizesSchema }),
   }),
+  // Sizes and timings of the effects (which ones are on: Interface → Effects). Colours come from the rest of the look.
+  effects: z.object({
+    splashMs: z.number().min(300).max(3000),
+    heroTurnDegPerS: z.number().min(0).max(30), // how fast the campus turns behind the search
+    heroPitchDeg: z.number().min(0).max(75),
+    springMs: z.number().min(0).max(1500), // quick chips and cards coming in
+    morphMs: z.number().min(0).max(1000), // search result → destination
+    flyMs: z.number().min(0).max(3000), // the map gliding to a room
+    liftM: Meters, // how far a previewed or reached room rises
+    glassOpacity: z.number().min(0.4).max(1), // at least this solid (more where text needs it)
+    glassBlurPx: Px,
+    turnArrowPx: Px,
+    ringPx: Px,
+    stackMs: z.number().min(500).max(6000), // floor change
+    stackGapM: Meters, // floors apart
+    stackTiltDeg: z.number().min(20).max(80),
+    arrivalMs: z.number().min(0).max(4000),
+    ripplePx: Px,
+    soundVolume: Fraction,
+    kioskTextScale: z.number().min(1).max(4), // kiosk layout, on a tablet; a large TV grows further by itself
+    kioskAttractS: z.number().min(3).max(60), // each picture of the idle loop
+  }),
   ui: z.object({
     fontFamily: z.string().min(1),
     sheet: Colour,
@@ -492,6 +514,27 @@ export const defaultTheme: Theme = {
       comfortable: { padPx: 16, gapPx: 8, rowPx: 48, actionPx: 56 },
       spacious: { padPx: 20, gapPx: 12, rowPx: 56, actionPx: 64 },
     },
+  },
+  effects: {
+    splashMs: 1500,
+    heroTurnDegPerS: 4,
+    heroPitchDeg: 55,
+    springMs: 450,
+    morphMs: 380,
+    flyMs: 700,
+    liftM: 2.5,
+    glassOpacity: 0.72,
+    glassBlurPx: 18,
+    turnArrowPx: 56,
+    ringPx: 64,
+    stackMs: 2200,
+    stackGapM: 16,
+    stackTiltDeg: 38,
+    arrivalMs: 900,
+    ripplePx: 180,
+    soundVolume: 0.12,
+    kioskTextScale: 1.5,
+    kioskAttractS: 8,
   },
   ui: {
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',

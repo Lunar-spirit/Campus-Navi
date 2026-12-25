@@ -191,6 +191,7 @@ function fromPalette(name: string, p: Palette): Theme {
     },
     access: { ...d.access },
     layout: structuredClone(d.layout),
+    effects: { ...d.effects },
     ui: p.ui,
   };
   return ThemeSchema.parse(p.tweaks ? mergeTheme(theme, p.tweaks) : theme);

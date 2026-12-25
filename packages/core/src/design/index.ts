@@ -6,5 +6,7 @@ export * from './demo';
 export * from './themeFile';
 export * from './viewerThemes';
 export * from './viewerInterface';
+export * from './effects';
+export * from './logo';
 export * from './thumbnail';
 export * from './colourBlind';

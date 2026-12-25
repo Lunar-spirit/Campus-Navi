@@ -322,7 +322,10 @@
   "viewerInterface": {
     "layouts": [
       "classic",
-      "minimal"
+      "minimal",
+      "dashboard",
+      "immersive",
+      "kiosk"
     ],
     "defaultLayout": "classic",
     "layoutChoice": true,
@@ -345,6 +348,22 @@
     "sheetStart": "medium",
     "fadeControls": true,
     "fadeDelayS": 4,
-    "viewerChoices": true
+    "viewerChoices": true,
+    "effects": {
+      "splash": false,
+      "hero": false,
+      "skeleton": true,
+      "morph": false,
+      "searchPreview": false,
+      "glass": false,
+      "turnArrow": false,
+      "progressRing": false,
+      "floorStack": false,
+      "xray": false,
+      "arrival": false,
+      "explore": false,
+      "sounds": false
+    },
+    "kioskResetS": 60
   }
 }
