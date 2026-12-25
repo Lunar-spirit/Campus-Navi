@@ -118,7 +118,7 @@ const guide = () => section('Camera guide', async () => {
   await tilt(page, 65);
   await until(page, 0);
   const down = await page.evaluate(() => window.__log);
-  check('raising the phone plays it back and the path returns', down[down.length - 1].path === 1 && down.every((l, i, a) => !i || l.t <= a[i - 1].t));
+  check('raising the phone plays it back and the path returns', down[down.length - 1].path > 0.99 && /* data-t is rounded: "0.000" can come a frame early */ down.every((l, i, a) => !i || l.t <= a[i - 1].t));
   await page.evaluate(() => {
     window.__log.length = 0;
     window.__shake = setInterval(() => (window.__phone.beta = 38 + 11 * Math.sin(performance.now() / 70)), 16); // 41–63° down, never 300 ms
