@@ -140,6 +140,7 @@ await page.getByRole('searchbox').fill('216');
 await page.getByRole('button', { name: /Add 216 to favourites/ }).click();
 await page.reload();
 await waitMap();
+await page.getByRole('searchbox').click(); // favourites and recents are listed once the search is open
 const home = (await page.getByRole('region', { name: 'Choose a destination' }).innerText()).toLowerCase(); // headings are shown in capitals
 check('favourite kept after reload', home.includes('favourites') && home.includes("principal's office"), home);
 check('recent destination listed', home.includes('recent') && home.includes('restroom'), home);

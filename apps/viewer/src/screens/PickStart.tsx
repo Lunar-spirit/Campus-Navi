@@ -3,6 +3,7 @@ import { forwardRef } from 'react';
 import type { Room } from '@campus-nav/core';
 import Sheet, { iconButton, primaryButton } from '../components/Sheet';
 import { RoomSearch, StarIcon } from '../components/RoomList';
+import { useSearchSheet } from '../hooks/useSearchSheet';
 import { ShareIcon } from './icons';
 import { roomTitle } from '../data/floor';
 
@@ -18,8 +19,11 @@ interface Props {
 }
 
 const PickStart = forwardRef<HTMLElement, Props>(function PickStart(p, ref) {
+  const search = useSearchSheet();
   return (
-    <Sheet ref={ref} label="Where are you?" tall>
+    <Sheet ref={ref} label="Where are you?" tall search={search.expanded ? 'expanded' : 'collapsed'}>
+      {!search.expanded && (
+      <>
       <div className="mb-3 flex shrink-0 items-center gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ui-primary)]">Going to</p>
@@ -37,8 +41,10 @@ const PickStart = forwardRef<HTMLElement, Props>(function PickStart(p, ref) {
         Scan the nearest sticker
       </button>
       <p className="mb-2 mt-4 shrink-0 text-sm text-[var(--ui-muted)]">No sticker nearby? Pick the room you’re next to:</p>
-      <RoomSearch rooms={p.rooms.filter((r) => r.id !== p.destination.id)} placeholder="Room you're next to" onPick={p.onPickStart} />
-      {p.onReport && (
+      </>
+      )}
+      <RoomSearch sheet={search} rooms={p.rooms.filter((r) => r.id !== p.destination.id)} placeholder="Room you're next to" onPick={p.onPickStart} />
+      {p.onReport && !search.expanded && (
         <button type="button" onClick={p.onReport} className="mt-2 min-h-10 shrink-0 self-center text-sm font-semibold text-[var(--ui-primary)]">
           Something wrong about this room? Report it
         </button>

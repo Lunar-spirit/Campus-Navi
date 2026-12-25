@@ -86,6 +86,8 @@ sent, the button only there; `camera-*.png`).
 `npm run check:editor` (own Studio 5200: box / lasso / Shift selection, find, a wing copied to a new floor with +100 and stairs linked, routed there, floors
 dragged into another order, broken link + Fix, undo of each step, turn / flip / nudge, bulk edit, groups, lock, layers, menu, palette, measure, clipboard in a second
 tab, dragging 500+ things; `editor-*.png`).
+`npm run check:keyboard` (own viewer 5202: a simulated phone keyboard, page shorter or only covered, on home, search, sticker, navigation: map view unchanged, results
+above it, normal sheet back; floor fit in 2D / 3D, furthest zoom out, turning the phone; `keyboard-*.png`).
 `npm run check:tiltmap` (own viewer 5184: tilt-down mini map in Camera guide and pretend AR; `GPU=1` = graphics card; `tiltmap-check-*.png`), `npm run
 screenshots:tiltmap [look… | all]` (5185, `tiltmap-*.png`).
 `npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed with no high contrast (note, not a block) + default + a custom look in the Studio, sent;
@@ -197,6 +199,11 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   `nextTurnPill`, `edgePointer` are pure in `guidance/tiltMap.ts`; `src/camera/TiltMap.tsx` runs one 0 → 1 number and reports it so the path sinks in step
   (`--path` / `--sink`, AR `ArRunner.setPath`), `tiltMapPaint.ts` draws on a 2D canvas. Values and thresholds: theme `tiltMap` (colours may be `theme:` links,
   read with `tiltMapLook`). Position and sensors never stop under it. Visitor switches `tiltMap`, `tiltVibrate` in `campus-nav:display`.
+- Screen size and keyboard: the app is `.app-screen` (100dvh, or `--app-height` while a keyboard covers the page; `data/keyboard.ts`, pure part `keyboardState.ts`,
+  tested; viewport meta `interactive-widget=resizes-content`). Never use 100vh or size things from the keyboard-open height. Sheets with a search bar are
+  collapsed or expanded (`useSearchSheet`: focus / typing expands; keyboard closed, Escape or a tap on the map collapses); the map's covered area is always
+  the collapsed sheet. The camera is fitted only on first load, floor change, new destination / route and Overview, never on a resize (a view placed while the keyboard was
+  up is placed again once it closes). Fit maths (free boxes beside / below the buttons, pitch, furthest zoom out = `camera.minFitShare`) in core `fit.ts`.
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run

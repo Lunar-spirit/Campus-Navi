@@ -26,6 +26,9 @@ export * from './track';
 // Movement rules for Walk and Steps modes (the screen supplies the clock).
 export * from './navigation';
 
+// Placing a floor on the screen: largest size between the sheet and the buttons, flat or tilted.
+export * from './fit';
+
 // The look of the viewer (every visual value), plus label decluttering and wall geometry for 3D.
 export * from './theme';
 export * from './labels';

@@ -325,6 +325,7 @@ export const themeGroups: ThemeGroup[] = [
       px('camera.followPxPerMeter', 'Zoom while walking', 60, 1, 'Pixels per meter.'),
       px('camera.minPxPerMeter', 'Furthest zoom out', 10, 0.5),
       px('camera.maxPxPerMeter', 'Closest zoom in', 200, 1),
+      share('camera.minFitShare', 'Smallest floor size', 'How small a floor can be zoomed out, compared with filling the screen.'),
       num('camera.lookAheadM', 'Look ahead', 0, 20, 0.5, 'm'),
       share('camera.lookAheadShare', 'How much to look ahead'),
       share('camera.markerScreenY', 'Marker height on screen', '0 = top, 1 = bottom.'),

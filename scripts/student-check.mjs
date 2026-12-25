@@ -80,9 +80,9 @@ await page.clock.setFixedTime(new Date(2026, 11, 8, 10, 30)); // Tuesday 10:30: 
 try {
   // Home: the published manifest turned the student links on
   await page.goto(BASE);
-  await page.getByRole('navigation', { name: 'Student' }).waitFor({ timeout: 20000 });
-  const links = await page.getByRole('navigation', { name: 'Student' }).getByRole('button').allInnerTexts();
-  check('home shows the student links from the published manifest', links.join('|') === 'My timetable|Exam seat|Report wrong info', links.join('|'));
+  await page.getByRole('navigation', { name: 'More' }).waitFor({ timeout: 20000 });
+  const links = await page.getByRole('navigation', { name: 'More' }).getByRole('button').allInnerTexts();
+  check('home shows the student links from the published manifest', links.join('|').startsWith('My timetable|Exam seat|Report wrong info'), links.join('|'));
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'screenshots/student-home.png' });
 
@@ -151,7 +151,7 @@ try {
   await page.goto(BASE);
   await page.getByRole('heading', { name: 'Where do you want to go?' }).waitFor();
   await page.waitForTimeout(500);
-  check('after rollback the phone shows version 1 (student links gone)', (await page.getByRole('navigation', { name: 'Student' }).count()) === 0);
+  check('after rollback the phone shows version 1 (student links gone)', (await page.getByRole('button', { name: /My timetable|Exam seat|Report wrong info/ }).count()) === 0);
   await page.goto(`${BASE}exam`);
   await page.waitForTimeout(500);
   check('exam page is not offered when the feature is off', (await page.getByLabel('Exam PIN').count()) === 0);

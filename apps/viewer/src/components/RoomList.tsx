@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { searchRooms, type Room } from '@campus-nav/core';
 import { iconButton } from './Sheet';
+import type { SearchSheet } from '../hooks/useSearchSheet';
 import { roomPlace, roomFloor, shortTitle } from '../data/floor';
 import { logEvent } from '../data/events';
 
@@ -47,13 +48,15 @@ export function RoomRow({ room, onPick, favourite, onToggleFavourite, hint }: {
   );
 }
 
-/** Search box + live results. Shows `children` (presets, favourites...) while the box is empty. */
-export function RoomSearch({ rooms, placeholder, onPick, favourites, onToggleFavourite, children }: {
+/** Search box + live results. Collapsed: the box and `children`. Expanded: results, or `suggestions` while the box is empty. */
+export function RoomSearch({ sheet, rooms, placeholder, onPick, favourites, onToggleFavourite, suggestions, children }: {
+  sheet: SearchSheet;
   rooms: Room[];
   placeholder: string;
   onPick: (room: Room) => void;
   favourites?: string[];
   onToggleFavourite?: (room: Room) => void;
+  suggestions?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const [query, setQuery] = useState('');
@@ -75,26 +78,43 @@ export function RoomSearch({ rooms, placeholder, onPick, favourites, onToggleFav
     onPick(room);
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <label className="relative block shrink-0">
+    <div className={sheet.expanded ? 'flex min-h-0 flex-1 flex-col' : 'flex shrink-0 flex-col'}>
+      <div className="flex shrink-0 items-center gap-1">
+      <label className="relative block min-w-0 flex-1">
         <span className="sr-only">{placeholder}</span>
         <svg viewBox="0 0 24 24" width="20" height="20" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ui-muted)]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <circle cx="11" cy="11" r="7" />
           <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
         </svg>
         <input
+          ref={sheet.inputRef}
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            sheet.expand();
+          }}
+          onFocus={sheet.expand}
+          onClick={sheet.expand}
           placeholder={placeholder}
           enterKeyHint="search"
           autoComplete="off"
           className="min-h-12 w-full rounded-[var(--ui-button-radius)] border border-[var(--ui-border)] bg-[var(--ui-surface)] pl-10 pr-3 text-base text-[var(--ui-text)] outline-none focus:border-[var(--ui-primary)]"
         />
       </label>
+      {sheet.expanded && (
+        <button type="button" className={iconButton} aria-label="Close search" onClick={sheet.collapse}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      )}
+      </div>
+      {!sheet.expanded && children}
+      {sheet.expanded && (
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {query.trim() === '' ? (
-          children
+          suggestions
         ) : results.length === 0 ? (
           <p className="px-2 py-4 text-sm text-[var(--ui-muted)]">No rooms match “{query}”. Try a room number or another name.</p>
         ) : (
@@ -112,6 +132,7 @@ export function RoomSearch({ rooms, placeholder, onPick, favourites, onToggleFav
           </ul>
         )}
       </div>
+      )}
     </div>
   );
 }

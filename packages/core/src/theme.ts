@@ -136,6 +136,7 @@ export const ThemeSchema = z.object({
     followPxPerMeter: z.number().positive(), // fixed zoom while navigating
     minPxPerMeter: z.number().positive(),
     maxPxPerMeter: z.number().positive(),
+    minFitShare: Fraction, // furthest zoom out, as a share of the size at which the floor fills the screen
     lookAheadM: Meters,
     lookAheadShare: Fraction,
     markerScreenY: Fraction, // marker height in the visible map (0 top, 1 bottom)
@@ -364,6 +365,7 @@ export const defaultTheme: Theme = {
     followPxPerMeter: 16,
     minPxPerMeter: 1,
     maxPxPerMeter: 80,
+    minFitShare: 0.5,
     lookAheadM: 6,
     lookAheadShare: 0.6,
     markerScreenY: 0.62,
@@ -376,7 +378,7 @@ export const defaultTheme: Theme = {
     northUpPitchDeg: 0,
     headingUpPitchDeg: 50,
     threeDPitchDeg: 45,
-    overviewPaddingPx: 32,
+    overviewPaddingPx: 24,
     transitionMs: 700,
   },
   ar: {

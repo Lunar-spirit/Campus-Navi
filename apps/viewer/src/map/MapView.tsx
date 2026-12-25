@@ -8,10 +8,13 @@ import { Map as MapLibreMap, Marker, setWorkerUrl, type GeoJSONSource, type MapM
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   angleDiffDeg,
+  bestFit,
   bearingDeg,
   decorPolygon,
   distanceToPath,
   distanceToPolygon,
+  freeBoxes,
+  furthestPxPerMeter,
   lerpAngleDeg,
   pointAtDistance,
   smoothBearing,
@@ -24,10 +27,11 @@ import {
   type RouteTrack,
   type Theme,
 } from '@campus-nav/core';
-import { boundsOf, fromLngLat, toLngLat, zoomForPxPerMeter } from './adapter';
+import { boundsOf, fromLngLat, pxPerMeterAtZoom, toLngLat, zoomForPxPerMeter } from './adapter';
 import { buildStyle, circleFeature, gpsFeature, flowLayerId, FLOW_FRAMES, layerVisibility, linesFeature, restyle, SOURCES, emptyCollection } from './style';
-import type { Scene } from './scene';
+import { sceneRoomStyle, type Scene } from './scene';
 import { LabelLayer } from './LabelLayer';
+import { keyboardOpen, subscribeKeyboard } from '../data/keyboard';
 import type { NavEngine } from '../nav/useNavEngine';
 
 // MapLibre's worker is served as a plain file next to the app (see vite.config.ts).
@@ -64,6 +68,7 @@ interface Props {
 }
 
 const FADE_CHECK_MS = 150; // how often far-room fading is recalculated
+const KEYBOARD_SETTLE_MS = 150; // the keyboard slides away and the sheet takes its normal height
 const CAMERA_EPSILON_M = 0.0005;
 
 /** Every decoration block's outline, worked out once per floor (used by the fading check). */
@@ -105,6 +110,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   const styledTheme = useRef(props.theme);
   const shownScene = useRef(props.scene); // the scene the map shows now
   const markerOnFloor = useRef(true);
+  const placeAgain = useRef<'fit' | 'follow' | null>(null); // the view was set while the keyboard made the screen short
   const lastHalo = useRef<{ x: number; y: number; r: number } | null>(null);
 
   const setFollowing = (value: boolean) => {
@@ -172,6 +178,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     const map = mapRef.current;
     const { track, here, theme, reducedMotion, engine } = propsRef.current;
     if (!map || (!track && !here)) return;
+    if (keyboardOpen()) placeAgain.current = 'follow';
     const target = targetCam(engine.state.distance);
     const done = () => {
       cam.current = target;
@@ -193,33 +200,53 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
     }
   };
 
+  /** The camera that shows some points as large as possible, clear of the sheet and the buttons, north up. */
+  const cameraFor = (map: MapLibreMap, pts: Array<Point & { z?: number }>) => {
+    const { theme, threeD, padTop, padBottom } = propsRef.current;
+    const frame = map.getContainer().getBoundingClientRect();
+    const buttons = [...document.querySelectorAll('.map-chrome')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0)
+      .map((r) => ({ left: r.left - frame.left, right: r.right - frame.left, top: r.top - frame.top, bottom: r.bottom - frame.top }));
+    const pitchDeg = threeD ? theme.camera.threeDPitchDeg : 0;
+    const fit = bestFit(
+      pts,
+      { width: frame.width, height: frame.height, pitchDeg, fovDeg: map.getVerticalFieldOfView(), maxPxPerMeter: theme.camera.maxPxPerMeter },
+      freeBoxes({ left: 0, right: frame.width, top: padTop, bottom: frame.height - padBottom }, buttons, theme.camera.overviewPaddingPx),
+    );
+    return { center: toLngLat(fit.center), zoom: zoomForPxPerMeter(fit.pxPerMeter), bearing: 0, pitch: pitchDeg, padding: { top: 0, bottom: 0, left: 0, right: 0 } };
+  };
+
+  /** The outline of the floor being shown, with room heights in 3D. */
+  const floorPoints = (): Array<Point & { z?: number }> => {
+    const { scene, theme, threeD } = propsRef.current;
+    return [
+      ...scene.floor.nodes,
+      ...scene.floor.rooms.flatMap((r) => (threeD ? [...r.polygon, ...r.polygon.map((p) => ({ ...p, z: sceneRoomStyle(theme, r).heightM }))] : r.polygon)),
+    ];
+  };
+
+  /** How far out this floor can be zoomed: it never becomes a speck. */
+  const limitZoomOut = (map: MapLibreMap) => {
+    const { theme } = propsRef.current;
+    const pts = floorPoints();
+    const fitted = pts.length ? pxPerMeterAtZoom(cameraFor(map, pts).zoom) : theme.camera.minPxPerMeter;
+    map.setMinZoom(zoomForPxPerMeter(furthestPxPerMeter(fitted, theme.camera)));
+  };
+
   useImperativeHandle(ref, () => ({
     overview() {
       const map = mapRef.current;
-      const { track, scene, destRoomId, theme, threeD, padTop, padBottom, reducedMotion } = propsRef.current;
+      const { track, scene, destRoomId, theme, reducedMotion } = propsRef.current;
       if (!map || !track) return;
       setFollowing(false);
       const dest = scene.floor.rooms.find((r) => r.id === destRoomId);
-      const p = theme.camera.overviewPaddingPx;
       // Fit the route + destination (north up) into the area between the panels.
       const onFloor = trackPartsOnFloor(track, scene.floorId).flat();
       const block = scene.floor.decor.find((d) => d.id === destRoomId); // a searchable decoration block
       const pts = [...(onFloor.length ? onFloor : track.points), ...(dest?.polygon ?? []), ...(block ? decorPolygon(block.shape) : [])];
-      const xs = pts.map((q) => q.x);
-      const ys = pts.map((q) => q.y);
-      const widthM = Math.max(1, Math.max(...xs) - Math.min(...xs));
-      const heightM = Math.max(1, Math.max(...ys) - Math.min(...ys));
-      const canvas = map.getContainer();
-      const availW = Math.max(50, canvas.clientWidth - 2 * p);
-      const availH = Math.max(50, canvas.clientHeight - padTop - padBottom - 2 * p);
-      const pxPerMeter = Math.min(availW / widthM, availH / heightM, theme.camera.maxPxPerMeter);
-      const center = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 };
       map.easeTo({
-        center: toLngLat(center),
-        zoom: zoomForPxPerMeter(Math.max(theme.camera.minPxPerMeter, pxPerMeter)),
-        bearing: 0,
-        pitch: threeD ? theme.camera.threeDPitchDeg : 0,
-        padding: { top: padTop + p, bottom: padBottom + p, left: p, right: p },
+        ...cameraFor(map, pts),
         duration: reducedMotion ? 0 : theme.camera.transitionMs,
       });
     },
@@ -245,7 +272,6 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       style: appliedStyle.current,
       bounds: boundsOf(allPoints),
       fitBoundsOptions: { padding: 24 },
-      minZoom: zoomForPxPerMeter(theme.camera.minPxPerMeter),
       maxZoom: zoomForPxPerMeter(theme.camera.maxPxPerMeter),
       maxPitch: 85,
       attributionControl: false,
@@ -299,7 +325,7 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
       if (appliedStyle.current) restyle(map, appliedStyle.current, style);
       appliedStyle.current = style;
       if (import.meta.env.DEV) Object.assign(window, { __restyledAt: performance.now() }); // for automated checks
-      map.setMinZoom(zoomForPxPerMeter(theme.camera.minPxPerMeter));
+      limitZoomOut(map);
       map.setMaxZoom(zoomForPxPerMeter(theme.camera.maxPxPerMeter));
       labelsRef.current?.setTheme(shownScene.current.floor, theme);
       lastStep.current = -1; // redraw the current step and label priorities next frame
@@ -424,17 +450,9 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
 
   /** Shows the whole floor being shown above the sheet. */
   const fitFloor = (map: MapLibreMap) => {
-    const { scene, padTop, padBottom, theme, threeD } = propsRef.current;
-    const pts = [...scene.floor.rooms.flatMap((r) => r.polygon), ...scene.floor.nodes];
-    if (!pts.length) return;
-    const p = theme.camera.overviewPaddingPx;
-    const controls = 56; // keep the floor clear of the button column on the right
-    map.fitBounds(boundsOf(pts), {
-      padding: { top: padTop + p, bottom: padBottom + p, left: p, right: p + controls },
-      bearing: 0,
-      pitch: threeD ? theme.camera.threeDPitchDeg : 0,
-      animate: false,
-    });
+    if (keyboardOpen()) placeAgain.current = 'fit';
+    const pts = floorPoints();
+    if (pts.length) map.jumpTo(cameraFor(map, pts));
   };
 
   /** Where "you are" is: on the route, or the spot you scanned. */
@@ -444,14 +462,45 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(props, ref) {
   };
 
   // 4b. No route and no position yet (start screen, shared link), or looking at another floor than
-  // yours: show the whole floor above the sheet.
+  // yours: show the whole floor above the sheet. Only then: a keyboard, a turned phone, browser bars or a
+  // sheet that grows never move the camera (MapLibre resizes itself and keeps centre, zoom, bearing and pitch).
+  const { floorId } = props.scene;
   useEffect(() => {
-    if ((props.track || props.here) && youFloor() === props.scene.floorId) return;
-    whenReady((map) => {
+    const wanted = !((props.track || props.here) && youFloor() === floorId);
+    // Next frame: by then a new screen's sheet and buttons have been measured.
+    const frame = requestAnimationFrame(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      limitZoomOut(map);
+      if (!wanted) return;
       if (propsRef.current.track || propsRef.current.here) setFollowing(false);
       fitFloor(map);
     });
-  }, [props.track, props.here, props.padBottom, props.padTop, props.scene]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => cancelAnimationFrame(frame);
+  }, [props.track, props.here, props.destRoomId, floorId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 4c. A room picked with the keyboard still open put the new view on a short screen: once the keyboard is
+  // gone, place that same view again on the whole one. A view from before the keyboard is left alone.
+  useEffect(() => {
+    let timer = 0;
+    const stop = subscribeKeyboard(() => {
+      window.clearTimeout(timer);
+      if (keyboardOpen() || !placeAgain.current) return;
+      timer = window.setTimeout(() => {
+        const map = mapRef.current;
+        const what = placeAgain.current;
+        placeAgain.current = null;
+        if (!map) return;
+        limitZoomOut(map);
+        if (what === 'fit') fitFloor(map);
+        else if (following.current) easeToFollow(false);
+      }, KEYBOARD_SETTLE_MS);
+    });
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 5. Every frame.
   useEffect(() => {

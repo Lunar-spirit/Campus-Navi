@@ -8,6 +8,26 @@ body {
   overscroll-behavior: none;
 }
 
+/* The app is the visible screen; while a keyboard covers the page, data/keyboard.ts says how much is left. */
+.app-screen {
+  position: absolute; /* not fixed: that would make a layer of its own, under the AR camera picture */
+  left: 0;
+  right: 0;
+  top: var(--app-top, 0px);
+  height: var(--app-height, 100dvh);
+}
+/* Bottom sheets: a share of that; with the keyboard open a form may use nearly all of it. */
+.sheet-tall {
+  max-height: calc(var(--app-height, 100dvh) * 0.72);
+}
+.sheet-low {
+  max-height: calc(var(--app-height, 100dvh) * 0.6);
+}
+[data-keyboard] .sheet-tall,
+[data-keyboard] .sheet-low {
+  max-height: calc(var(--app-height, 100dvh) * 0.95);
+}
+
 /* Large text (display settings): every rem grows with the theme's text scale... */
 html {
   font-size: calc(100% * var(--text-scale, 1));
@@ -183,4 +203,9 @@ html.theme-switching *::after {
 /* The marker is on another floor than the one being shown. */
 .nav-marker.nav-marker--elsewhere {
   display: none;
+}
+
+/* While searching, the map buttons step aside for the results. */
+.app-screen:has([data-search-sheet='expanded']) .map-chrome {
+  visibility: hidden;
 }

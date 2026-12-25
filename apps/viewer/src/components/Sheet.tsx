@@ -1,12 +1,13 @@
 // Sheet.tsx — the bottom sheet frame every screen uses (the map measures its height).
 import { forwardRef, type ReactNode } from 'react';
 
-const Sheet = forwardRef<HTMLElement, { children: ReactNode; label: string; tall?: boolean }>(function Sheet({ children, label, tall }, ref) {
+const Sheet = forwardRef<HTMLElement, { children: ReactNode; label: string; tall?: boolean; search?: 'collapsed' | 'expanded' }>(function Sheet({ children, label, tall, search }, ref) {
   return (
     <section
       ref={ref}
       aria-label={label}
-      className={`absolute inset-x-0 bottom-0 z-[1000] flex flex-col rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)] ${tall ? 'max-h-[72dvh]' : 'max-h-[60dvh]'}`}
+      data-search-sheet={search}
+      className={`absolute inset-x-0 bottom-0 z-[1000] flex flex-col overflow-y-auto overscroll-contain rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 text-[var(--ui-text)] shadow-[var(--ui-shadow)] ${search === 'expanded' ? 'top-16' : tall ? 'sheet-tall' : 'sheet-low'}`}
     >
       <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-[var(--ui-border)]" aria-hidden />
       {children}

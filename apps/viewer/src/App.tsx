@@ -61,6 +61,7 @@ import { loadArView, startArSession, type XRSessionLike } from './nav/ar';
 import { navigate, pathFor, useScreen } from './router';
 import { logEvent } from './data/events';
 import { RepeatFilter } from '@campus-nav/core';
+import { keyboardOpen, subscribeKeyboard } from './data/keyboard';
 import DisplaySettings, { DisplayIcon } from './components/DisplaySettings';
 import { ExitsScreen, TourScreen, ToursScreen } from './screens/Extras';
 import { getDisplay, setDisplay, subscribeDisplay } from './data/display';
@@ -548,9 +549,18 @@ function Viewer() {
   useLayoutEffect(() => {
     const el = sheetRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setSheetHeight(el.getBoundingClientRect().height));
+    // The sheet's normal height only: never the one it has while searching or with the keyboard open.
+    const measure = () => {
+      if (el.dataset.searchSheet !== 'expanded' && !keyboardOpen()) setSheetHeight(el.getBoundingClientRect().height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    const stop = subscribeKeyboard(measure);
+    return () => {
+      observer.disconnect();
+      stop();
+    };
   }, [sheetKey]);
 
   // Instruction card: update React only when a shown value changes; progress bar every frame.
@@ -902,7 +912,7 @@ function Viewer() {
   }
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
+    <main className="app-screen overflow-hidden bg-[var(--map-background)] font-[family-name:var(--ui-font)]">
       <Suspense fallback={<div className="absolute inset-0 grid place-items-center text-sm text-[var(--ui-muted)]">Loading map…</div>}>
         <MapView
           ref={mapRef}
