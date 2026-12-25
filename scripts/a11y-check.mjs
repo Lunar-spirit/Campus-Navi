@@ -6,7 +6,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { checklist, serve, stopServers } from './servers.mjs';
+import { browserArgs, checklist, serve, stopServers } from './servers.mjs';
 
 const PORT = 5191;
 const BASE = `http://127.0.0.1:${PORT}/`;
@@ -52,7 +52,7 @@ async function arrive(page) {
   }
 }
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: browserArgs });
 let serious = 0;
 const report = [];
 try {

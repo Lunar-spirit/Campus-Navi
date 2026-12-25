@@ -44,3 +44,6 @@ export function checklist() {
     },
   };
 }
+
+/** How the check's browser draws: in software (the same everywhere), or with GPU=1 on the graphics card (much faster on Windows). */
+export const browserArgs = process.env.GPU ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];

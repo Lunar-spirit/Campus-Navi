@@ -1,7 +1,7 @@
 // DisplaySettings.tsx — "Display & accessibility": the look (a grid of the looks this campus offers, with
 // thumbnails), high contrast, text size, reduced motion and voice guidance, kept on this phone. The campus
 // decides (Studio → Design → Viewer display options) whether the theme grid, high contrast, text size and
-// reduce motion show; voice guidance and "Raise for camera" always do. A modal dialog: focus moves in,
+// reduce motion show; voice guidance and "Tilt-down mini map" always do. A modal dialog: focus moves in,
 // Escape or Done closes it.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { AUTO_THEME, followPhonePair, offeredThemes, themeThumbnailUrl, viewerLook } from '@campus-nav/core';
@@ -176,7 +176,8 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
             </div>
           </fieldset>
         )}
-        {toggleRow('Raise for camera', 'Camera guide: hold the phone up to see the path through the camera, lower it to see the map.', d.raiseToView, (on) => setDisplay({ raiseToView: on }), 'raise')}
+        {toggleRow('Tilt-down mini map', 'Camera guide and AR: point the phone at the floor to see a mini map, raise it for the path.', d.tiltMap, (on) => setDisplay({ tiltMap: on }), 'tilt-map')}
+        {d.tiltMap && 'vibrate' in navigator && toggleRow('Vibrate with the mini map', 'A light tap when the mini map appears.', d.tiltVibrate, (on) => setDisplay({ tiltVibrate: on }), 'tilt-vibrate')}
         <button type="button" className={`${primaryButton} mt-3 w-full`} onClick={onClose}>
           Done
         </button>

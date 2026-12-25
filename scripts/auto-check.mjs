@@ -3,12 +3,13 @@
 // door, with a halo); a wrong turn warns and offers a scan; a floor change waits for its tap; refusing
 // motion access (iPhone) and a phone without sensors fall back to Steps; sensors are off outside Auto.
 import { chromium } from 'playwright';
+import { browserArgs } from './servers.mjs';
 
 const VIEWER = process.env.VIEWER_URL ?? 'http://localhost:5180/';
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail: String(detail).slice(0, 300) });
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: browserArgs });
 const errors = [];
 
 async function phone({ mode = 'auto', denyMotion = false, noPermissionApi = false } = {}) {

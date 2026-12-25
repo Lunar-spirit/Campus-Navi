@@ -1,8 +1,8 @@
 // Camera guide check (starts its own viewer on 5195 with the sample map, unless VIEWER_URL is set).
 // A pretend rear camera (a canvas stream that can show sticker a3f9's code) and pretend orientation /
 // motion sensors prove: the path and arrows stay down the corridor while the phone turns; a sticker in
-// the picture corrects the position with no Scan tap; lowering the phone shows the map and stops the
-// camera (so does hiding the page); walking onto a floor where the Camera guide is off switches to the
+// the picture corrects the position with no Scan tap; the Map button shows the full map and stops the
+// camera (so does hiding the page; pointing the phone down is check:tiltmap); walking onto a floor where the Camera guide is off switches to the
 // map with a note, and the Camera button shows only where it is on; /dev/info lists the settings. With
 // the pretend WebXR phone (xr-mock.js): a sticker read during AR re-anchors it, and losing tracking hands
 // over to the Camera guide and back on the same step. Screenshots: screenshots/camera-*.png.
@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { checklist, serve, stopServers } from './servers.mjs';
+import { browserArgs, checklist, serve, stopServers } from './servers.mjs';
 
 const PORT = 5195;
 const VIEWER = process.env.VIEWER_URL ?? `http://127.0.0.1:${PORT}/`;
@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const diff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 
 if (!process.env.VIEWER_URL) await serve('viewer', PORT, { VITE_CAMPUS_ID: '', VITE_MAPS_URL: '/maps/' });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: browserArgs });
 
 // Sticker a3f9's code, as printed (the link the sticker carries).
 const qr = QRCode.create('https://campus.example/q/a3f9', { errorCorrectionLevel: 'M' }).modules;
@@ -183,17 +183,17 @@ await section('Camera guide while turning', async () => {
   await shot(page, '4-sticker');
   await page.evaluate(() => (window.__cam.sticker = false));
 
-  // --- 3. Lower the phone: the map; raise it: the camera again ---
-  await page.evaluate(() => (window.__phone.beta = 15));
+  // --- 3. The Map button: the full 2D map; "Show camera": the camera again ---
+  await page.click('[data-testid="camera-show-map"]');
   await sleep(1200);
-  check('lowering the phone shows the 2D map', !(await guideOn(page)) && (await page.isVisible('.maplibregl-canvas')));
-  check('lowering the phone stops the camera', (await page.evaluate(() => window.__cam.live)) === 0);
+  check('the Map button shows the 2D map', !(await guideOn(page)) && (await page.isVisible('.maplibregl-canvas')));
+  check('…and stops the camera', (await page.evaluate(() => window.__cam.live)) === 0);
   check('looking around while standing is not a wrong turn', (await page.locator('[role="alert"]').count()) === 0);
-  check('the map says to hold the phone up for the camera', /Hold the phone up/.test(await page.locator('[data-testid="camera-controls"]').innerText()));
-  await shot(page, '5-lowered');
-  await page.evaluate(() => (window.__phone.beta = 65));
+  check('the map says how to get the mini map', /Point the phone at the floor/.test(await page.locator('[data-testid="camera-controls"]').innerText()));
+  await shot(page, '5-full-map');
+  await page.click('[data-testid="camera-show"]');
   await page.waitForSelector('[data-testid="camera-guide"][data-status="on"]', { timeout: 5000 });
-  check('raising it again shows the camera', (await page.evaluate(() => window.__cam.live)) === 1);
+  check('“Show camera” goes back', (await page.evaluate(() => window.__cam.live)) === 1);
   // Page hidden (other app, screen off): the camera stops; back: it starts again.
   const setVis = (v) =>
     page.evaluate((v) => {

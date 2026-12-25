@@ -360,8 +360,31 @@ the pair by the phone's light/dark setting when it is set. A phone asking for mo
 high-contrast look until the visitor picks one, whatever is ticked (a phone setting, like dark mode). A saved display
 choice whose option is hidden is not applied but stays on the phone (other campuses, a later map); the note is said once
 per campus (`campus-nav:display` `noted`); nothing is forgotten or noted before the map to show has loaded. Voice
-guidance (also on the route screen) and "Raise for camera" are not campus options: they stay in the section and keep
+guidance (also on the route screen) and "Raise for camera" (since step 15 "Tilt-down mini map") are not campus options: they stay in the section and keep
 their saved values when it is hidden. The phone's own text size works because the root font size is a percentage of
 the browser's. "Keep campus brand" carries the accent colour and typeface: the app has no logo. No new migration: the
 step 14 trigger guards the whole `project.viewerThemes` object, so the new switches are owner / publisher only and in
 the change history too.
+
+## 15. Tilt-down mini map (AR and Camera guide)
+
+**Goal:** the corner mini map goes; pointing the phone at the floor brings up a large round map that unfolds from the floor,
+raising the phone brings the path back. A "next turn" pill and an edge arrow stay on the camera picture.
+
+**Check:** `npm run check:tiltmap` (own viewer 5184: pill, 300 ms wait, 400 ms unfold and its reverse, no flicker, turning and
+walking under the map, vibration, reduced motion, switched off, Map button; the same on a pretend AR phone, also when
+tracking is lost; `tiltmap-check-*.png`) and `npm run screenshots:tiltmap [look… | all]` (`tiltmap-<look>.png`, frames of the
+unfold `tiltmap-unfold-*.png`). `GPU=1` runs both on the computer's graphics card (much faster).
+
+**Built / decided:** all values are the theme's `tiltMap` section (Design Studio → *Tilt-down mini map*): size (78% of the
+width), colours, glow, blur, times, and the thresholds (more than 60° below the horizon for 300 ms shows it, above 45° hides
+it after 80 ms). Its colours are links into the look by default (`theme:ui.primary`…), so every built-in, campus and custom
+look styles it without extra work. You sit at 62% of the card's height with 18 m to its top edge. The destination, or the
+stairs / entrance the route leaves the floor by, shows as a pin or as a mark at the rim with its distance. The edge arrow
+points to the path when it is out of view (over 32°), else, fainter and with a pin, to the destination when it is over 60° to
+the side or behind. AR takes tilt and facing from the camera pose and draws on the session's frames; the map never shows
+while lining up at a sticker (that also points at the floor); if tracking is lost with the map up, the Camera guide takes
+over with the map still up. In AR the browser can't blur the camera picture (the phone draws it), so it is only dimmed. The
+AR "Map" button leaves AR for the full map on the same step (a full 2D map can't run inside an AR session). "Raise for
+camera" is replaced by "Tilt-down mini map" (and "Vibrate with the mini map") in Display & accessibility; iPhones don't
+vibrate from web pages. The map redraws only when something changed.

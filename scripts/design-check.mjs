@@ -3,6 +3,7 @@
 // readability warnings + "Fix for me", custom room kinds, undo/redo, autosave, theme files, and the
 // chosen look showing in the phone app after "Send to the phone app".
 import { chromium } from 'playwright';
+import { browserArgs } from './servers.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const STUDIO = process.env.STUDIO_URL ?? 'http://localhost:5174/';
@@ -16,7 +17,7 @@ mkdirSync('screenshots', { recursive: true });
 const savedMaps = existsSync(MAPS) ? Object.fromEntries(readdirSync(MAPS).map((f) => [f, readFileSync(`${MAPS}/${f}`)])) : null;
 rmSync(MAPS, { recursive: true, force: true });
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: browserArgs });
 // Tall enough that the phone frame is shown at 100 %, so iframe screenshots are true 375 × 812.
 const context = await browser.newContext({ viewport: { width: 1500, height: 1080 }, acceptDownloads: true });
 await context.addInitScript(() => {
@@ -71,7 +72,8 @@ for (const { path, kind } of controls) {
   const before = at(await studioTheme(), path) ?? at(await viewerTheme(), path);
   let expected;
   if (kind === 'color') {
-    expected = before === '#13579b' ? '#2468ac' : '#13579b';
+    // A linked colour ("theme:…") shows its source, which this loop has already set to the first colour: type another.
+    expected = before === '#13579b' || String(before).startsWith('theme:') ? '#2468ac' : '#13579b';
     await wrap.locator('input[aria-label$="(text)"]').fill(expected);
   } else if (kind === 'number') {
     const n = Number(before);

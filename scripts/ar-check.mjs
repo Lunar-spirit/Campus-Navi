@@ -5,6 +5,7 @@
 // pauses there and lines up again at a sticker upstairs; /survey marks points. Phones without
 // immersive-ar never see the AR button, and the service worker never keeps the AR files.
 import { chromium } from 'playwright';
+import { browserArgs } from './servers.mjs';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,7 @@ mkdirSync(OUT, { recursive: true });
 const results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail: String(detail).slice(0, 300) });
 const errors = [];
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: browserArgs });
 
 async function phone({ xr = true, supported = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });

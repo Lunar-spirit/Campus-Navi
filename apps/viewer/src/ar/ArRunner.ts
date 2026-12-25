@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import {
   arDecorBoxes,
   arWallBoxes,
+  cameraTiltAndFacing,
   mapBearingToXr,
   mapToXr,
   xrBearingDeg,
@@ -26,6 +27,8 @@ import {
 export interface ArPose {
   at: { x: number; y: number; z: number }; // phone position in AR space
   forward: XrFloorPoint; // where the camera looks, flattened onto the floor (unit length)
+  facing: XrFloorPoint; // the same, but steady when the phone looks at the floor (its top edge)
+  pitchDeg: number; // degrees below the horizon
   emulated: boolean; // the browser only guessed the position (tracking poor)
 }
 
@@ -46,6 +49,8 @@ export interface ArQrSighting {
 type BarcodeDetectorLike = { detect(source: ImageData): Promise<Array<{ rawValue: string; cornerPoints: Array<{ x: number; y: number }> }>> };
 
 const QR_EVERY_S = 0.8;
+const STOP_RING_OPACITY = 0.85;
+const PATH_SINK_M = 0.35; // the path sinks this deep into the floor as the mini map unfolds
 
 export class ArRunner {
   onFrame: (frame: ArFrame) => void = () => {};
@@ -65,6 +70,8 @@ export class ArRunner {
   private alignment: ArAlignment | null = null;
   private items: ArSceneItems | null = null;
   private arrowsShown = true;
+  private path = 1; // 1 = the path is there, 0 = gone (the tilt-down mini map is up)
+  private readonly path3d = new THREE.Group(); // everything that sinks into the floor with it
   private readonly arrowBase: Array<{ fade: number; index: number }> = [];
   private qrBusy = false;
   private qrLast = -Infinity;
@@ -100,7 +107,7 @@ export class ArRunner {
       m.visible = false;
       m.renderOrder = 1;
       this.arrows.push(m);
-      this.scene.add(m);
+      this.path3d.add(m);
     }
     // Turn markers: a ring on the floor with a bigger arrow pointing the new way.
     for (let i = 0; i < 4; i++) {
@@ -111,7 +118,7 @@ export class ArRunner {
       g.visible = false;
       g.renderOrder = 1;
       this.turns.push(g);
-      this.scene.add(g);
+      this.path3d.add(g);
     }
     // Destination pin floating above a ring on the floor.
     this.pin = new THREE.Group();
@@ -126,11 +133,12 @@ export class ArRunner {
     this.pin.add(lift);
     this.pin.add(new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ar.destinationColor, transparent: true, opacity: 0.8, depthWrite: false })));
     this.pin.visible = false;
-    this.scene.add(this.pin);
+    this.path3d.add(this.pin);
     // Floor change (stairs, lift, entrance): a ring where to go.
-    this.stopRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ar.turnColor, transparent: true, opacity: 0.85, depthWrite: false }));
+    this.stopRing = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ar.turnColor, transparent: true, opacity: STOP_RING_OPACITY, depthWrite: false }));
     this.stopRing.visible = false;
-    this.scene.add(this.stopRing);
+    this.path3d.add(this.stopRing);
+    this.scene.add(this.path3d);
     this.scene.add(this.marks);
 
     const Detector = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => BarcodeDetectorLike }).BarcodeDetector;
@@ -201,6 +209,27 @@ export class ArRunner {
     this.place();
   }
 
+  /** The tilt-down mini map unfolds: the path sinks (0…1) into the floor and fades (1 → 0). */
+  setPath(path: number, sink: number): void {
+    this.path = path;
+    this.path3d.visible = path > 0;
+    this.path3d.position.y = -PATH_SINK_M * sink;
+    this.pin.scale.setScalar(Math.max(0.001, path));
+    for (const g of this.turns) for (const m of g.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = this.theme.ar.arrowOpacity * path;
+    (this.stopRing.material as THREE.MeshBasicMaterial).opacity = STOP_RING_OPACITY * path;
+    this.fadeArrows(null);
+  }
+
+  private fadeArrows(timeS: number | null): void {
+    const ar = this.theme.ar;
+    this.arrows.forEach((m, i) => {
+      const base = this.arrowBase[i];
+      if (!m.visible || !base) return;
+      const wave = timeS === null ? 1 : 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(2 * Math.PI * (ar.pulseSpeed * timeS - i * 0.12)));
+      (m.material as THREE.MeshBasicMaterial).opacity = ar.arrowOpacity * base.fade * wave * this.path;
+    });
+  }
+
   showReticle(on: boolean): void {
     this.reticle.userData.wanted = on;
     if (!on) this.reticle.visible = false;
@@ -247,7 +276,7 @@ export class ArRunner {
       m.position.set(c.x, al.floorY + lift, c.z);
       m.rotation.set(0, yawRadiansForXrBearing(mapBearingToXr(al, a.headingDeg)), 0);
       this.arrowBase[i] = { fade: a.fade, index: Math.round(Math.hypot(a.x, a.y) * 10) };
-      (m.material as THREE.MeshBasicMaterial).opacity = this.theme.ar.arrowOpacity * a.fade;
+      (m.material as THREE.MeshBasicMaterial).opacity = this.theme.ar.arrowOpacity * a.fade * this.path;
     });
     this.turns.forEach((g, i) => {
       const t = show ? items!.turns[i] : undefined;
@@ -281,8 +310,9 @@ export class ArRunner {
       const p = viewerPose.transform.position;
       const q = viewerPose.transform.orientation;
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
       const len = Math.hypot(f.x, f.z) || 1;
-      pose = { at: { x: p.x, y: p.y, z: p.z }, forward: { x: f.x / len, z: f.z / len }, emulated: viewerPose.emulatedPosition };
+      pose = { at: { x: p.x, y: p.y, z: p.z }, forward: { x: f.x / len, z: f.z / len }, ...cameraTiltAndFacing(f, up), emulated: viewerPose.emulatedPosition };
     }
     let floorHit: ArFrame['floorHit'] = null;
     if (this.hitSource && space) {
@@ -295,12 +325,7 @@ export class ArRunner {
     // Gentle motion: arrows ripple forward, the pin bobs (both still with "reduce motion").
     const ar = this.theme.ar;
     if (!this.reducedMotion && ar.pulseSpeed > 0) {
-      this.arrows.forEach((m, i) => {
-        const base = this.arrowBase[i];
-        if (!m.visible || !base) return;
-        const wave = 0.5 + 0.5 * Math.sin(2 * Math.PI * (ar.pulseSpeed * timeS - i * 0.12));
-        (m.material as THREE.MeshBasicMaterial).opacity = ar.arrowOpacity * base.fade * (0.6 + 0.4 * wave);
-      });
+      this.fadeArrows(timeS);
       const lift = this.pin.getObjectByName('lift');
       if (lift) lift.position.y = ar.destinationHeightM + 0.08 * Math.sin(timeS * 2);
     } else {

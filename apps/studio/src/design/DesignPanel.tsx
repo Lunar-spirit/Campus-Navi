@@ -7,6 +7,7 @@ import {
   fixAllReadability,
   getThemeValue,
   readThemeFile,
+  resolveDecorColor,
   setThemeValue,
   themeGroups,
   themePresets,
@@ -157,7 +158,7 @@ export default function DesignPanel({ theme, usedTypes, usedDecor, onChange, onS
                   <span className="text-xs font-medium text-slate-700" title={f.path}>
                     {f.label}
                   </span>
-                  <FieldInput control={f.control} label={f.label} value={getThemeValue(theme, f.path)} onChange={(v) => onChange(setThemeValue(theme, f.path, v), `field:${f.path}`)} />
+                  <FieldInput control={f.control} label={f.label} value={f.control.kind === 'color' ? resolveDecorColor(theme, String(getThemeValue(theme, f.path)), '#000000') : getThemeValue(theme, f.path)} onChange={(v) => onChange(setThemeValue(theme, f.path, v), `field:${f.path}`)} />
                   {f.help && <span className="text-xs text-slate-500">{f.help}</span>}
                 </div>
               ))}

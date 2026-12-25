@@ -80,9 +80,11 @@ served by the check, fake clock: closure detour and expiry, exam / event days, a
 display settings; `extras-*.png`). `npm run check:visitors` (own Studio 5193 / viewer 5194: Closure and Exit tools, Visitors tab, sent to the phone,
 detour there; `visitors-*.png`).
 `npm run check:camera` (own viewer 5195: pretend rear camera showing sticker a3f9's code + pretend sensors: arrows stay down the corridor while
-turning, a sticker in view corrects the position, lowering shows the map and stops the camera, a floor with the Camera guide off switches to the map;
+turning, a sticker in view corrects the position, the Map button shows the map and stops the camera, a floor with the Camera guide off switches to the map;
 pretend WebXR phone: a sticker read re-anchors AR, lost tracking → Camera guide and back; then its own Studio 5196 / viewer 5197: switches per floor,
 sent, the button only there; `camera-*.png`).
+`npm run check:tiltmap` (own viewer 5184: tilt-down mini map in Camera guide and pretend AR; `GPU=1` = graphics card; `tiltmap-check-*.png`), `npm run
+screenshots:tiltmap [look… | all]` (5185, `tiltmap-*.png`).
 `npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed with no high contrast (note, not a block) + default + a custom look in the Studio, sent;
 on the phone exactly those, picking restyles at once and stays, fallback notes once, phone dark / light / more contrast; theme choice off → only the other
 options; section hidden → no entry, phone dark mode and text size still apply; /dev/info; `themes-*.png`). `npm run screenshots:themes`
@@ -183,11 +185,15 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   upstairs; drift goes to localStorage `campus-nav:ar-drift`. Desktop testing: Immersive Web Emulator (`docs/AR.md`).
 - Guidance modes (step 13): `campus.json` `guidance` (AR / Camera guide per campus, building, floor; missing = off), pure in
   `packages/core/src/guidance/` (settings + readiness, camera projection `cameraGuideFrame`, sticker pose from its corners and AR re-anchoring,
-  corridor snapping, straight-walk, raise / lower, look-up, stairs ahead, small map). Studio: Campus tab → Guidance modes (`GuidancePanel.tsx`,
+  corridor snapping, straight-walk, look-up, stairs ahead, tilt-down mini map `tiltMap.ts`). Studio: Campus tab → Guidance modes (`GuidancePanel.tsx`,
   `editor/guidanceOps.ts`); only owners / publishers (trigger `guard_guidance`, logged as `guidance` in the history). Viewer: nav mode `camera`
   (`src/camera/`, lazy, `assets/camera/`, not precached: rear camera only while shown and visible, QR by `BarcodeDetector` or jsQR in a worker,
-  frames never leave the phone), moved by the Auto tracker and turned by the Facing heading; `usePhoneTilt` raise / lower; a floor with the mode off
+  frames never leave the phone), moved by the Auto tracker and turned by the Facing heading; a floor with the mode off
   → Auto + note. AR (`ArExperience`): a read sticker re-anchors it (`reanchorFromSticker`), lost tracking 2 s → Camera guide overlay, back on the same step.
+- Tilt-down mini map (step 15; AR and Camera guide, no corner map): `TiltMapDetector` (hysteresis), `unfoldFrame` (animation as numbers), view and marks,
+  `nextTurnPill`, `edgePointer` are pure in `guidance/tiltMap.ts`; `src/camera/TiltMap.tsx` runs one 0 → 1 number and reports it so the path sinks in step
+  (`--path` / `--sink`, AR `ArRunner.setPath`), `tiltMapPaint.ts` draws on a 2D canvas. Values and thresholds: theme `tiltMap` (colours may be `theme:` links,
+  read with `tiltMapLook`). Position and sensors never stop under it. Visitor switches `tiltMap`, `tiltVibrate` in `campus-nav:display`.
 - Respect `prefers-reduced-motion`.
 - Camera modes: Facing (default; map turns with the phone: sticker anchor + gyro + corridor
   alignment, compass only a hint; falls back to Route-up), North-up, Route-up, Free. Sensors run

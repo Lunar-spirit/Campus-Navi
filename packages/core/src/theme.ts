@@ -178,10 +178,46 @@ export const ThemeSchema = z.object({
     aheadM: z.number().min(3).max(40), // how far ahead the band runs
     turnColor: Colour, // the arrow at the next corner, and the turn hint at the screen edge
     destinationColor: Colour, // the ring at the destination
-    minimapSizePx: Px, // the small map in the corner
-    minimapRadiusM: z.number().min(5).max(80), // meters shown from the centre to the edge
     lookUpAfterS: z.number().min(5), // walking with the camera this long → "look up" reminder
     stairsWarnM: z.number().min(2).max(40), // "Stairs ahead" this far before a floor change
+  }),
+  // The mini map that comes up when the phone points at the floor (AR and Camera guide). Rooms, labels, walls,
+  // the marker and the destination come from their own sections; colours here may be links ("theme:ui.primary").
+  tiltMap: z.object({
+    sizeShare: z.number().min(0.4).max(0.95), // card width, as a share of the screen's
+    radiusM: z.number().min(5).max(80), // meters from you to the top of the card
+    markerY: z.number().min(0.4).max(0.85), // your height on the card (0 top, 1 bottom)
+    background: Colour, // the frosted glass
+    backgroundOpacity: Fraction,
+    roomOpacity: Fraction, // floor, rooms and decoration on the glass
+    borderColor: Colour,
+    borderWidthPx: Px,
+    glowColor: Colour, // the soft light round the card
+    glowPx: Px,
+    glowOpacity: Fraction,
+    routeColor: Colour, // the way ahead
+    routeCasingColor: Colour,
+    routeWidthPx: Px,
+    doneOpacity: Fraction, // the part already walked
+    turnColor: Colour, // the next corner and its distance
+    dotSizePx: Px, // you
+    coneSizePx: Px, // the way you face
+    pillBackground: Colour, // the "Turn right in 6 m" pill (camera view, and under the map)
+    pillText: Colour,
+    pillIconBackground: Colour,
+    pillIcon: Colour,
+    dimColor: Colour, // over the camera picture while the map shows
+    dimOpacity: Fraction,
+    blurPx: Px, // frosted camera picture (AR: the phone draws the picture itself, so it is only dimmed)
+    showBelowDeg: z.number().min(30).max(85), // the camera points further below the horizon than this…
+    holdMs: z.number().min(0).max(2000), // …for this long → the map
+    hideAboveDeg: z.number().min(10).max(80), // higher than this → the path again
+    unfoldFromDeg: z.number().min(0).max(89), // how flat the card lies when it starts to rise
+    unfoldMs: z.number().min(0).max(3000),
+    fadeMs: z.number().min(0).max(3000), // with "Reduce motion": only this quick fade
+    routeDrawMs: z.number().min(0).max(5000), // the route line draws itself forward
+    pulseMs: z.number().min(0).max(5000), // one soft pulse of the marker
+    vibrateMs: z.number().min(0).max(100), // a light tap when the map appears (0 = none)
   }),
   extras: z.object({
     closureColor: Colour, // closed corridors and areas on the map
@@ -370,10 +406,44 @@ export const defaultTheme: Theme = {
     aheadM: 14,
     turnColor: '#f59e0b',
     destinationColor: '#ef4444',
-    minimapSizePx: 112,
-    minimapRadiusM: 18,
     lookUpAfterS: 30,
     stairsWarnM: 10,
+  },
+  tiltMap: {
+    sizeShare: 0.78,
+    radiusM: 18,
+    markerY: 0.62,
+    background: 'theme:map.background',
+    backgroundOpacity: 0.72,
+    roomOpacity: 0.94,
+    borderColor: 'theme:ui.sheet',
+    borderWidthPx: 2,
+    glowColor: 'theme:ui.primary',
+    glowPx: 34,
+    glowOpacity: 0.6,
+    routeColor: 'theme:route.stepColor',
+    routeCasingColor: 'theme:route.casingColor',
+    routeWidthPx: 7,
+    doneOpacity: 0.35,
+    turnColor: 'theme:cameraGuide.turnColor',
+    dotSizePx: 18,
+    coneSizePx: 62,
+    pillBackground: 'theme:ui.sheet',
+    pillText: 'theme:ui.text',
+    pillIconBackground: 'theme:ui.primary',
+    pillIcon: 'theme:ui.primaryText',
+    dimColor: '#0b1020',
+    dimOpacity: 0.42,
+    blurPx: 14,
+    showBelowDeg: 60,
+    holdMs: 300,
+    hideAboveDeg: 45,
+    unfoldFromDeg: 78,
+    unfoldMs: 400,
+    fadeMs: 140,
+    routeDrawMs: 550,
+    pulseMs: 900,
+    vibrateMs: 15,
   },
   extras: {
     closureColor: '#dc2626',

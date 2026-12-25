@@ -17,6 +17,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArFollower,
   ArTrackingGate,
+  TiltMapDetector,
+  edgePointer,
+  nextTurnPill,
   alignToSticker,
   alignmentDrift,
   applyMatrix,
@@ -37,14 +40,13 @@ import {
   xrBearingDeg,
   xrBearingToMap,
   stepAtDistance,
-  distanceToStepEnd,
-  upcomingText,
   xrToMap,
   mapToXr,
   mapBearingToXr,
   type ArAlignment,
   type ArDrift,
   type Campus,
+  type EdgePointer,
   type Point,
   type QrRecord,
   type RouteTrack,
@@ -53,6 +55,8 @@ import {
 } from '@campus-nav/core';
 import { ArRunner, type ArFrame, type ArPose, type ArQrSighting } from './ArRunner';
 import { arrivedAtText } from '../components/NavSheet';
+import TiltMap from '../camera/TiltMap';
+import { EdgeArrow, TurnPill } from '../camera/TurnPill';
 import { logArDrift, type XRSessionLike } from '../nav/ar';
 import type { NavEngine } from '../nav/useNavEngine';
 import { stickerIdFromScan } from '../router';
@@ -74,11 +78,13 @@ interface Props {
   reducedMotion: boolean;
   anchor: QrRecord; // the sticker you're standing at
   nav?: { track: RouteTrack; engine: NavEngine };
+  destinationName?: string;
+  tiltMap?: boolean; // pointing the phone at the floor shows the mini map
   survey?: { onDone: (result: SurveyResult) => void };
   onScan: () => void; // leave AR and scan a sticker
   arAllowedOn?: (floorId: string) => boolean; // AR turned on for this floor (guidance settings)
   onArUnavailable?: () => void; // the route reached a floor where AR is off
-  onTrackingLost?: (lost: boolean, headingDeg: number | null) => void; // hand over to the Camera guide and back
+  onTrackingLost?: (lost: boolean, headingDeg: number | null, withMap: boolean) => void; // hand over to the Camera guide and back
 }
 
 interface Ui {
@@ -88,6 +94,8 @@ interface Ui {
   tracking: boolean;
   lost: boolean;
   offRoute: boolean;
+  mapShown: boolean; // the tilt-down mini map
+  pointer: EdgePointer | null; // the arrow at the screen's edge
   distance: number;
   marks: number;
   note: string | null;
@@ -100,10 +108,23 @@ const ARRIVED_WITHIN_M = 1.5;
 const UI_EVERY_S = 0.2;
 const LOST_AFTER_S = 2; // tracking this long without a steady floor → Camera guide until it's back
 
-export default function ArExperience({ session, campus, theme, reducedMotion, anchor, nav, survey, onScan, arAllowedOn, onArUnavailable, onTrackingLost }: Props) {
-  const [ui, setUi] = useState<Ui>({ phase: 'starting', sticker: anchor, hasFloor: false, tracking: false, lost: false, offRoute: false, distance: nav?.engine.state.distance ?? 0, marks: 0, note: null, error: null });
+export default function ArExperience({ session, campus, theme, reducedMotion, anchor, nav, destinationName = '', tiltMap = false, survey, onScan, arAllowedOn, onArUnavailable, onTrackingLost }: Props) {
+  const [ui, setUi] = useState<Ui>({ phase: 'starting', sticker: anchor, hasFloor: false, tracking: false, lost: false, offRoute: false, mapShown: false, pointer: null, distance: nav?.engine.state.distance ?? 0, marks: 0, note: null, error: null });
   const [label, setLabel] = useState('');
   const runnerRef = useRef<ArRunner | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const ticks = useRef(new Set<(nowMs: number) => void>()); // the mini map draws on the AR session's frames
+  const frames = useMemo(
+    () => (tick: (nowMs: number) => void) => {
+      ticks.current.add(tick);
+      return () => void ticks.current.delete(tick);
+    },
+    [],
+  );
+  const detector = useRef<TiltMapDetector | null>(null);
+  useEffect(() => {
+    detector.current = tiltMap && nav ? new TiltMapDetector(theme.tiltMap, detector.current?.shown ?? false) : null;
+  }, [theme, tiltMap, !!nav]); // eslint-disable-line react-hooks/exhaustive-deps
   // Everything the per-frame code needs, without re-rendering React every frame.
   const live = useRef({
     phase: 'starting' as Phase,
@@ -136,9 +157,13 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
     [theme],
   );
 
+  /** The mini map only while following the route (lining up at a sticker also means pointing at the floor). */
+  const mapUp = () => !!detector.current?.shown && (live.current.phase === 'nav' || live.current.phase === 'arrived') && !live.current.lost;
+
   const sync = (patch: Partial<Ui> = {}) => {
     const s = live.current;
-    setUi((u) => ({ ...u, phase: s.phase, sticker: s.sticker, hasFloor: !!s.hit, tracking: s.gate.good, lost: s.lost, offRoute: s.offRoute, distance: s.follower?.distance ?? u.distance, marks: s.points.length, ...patch }));
+    const pointerFor = (last: EdgePointer | null) => (nav && s.follower && s.phase === 'nav' && s.headingDeg !== null && !s.lost ? edgePointer(nav.track, s.follower.distance, s.headingDeg, last) : null);
+    setUi((u) => ({ ...u, phase: s.phase, sticker: s.sticker, hasFloor: !!s.hit, tracking: s.gate.good, lost: s.lost, offRoute: s.offRoute, mapShown: mapUp(), pointer: pointerFor(u.pointer), distance: s.follower?.distance ?? u.distance, marks: s.points.length, ...patch }));
   };
 
   const setPhase = (phase: Phase, patch: Partial<Ui> = {}) => {
@@ -220,13 +245,14 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
     const s = live.current;
     s.hit = f.floorHit;
     s.pose = f.pose;
+    if (f.pose && detector.current?.update(f.timeS * 1000, f.pose.pitchDeg)) sync();
     const good = s.gate.update(f.timeS, f.pose ? { x: f.pose.at.x, z: f.pose.at.z } : null, f.pose?.emulated ?? true);
     if (good !== s.shown) {
       s.shown = good;
       runnerRef.current?.setArrowsShown(good);
     }
     const al = s.alignment;
-    if (al && f.pose && good) s.headingDeg = xrBearingToMap(al, xrBearingDeg({ x: f.pose.forward.x, z: f.pose.forward.z }));
+    if (al && f.pose && good) s.headingDeg = xrBearingToMap(al, xrBearingDeg(f.pose.facing));
     // Lost for a while while following the route → the Camera guide takes over; back on the same step.
     if (nav && s.follower && s.phase === 'nav') {
       if (good) {
@@ -235,14 +261,15 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
           s.lost = false;
           s.follower.setDistance(nav.engine.state.distance); // the Camera guide moved on meanwhile
           s.lastMap = null;
-          onTrackingLost?.(false, null);
+          onTrackingLost?.(false, null, false);
           sync({ note: 'AR found the floor again' });
         }
       } else {
         s.badSince ??= f.timeS;
         if (!s.lost && f.timeS - s.badSince >= LOST_AFTER_S) {
+          const withMap = mapUp();
           s.lost = true;
-          onTrackingLost?.(true, s.headingDeg);
+          onTrackingLost?.(true, s.headingDeg, withMap);
           sync();
         }
       }
@@ -267,6 +294,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
       s.lastUi = f.timeS;
       sync();
     }
+    for (const tick of ticks.current) tick(f.timeS * 1000);
   }
 
   /** Raw camera access only: the camera read a sticker's code — fine-tune from its printed size. */
@@ -363,7 +391,8 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
   const track = nav?.track;
   const stepIndex = track ? stepAtDistance(track, ui.distance) : 0;
   const step = track?.steps[stepIndex];
-  const toEnd = track ? distanceToStepEnd(track, ui.distance) : 0;
+  const pill = track ? nextTurnPill(track, ui.distance) : null;
+  const following = !!track && ui.phase === 'nav'; // the pill instead of the big card
   const card =
     ui.phase === 'tap-floor'
       ? {
@@ -385,7 +414,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
                   : ui.phase === 'starting'
                     ? { title: 'Starting the camera…', text: '' }
                     : step
-                      ? { title: step.text, text: upcomingText(step, toEnd) }
+                      ? { title: step.text, text: '' }
                       : { title: '', text: '' };
 
   const btn = 'min-h-12 rounded-full px-5 text-base font-semibold shadow-[var(--ui-shadow)]';
@@ -400,6 +429,7 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
       data-phase={ui.phase}
       // taps on our buttons must not also count as taps on the camera picture
       ref={(el) => {
+        rootRef.current = el;
         if (el && !el.dataset.xrselect) {
           el.dataset.xrselect = '1';
           el.addEventListener('beforexrselect', (e) => {
@@ -408,17 +438,47 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
         }
       }}
     >
-      <div className="pointer-events-auto rounded-[var(--ui-radius)] bg-[var(--ui-sheet)] p-4 text-[var(--ui-text)] shadow-[var(--ui-shadow)]" role="status" aria-live="polite">
+      {track && nav && (
+        <>
+          <EdgeArrow pointer={ui.pointer} theme={theme} />
+          <TiltMap
+            track={track}
+            engine={nav.engine}
+            campus={campus}
+            theme={theme}
+            heading={() => live.current.headingDeg}
+            shown={ui.mapShown}
+            cut={ui.lost}
+            reducedMotion={reducedMotion}
+            caption={ui.phase === 'arrived' ? 'You have arrived' : (pill?.text ?? '')}
+            destinationName={destinationName}
+            frames={frames}
+            onFrame={(path, sink) => {
+              runnerRef.current?.setPath(path, sink);
+              rootRef.current?.style.setProperty('--path', String(path));
+              rootRef.current?.style.setProperty('--sink', String(sink));
+            }}
+          />
+        </>
+      )}
+
+      {following && pill && !ui.lost && (
+        <div className="relative grid justify-items-center gap-2">
+          <TurnPill icon={pill.icon} text={pill.text} theme={theme} />
+          {ui.note && <p className="rounded-full bg-[var(--ui-success)] px-3 py-1.5 text-center text-xs font-semibold text-[var(--ui-primary-text)]" data-testid="ar-note">{ui.note}</p>}
+        </div>
+      )}
+      <div className={following ? 'sr-only' : 'pointer-events-auto relative rounded-[var(--ui-radius)] bg-[var(--ui-sheet)] p-4 text-[var(--ui-text)] shadow-[var(--ui-shadow)]'} role="status" aria-live="polite">
         <p className="font-bold" style={{ fontSize: 'var(--ui-instruction-size)' }} data-testid="ar-title">
           {card.title}
         </p>
         {card.text && <p className="mt-1 text-sm text-[var(--ui-muted)]">{card.text}</p>}
-        {ui.note && <p className="mt-2 text-sm font-semibold text-[var(--ui-primary)]" data-testid="ar-note">{ui.note}</p>}
+        {ui.note && !following && <p className="mt-2 text-sm font-semibold text-[var(--ui-primary)]" data-testid="ar-note">{ui.note}</p>}
       </div>
 
       {(ui.phase === 'tap-floor' || ui.phase === 'face') && <div className="pointer-events-none absolute left-1/2 top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90" aria-hidden />}
 
-      <div className="pointer-events-auto grid gap-2">
+      <div className="pointer-events-auto relative mt-auto grid gap-2">
         {status && (
           <p role="alert" className="rounded-[var(--ui-button-radius)] bg-[var(--ui-warning)] px-4 py-2 text-sm text-[var(--ui-warning-text)]" data-testid="ar-status">
             {status}
@@ -448,8 +508,8 @@ export default function ArExperience({ session, campus, theme, reducedMotion, an
               Finish
             </button>
           )}
-          <button type="button" onClick={end} className={secondaryBtn} data-testid="ar-exit">
-            Exit AR
+          <button type="button" onClick={end} className={secondaryBtn} aria-label={following || ui.phase === 'arrived' ? 'Full map (leaves AR)' : undefined} data-testid="ar-exit">
+            {following || ui.phase === 'arrived' ? 'Map' : 'Exit AR'}
           </button>
           {ui.phase === 'tap-floor' && (
             <button type="button" onClick={primary} disabled={!ui.hasFloor} className={`${primaryBtn} disabled:opacity-50`} data-testid="ar-primary">

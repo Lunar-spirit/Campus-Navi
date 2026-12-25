@@ -56,7 +56,6 @@ interface Props {
     onStart: () => void; // from the tap: AR sessions can only start from one
   };
   cameraGuide?: {
-    raiseToView: boolean; // raise the phone to see the camera (else "Show camera")
     onShow: () => void;
   };
   detours?: Array<{ id: string; reason: string; until: string }>; // closures this route goes round ("until 6 pm today")
@@ -329,7 +328,7 @@ const NavSheet = forwardRef<HTMLElement, Props>(function NavSheet(p, ref) {
       ) : p.mode === 'camera' && p.cameraGuide ? (
         <div className="mt-2 grid gap-2" data-testid="camera-controls">
           <p className="text-center text-sm text-[var(--ui-muted)]">
-            {p.cameraGuide.raiseToView ? 'Hold the phone up to see the way through the camera; lower it for the map.' : 'The way, drawn over the camera picture.'}
+            The way, drawn over the camera picture. Point the phone at the floor there for a mini map.
           </p>
           <button type="button" onClick={p.cameraGuide.onShow} className={primaryBtn} data-testid="camera-show">
             Show camera

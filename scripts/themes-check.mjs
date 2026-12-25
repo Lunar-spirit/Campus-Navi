@@ -13,7 +13,7 @@ import { chromium } from 'playwright';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checklist, serve, stopServers } from './servers.mjs';
+import { browserArgs, checklist, serve, stopServers } from './servers.mjs';
 
 const STUDIO_PORT = 5198;
 const VIEWER_PORT = 5199;
@@ -36,7 +36,7 @@ writeFileSync(join(tmp, 'sample-campus.json'), JSON.stringify(older));
 const noCloud = { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '', VITE_CAMPUS_ID: '', VITE_MAPS_URL: '/maps/' };
 await serve('viewer', VIEWER_PORT, noCloud);
 await serve('studio', STUDIO_PORT, { ...noCloud, VITE_VIEWER_URL: VIEWER });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: browserArgs });
 const errors = [];
 
 try {

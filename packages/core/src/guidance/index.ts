@@ -4,3 +4,4 @@ export * from './settings';
 export * from './camera';
 export * from './stickerPose';
 export * from './comfort';
+export * from './tiltMap';

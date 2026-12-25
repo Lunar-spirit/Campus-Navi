@@ -8,6 +8,7 @@ import { spawn, execSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { browserArgs } from './servers.mjs';
 
 const PORT = 5181;
 const BASE = `http://127.0.0.1:${PORT}/`;
@@ -46,7 +47,7 @@ await new Promise((resolve, reject) => {
   server.stdout.on('data', (d) => String(d).includes(String(PORT)) && (clearTimeout(t), resolve()));
 });
 
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: browserArgs });
 try {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 }, serviceWorkers: 'allow' });
   const page = await context.newPage();

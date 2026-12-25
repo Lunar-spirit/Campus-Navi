@@ -12,13 +12,14 @@ export interface Display {
   motion: 'system' | 'reduce'; // follow the phone's setting, or always reduce
   voice: boolean; // speak each step
   voiceLang: string | null; // "en", or the campus's language (e.g. "kn-IN"); null = English
-  raiseToView: boolean; // Camera guide: raise the phone for the camera, lower it for the map
+  tiltMap: boolean; // Camera guide and AR: pointing the phone at the floor shows the mini map
+  tiltVibrate: boolean; // …with a light vibration when it appears
   themes: Record<string, string>; // campus id → the look picked there (a theme id or "auto")
   noted: Record<string, string>; // campus id → the hidden options the phone already told the visitor about
 }
 
 const KEY = 'campus-nav:display';
-const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, raiseToView: true, themes: {}, noted: {} };
+const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, tiltMap: true, tiltVibrate: true, themes: {}, noted: {} };
 
 const strings = (v: unknown): Record<string, string> =>
   v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string')) : {};
@@ -32,7 +33,8 @@ function load(): Display {
       motion: v.motion === 'reduce' ? 'reduce' : 'system',
       voice: v.voice === true,
       voiceLang: typeof v.voiceLang === 'string' ? v.voiceLang : null,
-      raiseToView: v.raiseToView !== false,
+      tiltMap: v.tiltMap !== false,
+      tiltVibrate: v.tiltVibrate !== false,
       themes: strings(v.themes),
       noted: strings(v.noted),
     };

@@ -178,6 +178,7 @@ function fromPalette(name: string, p: Palette): Theme {
       turnColor: p.turn,
       destinationColor: r.destination,
     },
+    tiltMap: { ...d.tiltMap, ...(p.dark ? { borderColor: 'theme:ui.primary', glowOpacity: 0.8 } : {}) }, // its colours are links into this look (floor, main colour, route…)
     extras: {
       closureColor: p.extras.closure,
       closureWidthPx: 6,
@@ -354,7 +355,7 @@ export const themePresets: ThemePreset[] = [
       shadow: '0 0 0 2px #000000',
       instructionSizePx: 23,
     },
-    tweaks: { labels: { paddingPx: 2 }, fading: { distanceM: 25 }, extras: { closureWidthPx: 8, closureAreaOpacity: 0.35 }, outdoor: { gpsAccuracyOpacity: 0.2 } },
+    tweaks: { tiltMap: { backgroundOpacity: 0.96, roomOpacity: 1, borderColor: 'theme:ui.text', borderWidthPx: 3, glowOpacity: 0.35, doneOpacity: 0.5, dimOpacity: 0.65 }, labels: { paddingPx: 2 }, fading: { distanceM: 25 }, extras: { closureWidthPx: 8, closureAreaOpacity: 0.35 }, outdoor: { gpsAccuracyOpacity: 0.2 } },
   }),
 
   make('high-contrast-dark', 'High contrast (dark)', 'White outlines and text on black, with a bright yellow route.', {
@@ -407,7 +408,7 @@ export const themePresets: ThemePreset[] = [
       shadow: '0 0 0 2px #ffffff',
       instructionSizePx: 23,
     },
-    tweaks: { labels: { paddingPx: 2 }, fading: { distanceM: 25 }, extras: { closureWidthPx: 8, closureAreaOpacity: 0.35 }, outdoor: { gpsAccuracyOpacity: 0.25 } },
+    tweaks: { tiltMap: { backgroundOpacity: 0.96, roomOpacity: 1, borderColor: 'theme:ui.text', borderWidthPx: 3, glowOpacity: 0.35, doneOpacity: 0.5, dimOpacity: 0.65 }, labels: { paddingPx: 2 }, fading: { distanceM: 25 }, extras: { closureWidthPx: 8, closureAreaOpacity: 0.35 }, outdoor: { gpsAccuracyOpacity: 0.25 } },
   }),
 
   make('pastel', 'Pastel', 'Soft candy colours on a warm cream floor, with a violet route.', {

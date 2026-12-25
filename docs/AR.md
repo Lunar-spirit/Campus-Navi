@@ -49,8 +49,8 @@
 
 No WebXR needed (iPhones too): the rear camera full screen with the route drawn in perspective on the floor
 (`cameraGuideFrame` in `packages/core/src/guidance/camera.ts`), turned by the Facing heading (gyro + sticker anchor),
-moved by Auto mode's step counting. Raise the phone for the camera, lower it for the map (setting *Raise for
-camera*). Codes in the picture are read with `BarcodeDetector` or jsQR in a worker (`apps/viewer/src/camera/`,
+moved by Auto mode's step counting. Point the phone at the floor for the mini map, raise it for the path (setting
+*Tilt-down mini map*; the same in AR; look: the theme's `tiltMap` section; check: `npm run check:tiltmap`). Codes in the picture are read with `BarcodeDetector` or jsQR in a worker (`apps/viewer/src/camera/`,
 built into `assets/camera/`, not precached) and correct the position and heading with no tap. The camera runs
 only while the view is shown and the page is visible; frames never leave the phone. Look from the theme's
 `cameraGuide` section (Design Studio → *Camera guide*). Check: `npm run check:camera`.

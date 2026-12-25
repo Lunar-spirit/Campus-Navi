@@ -235,18 +235,18 @@ export function trackPartsOnFloor(track: RouteTrack, floorId: string, from = 0, 
 /** The short "what's coming" line for the instruction card, e.g. "In 8 m, turn right". */
 export function upcomingText(step: Step, metersLeft: number): string {
   const m = Math.round(metersLeft);
-  const action =
-    step.endAction === 'left'
-      ? 'turn left'
-      : step.endAction === 'right'
-        ? 'turn right'
-        : step.endAction === 'uturn'
-          ? 'turn around'
-          : step.endAction === 'straight'
-            ? step.change ? changeAction(step) : reachAction(step) ?? 'keep going straight'
-            : 'arrive';
+  const action = upcomingAction(step);
   if (m < 1) return action === 'arrive' ? 'Arriving now' : `Now ${action}`;
   return action === 'arrive' ? `In ${m} m, you arrive` : `In ${m} m, ${action}`;
+}
+
+/** What happens at the end of a step: "turn right", "go up to Floor 2", "arrive"… */
+export function upcomingAction(step: Step): string {
+  if (step.endAction === 'left') return 'turn left';
+  if (step.endAction === 'right') return 'turn right';
+  if (step.endAction === 'uturn') return 'turn around';
+  if (step.endAction === 'arrive') return 'arrive';
+  return step.change ? changeAction(step) : (reachAction(step) ?? 'keep going straight');
 }
 
 function changeAction(step: Step): string {

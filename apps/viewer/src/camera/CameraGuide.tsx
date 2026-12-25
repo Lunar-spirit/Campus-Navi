@@ -2,7 +2,8 @@
 // with the route drawn in perspective on the floor ahead, turned in real time by the gyroscope heading
 // (the same one Facing uses), moved by Auto mode's step counting. Stickers in view are read straight
 // from the camera picture and correct the position and heading, with no Scan tap. Soft visuals: the
-// position is an estimate. A small map, the instruction, "Look up" and "Stairs ahead" sit on top.
+// position is an estimate. The "next turn" pill, "Look up" and "Stairs ahead" sit on top; pointing the phone
+// at the floor unfolds a big mini map (TiltMap) while everything here keeps running.
 //
 // The camera only runs while this view is visible (raised phone, page in front); frames are read on
 // the phone and dropped, never uploaded. Also drawn inside AR (overlayOnly) while AR tracking is lost:
@@ -15,22 +16,24 @@ import {
   cameraFixFromSticker,
   cameraGuideFrame,
   coverCamera,
-  distanceToStepEnd,
   findSticker,
   fixQuality,
-  minimapItems,
+  edgePointer,
+  nextTurnPill,
   pointAtDistance,
   screenCamera,
   snapToCorridor,
   stairsAhead,
   stepAtDistance,
   stickerPoseFromCorners,
-  upcomingText,
+  TiltMapDetector,
   DEFAULT_CAMERA_HEIGHT_M,
   type Campus,
   type CameraFix,
   type CorridorSnap,
+  type EdgePointer,
   type GuideFrame,
+  type PillIcon,
   type RouteTrack,
   type Theme,
 } from '@campus-nav/core';
@@ -38,6 +41,8 @@ import type { NavEngine } from '../nav/useNavEngine';
 import { arrivedAtText, tapWhenText } from '../components/NavSheet';
 import { stickerIdFromScan } from '../router';
 import { createQrReader, type QrReader } from './qrReader';
+import TiltMap from './TiltMap';
+import { EdgeArrow, TurnPill, withPath } from './TurnPill';
 
 export interface CameraGuideProps {
   track: RouteTrack;
@@ -49,6 +54,12 @@ export interface CameraGuideProps {
   /** The camera's tilt and roll now, or null when the phone has no orientation sensor. */
   tilt: () => { pitchDeg: number; rollDeg: number } | null;
   isWalking: () => boolean;
+  destinationName: string;
+  reducedMotion: boolean;
+  /** Pointing the phone at the floor shows the mini map (the visitor can turn this off). */
+  tiltMap: boolean;
+  /** Taking over from AR while its mini map was up: start with the map showing. */
+  startWithMap?: boolean;
   /** Inside AR while its tracking is lost: no camera of our own, only the overlay. */
   overlayOnly?: boolean;
   /** A sticker in view put the phone here (on the route): move the position and heading. */
@@ -63,7 +74,7 @@ export interface CameraGuideProps {
 
 const QR_EVERY_MS = 350;
 const SAME_STICKER_MS = 2500; // one correction per sticker per this long
-const MINIMAP_EVERY_MS = 250;
+const CARD_EVERY_MS = 200;
 const DEFAULT_PITCH_DEG = 25; // no tilt sensor: assume the phone looks a little down the corridor
 
 export default function CameraGuide(p: CameraGuideProps) {
@@ -71,13 +82,23 @@ export default function CameraGuide(p: CameraGuideProps) {
   const look = theme.cameraGuide;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const miniRef = useRef<HTMLCanvasElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pathShown = useRef(1); // 0 while the mini map covers the path
+  const [mapShown, setMapShown] = useState(!!p.startWithMap && p.tiltMap);
+  const [pointer, setPointer] = useState<EdgePointer | null>(null);
   const [status, setStatus] = useState<'starting' | 'on' | 'denied' | 'failed'>(p.overlayOnly ? 'on' : 'starting');
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
-  const [card, setCard] = useState({ step: 0, toEnd: 0, stairsM: null as number | null, lookUp: false, atStop: false });
+  const [card, setCard] = useState({ step: 0, icon: 'straight' as PillIcon, pill: '', stairsM: null as number | null, lookUp: false, atStop: false });
   const [note, setNote] = useState<string | null>(null);
   const live = useRef({ frame: null as GuideFrame | null, lastFix: null as CameraFix | null, seen: new Map<string, number>() });
   const lookUp = useMemo(() => new LookUpReminder(look.lookUpAfterS), [look.lookUpAfterS]);
+
+  // Pointing at the floor (for a moment) brings up the mini map, raising the phone the path.
+  const detector = useRef<TiltMapDetector | null>(null);
+  useEffect(() => {
+    detector.current = p.tiltMap ? new TiltMapDetector(theme.tiltMap, detector.current?.shown ?? !!p.startWithMap) : null;
+    setMapShown(detector.current?.shown ?? false);
+  }, [theme, p.tiltMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The camera runs only while the page is in front.
   useEffect(() => {
@@ -123,8 +144,10 @@ export default function CameraGuide(p: CameraGuideProps) {
     let raf = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
+      const t = p.tilt();
+      if (t && detector.current?.update(performance.now(), t.pitchDeg)) setMapShown(detector.current.shown);
       const canvas = canvasRef.current;
-      if (!canvas) return;
+      if (!canvas || pathShown.current <= 0) return; // under the mini map: nothing to draw
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const W = canvas.clientWidth;
       const H = canvas.clientHeight;
@@ -137,36 +160,36 @@ export default function CameraGuide(p: CameraGuideProps) {
       ctx.clearRect(0, 0, W, H);
       const d = engine.state.distance;
       const at = pointAtDistance(track, d);
-      const t = p.tilt();
       const v = videoRef.current;
       const cam = v?.videoWidth && v.videoHeight && !p.overlayOnly ? coverCamera(v.videoWidth, v.videoHeight, W, H) : screenCamera(W, H);
       const pose = { x: at.x, y: at.y, heightM: DEFAULT_CAMERA_HEIGHT_M, headingDeg: p.heading() ?? at.headingDeg, pitchDeg: t?.pitchDeg ?? DEFAULT_PITCH_DEG, rollDeg: t?.rollDeg ?? 0 };
       const frame = cameraGuideFrame(track, d, at.floorId, pose, cam, look);
       live.current.frame = frame;
-      paint(ctx, frame, look, W, H);
+      paint(ctx, frame, look);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, [track, engine, look, p.overlayOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The card, the reminders and the small map: a few times a second.
+  // The pill, the edge arrow and the reminders: a few times a second.
   useEffect(() => {
     const timer = window.setInterval(() => {
       const d = engine.state.distance;
       const i = stepAtDistance(track, d);
       const stairs = stairsAhead(track, d, look.stairsWarnM);
       const atStop = !!track.steps[i]?.change && d < track.length - 0.01;
-      const showLookUp = lookUp.update(performance.now() / 1000, p.isWalking(), true);
+      const showLookUp = lookUp.update(performance.now() / 1000, p.isWalking(), !detector.current?.shown);
       setCard((c) => {
-        const next = { step: i, toEnd: Math.round(distanceToStepEnd(track, d)), stairsM: stairs && !atStop ? stairs.meters : null, lookUp: showLookUp, atStop };
-        return c.step === next.step && c.toEnd === next.toEnd && c.stairsM === next.stairsM && c.lookUp === next.lookUp && c.atStop === next.atStop ? c : next;
+        const pill = atStop ? { icon: 'stairs' as const, text: tapWhenText(track.steps[i]) } : nextTurnPill(track, d);
+        const next = { step: i, icon: pill.icon, pill: pill.text, stairsM: stairs && !atStop ? stairs.meters : null, lookUp: showLookUp, atStop };
+        return c.step === next.step && c.icon === next.icon && c.pill === next.pill && c.stairsM === next.stairsM && c.lookUp === next.lookUp && c.atStop === next.atStop ? c : next;
       });
-      const mini = miniRef.current;
-      if (mini) {
-        const at = pointAtDistance(track, d);
-        drawMinimap(mini, minimapItems(p.campus.floors.get(at.floorId), track, d, at.floorId, p.heading() ?? at.headingDeg, look.minimapRadiusM), theme);
-      }
-    }, MINIMAP_EVERY_MS);
+      const h = p.heading();
+      setPointer((last) => {
+        const next = h === null || atStop ? null : edgePointer(track, d, h, last);
+        return next?.kind === last?.kind && next?.side === last?.side ? last : next;
+      });
+    }, CARD_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [track, engine, look, lookUp, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -232,17 +255,32 @@ export default function CameraGuide(p: CameraGuideProps) {
   const step = track.steps[card.step];
   const btn = 'min-h-11 rounded-full px-4 text-sm font-semibold shadow-[var(--ui-shadow)]';
   return (
-    <div className={`fixed inset-0 z-[2400] overflow-hidden ${p.overlayOnly ? 'pointer-events-none' : 'bg-black'} font-[family-name:var(--ui-font)]`} data-testid="camera-guide" data-status={status}>
+    <div ref={rootRef} className={`fixed inset-0 z-[2400] overflow-hidden ${p.overlayOnly ? 'pointer-events-none' : 'bg-black'} font-[family-name:var(--ui-font)]`} data-testid="camera-guide" data-status={status}>
       {!p.overlayOnly && <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" playsInline muted autoPlay aria-hidden />}
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden data-testid="camera-canvas" />
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" style={withPath} aria-hidden data-testid="camera-canvas" />
+      <EdgeArrow pointer={pointer} theme={theme} />
+      <TiltMap
+        track={track}
+        engine={engine}
+        campus={p.campus}
+        theme={theme}
+        heading={p.heading}
+        shown={mapShown}
+        reducedMotion={p.reducedMotion}
+        caption={card.pill}
+        destinationName={p.destinationName}
+        onFrame={(path, sink) => {
+          pathShown.current = path;
+          rootRef.current?.style.setProperty('--path', String(path));
+          rootRef.current?.style.setProperty('--sink', String(sink));
+        }}
+      />
 
       <div className="pointer-events-auto absolute inset-x-3 top-3 grid gap-2">
-        <div className="rounded-[var(--ui-radius)] bg-[var(--ui-sheet)]/95 p-3 text-[var(--ui-text)] shadow-[var(--ui-shadow)]" role="status" aria-live="polite">
-          <p className="font-bold leading-snug" style={{ fontSize: 'var(--ui-instruction-size)' }} data-testid="camera-title">
-            {step?.text}
-          </p>
-          <p className="mt-0.5 text-sm font-semibold text-[var(--ui-primary)]">{step && (card.atStop ? tapWhenText(step) : upcomingText(step, card.toEnd))}</p>
-        </div>
+        <p className="sr-only" role="status" aria-live="polite" data-testid="camera-title">
+          {step?.text}
+        </p>
+        <TurnPill icon={card.icon} text={card.pill} theme={theme} />
         {card.stairsM !== null && (
           <p role="alert" className="rounded-[var(--ui-button-radius)] bg-[var(--ui-warning)] px-3 py-2 text-sm font-semibold text-[var(--ui-warning-text)]" data-testid="camera-stairs">
             Stairs ahead — {card.stairsM} m. Lower the phone and hold the rail.
@@ -263,15 +301,6 @@ export default function CameraGuide(p: CameraGuideProps) {
 
       {!p.overlayOnly && (
         <div className="pointer-events-auto absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex items-end gap-2">
-          <canvas
-            ref={miniRef}
-            width={look.minimapSizePx * 2}
-            height={look.minimapSizePx * 2}
-            style={{ width: look.minimapSizePx, height: look.minimapSizePx }}
-            className="shrink-0 rounded-full border-2 border-[var(--ui-sheet)] shadow-[var(--ui-shadow)]"
-            aria-hidden
-            data-testid="camera-minimap"
-          />
           <div className="flex flex-1 flex-wrap justify-end gap-2">
             {card.atStop && step?.change && (
               <button type="button" className={`${btn} w-full bg-[var(--ui-primary)] text-[var(--ui-primary-text)]`} onClick={() => engine.state.next(performance.now())} data-testid="camera-floor-done">
@@ -304,8 +333,8 @@ function poly(ctx: CanvasRenderingContext2D, pts: Array<{ x: number; y: number }
   ctx.closePath();
 }
 
-/** The soft path, arrows, the next corner, the destination / stairs ring and the "turn this way" hint. */
-function paint(ctx: CanvasRenderingContext2D, f: GuideFrame, look: Look, W: number, H: number): void {
+/** The soft path, arrows, the next corner and the destination / stairs ring. */
+function paint(ctx: CanvasRenderingContext2D, f: GuideFrame, look: Look): void {
   ctx.lineJoin = 'round';
   for (const band of f.bands) {
     poly(ctx, band);
@@ -335,76 +364,4 @@ function paint(ctx: CanvasRenderingContext2D, f: GuideFrame, look: Look, W: numb
   };
   ring(f.destination, look.destinationColor);
   ring(f.stop, look.turnColor);
-  if (f.hint) {
-    // A big soft chevron at the edge: turn this way to see the path.
-    const s = Math.min(W, H) * 0.12;
-    const cy = H * 0.5;
-    const cx = f.hint === 'left' ? s * 0.9 : f.hint === 'right' ? W - s * 0.9 : W / 2;
-    ctx.save();
-    ctx.translate(cx, f.hint === 'behind' ? H * 0.62 : cy);
-    ctx.rotate(f.hint === 'left' ? Math.PI : f.hint === 'right' ? 0 : Math.PI / 2);
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.4, -s * 0.6);
-    ctx.lineTo(s * 0.4, 0);
-    ctx.lineTo(-s * 0.4, s * 0.6);
-    ctx.lineWidth = s * 0.28;
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = rgba(look.turnColor, 0.9);
-    ctx.stroke();
-    ctx.restore();
-    if (f.hint === 'behind') {
-      ctx.font = `600 ${Math.round(s * 0.32)}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillStyle = rgba(look.edgeColor, 0.95);
-      ctx.fillText('Turn around', W / 2, H * 0.62 + s);
-    }
-  }
-}
-
-/** Heading-up small map: walls, the route ahead, the part walked, and you in the middle. */
-function drawMinimap(canvas: HTMLCanvasElement, m: ReturnType<typeof minimapItems>, theme: Theme): void {
-  const ctx = canvas.getContext('2d')!;
-  const S = canvas.width;
-  const r = S / 2;
-  ctx.clearRect(0, 0, S, S);
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(r, r, r, 0, Math.PI * 2);
-  ctx.fillStyle = theme.map.background;
-  ctx.fill();
-  ctx.clip();
-  const to = (q: { x: number; y: number }) => [r + q.x * r, r - q.y * r] as const;
-  ctx.strokeStyle = theme.walls.color;
-  ctx.lineWidth = Math.max(1, S / 60);
-  for (const [a, b] of m.walls) {
-    ctx.beginPath();
-    ctx.moveTo(...to(a));
-    ctx.lineTo(...to(b));
-    ctx.stroke();
-  }
-  const line = (parts: typeof m.route, color: string, width: number) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const part of parts) {
-      ctx.beginPath();
-      part.forEach((q, i) => (i ? ctx.lineTo(...to(q)) : ctx.moveTo(...to(q))));
-      ctx.stroke();
-    }
-  };
-  line(m.done, theme.route.casingColor, S / 30);
-  line(m.route, theme.route.color, S / 22);
-  // You: a dot with a wedge pointing up (the way the phone faces).
-  ctx.fillStyle = theme.marker.color;
-  ctx.beginPath();
-  ctx.moveTo(r, r - S * 0.11);
-  ctx.lineTo(r + S * 0.06, r + S * 0.03);
-  ctx.lineTo(r - S * 0.06, r + S * 0.03);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(r, r, S * 0.045, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 }

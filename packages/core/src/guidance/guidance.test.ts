@@ -1,12 +1,12 @@
 // Camera guidance: settings resolution (campus → building → floor, missing = off), Studio switches,
 // readiness check, the camera projection of the route, sticker poses from corners, AR re-anchoring,
-// corridor snapping, raise / lower, reminders and the small map.
+// corridor snapping and reminders.
 import { describe, expect, it } from 'vitest';
 import { sampleFloors, sampleManifest } from '../../samples/sample';
 import campusJson from '../../samples/sample-campus.json';
 import { buildCampus, findSticker, nodeKey, findRoom } from '../campus';
 import { planJourney } from '../journey';
-import { CampusManifestSchema, type Floor, type QrRecord } from '../schema';
+import { CampusManifestSchema, type QrRecord } from '../schema';
 import { mapToXr, type ArAlignment, type CameraIntrinsics } from '../ar';
 import { pointAtDistance } from '../track';
 import {
@@ -22,7 +22,7 @@ import {
 } from './settings';
 import { cameraGuideFrame, chevronOnFloor, coverCamera, phoneCameraAngles, projectPoint, screenCamera, toCamera, vanishingPoint, type CameraPose } from './camera';
 import { cameraFixFromSticker, fixQuality, reanchorFromSticker, stickerInXr, stickerPoseFromCorners } from './stickerPose';
-import { LookUpReminder, RaiseDetector, StraightWalk, gpsGuideFix, minimapItems, snapToCorridor, stairsAhead } from './comfort';
+import { LookUpReminder, StraightWalk, gpsGuideFix, snapToCorridor, stairsAhead } from './comfort';
 
 const campus = buildCampus(sampleManifest, sampleFloors);
 const close = (a: number, b: number, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
@@ -261,19 +261,6 @@ describe('shared accuracy and comfort', () => {
     expect(w.isStraight(2.1)).toBe(false);
   });
 
-  it('raise to see the camera, lower to see the map, without flicker', () => {
-    const r = new RaiseDetector(false);
-    expect(r.update(0, 20)).toBe(false);
-    expect(r.update(0.3, 20)).toBe(false);
-    expect(r.update(0.5, 20)).toBe(true);
-    expect(r.raised).toBe(true);
-    expect(r.update(0.6, 70)).toBe(false);
-    expect(r.update(0.7, 30)).toBe(false); // a wobble back up resets the wait
-    expect(r.update(0.8, 70)).toBe(false);
-    expect(r.update(1.3, 70)).toBe(true);
-    expect(r.raised).toBe(false);
-  });
-
   it('"Look up" after 30 s of walking with the camera; lowering the phone counts as looking up', () => {
     const l = new LookUpReminder(30, 6);
     let shown = false;
@@ -308,25 +295,5 @@ describe('shared accuracy and comfort', () => {
     expect(gpsGuideFix(out, 1, { point: ahead, accuracyM: 5 }, null, 0)).toBeNull(); // indoors
     // A fix close to the estimate doesn't nudge it.
     expect(gpsGuideFix(out, d0, { point: pointAtDistance(out, d0 + 1), accuracyM: 6 }, null, 0)!.distance).toBe(d0);
-  });
-
-  it('the small map: heading up, you in the middle, walls and the route around you', () => {
-    const floor = sampleFloors.get('B1-F2') as Floor;
-    const d = 3;
-    const here = pointAtDistance(track, d);
-    const m = minimapItems(floor, track, d, 'B1-F2', here.headingDeg, 18);
-    expect(m.walls.length).toBeGreaterThan(3);
-    expect(m.route.length).toBeGreaterThan(0);
-    const first = m.route[0][0];
-    close(first.x, 0, 1e-6);
-    close(first.y, 0, 1e-6);
-    // The way ahead points up the small map.
-    const next = m.route[0][1];
-    expect(Math.abs(next.x)).toBeLessThan(1e-6);
-    expect(next.y).toBeGreaterThan(0);
-    expect(m.done.length).toBe(1);
-    // A long wall whose ends are both far away still shows where it passes close by.
-    const long = { ...floor, walls: [{ id: 'W-long', start: { x: here.x - 60, y: here.y + 2 }, end: { x: here.x + 60, y: here.y + 2 }, openings: [] }] } as Floor;
-    expect(minimapItems(long, track, d, 'B1-F2', here.headingDeg, 18).walls.length).toBe(1);
   });
 });

@@ -2,15 +2,10 @@
 //   - snapping a measured position onto the corridor being walked (the route), never far along it;
 //   - knowing when the phone is walked straight (so the heading can lean towards the corridor);
 //   - outdoors, a rough GPS place on the route (a sticker at the entrance then locks it exactly);
-//   - raising the phone shows the camera, lowering it shows the map;
-//   - "Look up" after walking a while with the camera; "Stairs ahead" before a floor change;
-//   - a small heading-up map of the route around you.
-import type { Floor, Point } from '../schema';
+//   - "Look up" after walking a while with the camera; "Stairs ahead" before a floor change.
+import type { Point } from '../schema';
 import { projectOntoTrack } from '../ar';
 import { angleDiffDeg, pointAtDistance, type RouteTrack } from '../track';
-import { wallPieces } from '../stickers';
-
-const RAD = Math.PI / 180;
 
 // ─────────────────────────────────────────────────────────────
 // Route-aware correction
@@ -86,44 +81,6 @@ export function gpsGuideFix(track: RouteTrack, d: number, gps: { point: Point; a
 }
 
 // ─────────────────────────────────────────────────────────────
-// Raise to see the camera, lower to see the map
-// ─────────────────────────────────────────────────────────────
-
-export interface RaiseOptions {
-  raiseBelowPitchDeg: number; // camera tilted less than this below level = held up
-  lowerAbovePitchDeg: number; // more than this = held low, screen up
-  holdS: number; // must stay there this long (no flicker while walking)
-}
-
-export const defaultRaiseOptions: RaiseOptions = { raiseBelowPitchDeg: 40, lowerAbovePitchDeg: 58, holdS: 0.45 };
-
-/** Says whether the phone is held up (camera view) or low (map), from the camera's tilt. */
-export class RaiseDetector {
-  raised: boolean;
-  private since: number | null = null;
-  constructor(
-    initiallyRaised = true,
-    readonly o: RaiseOptions = defaultRaiseOptions,
-  ) {
-    this.raised = initiallyRaised;
-  }
-
-  /** One tilt reading. Returns true when the state changed. */
-  update(tS: number, pitchDeg: number): boolean {
-    const wantsChange = this.raised ? pitchDeg > this.o.lowerAbovePitchDeg : pitchDeg < this.o.raiseBelowPitchDeg;
-    if (!wantsChange) {
-      this.since = null;
-      return false;
-    }
-    this.since ??= tS;
-    if (tS - this.since < this.o.holdS) return false;
-    this.raised = !this.raised;
-    this.since = null;
-    return true;
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
 // Reminders
 // ─────────────────────────────────────────────────────────────
 
@@ -174,54 +131,4 @@ export function stairsAhead(track: RouteTrack, d: number, withinM: number): { me
     return at - d <= withinM ? { meters: Math.max(0, Math.round(at - d)), kind: change.kind, up: change.up } : null;
   }
   return null;
-}
-
-// ─────────────────────────────────────────────────────────────
-// The small map
-// ─────────────────────────────────────────────────────────────
-
-export interface Minimap {
-  walls: Array<[Point, Point]>; // in minimap units: −1…1, heading up, you at the centre
-  route: Point[][];
-  done: Point[][]; // the part already walked
-}
-
-/** Walls and route within `radiusM`, turned so `headingDeg` is up, scaled to −1…1 (you at 0,0). */
-export function minimapItems(floor: Floor | undefined, track: RouteTrack, d: number, floorId: string, headingDeg: number, radiusM: number): Minimap {
-  const here = pointAtDistance(track, d);
-  const h = headingDeg * RAD;
-  const c = Math.cos(h);
-  const s = Math.sin(h);
-  const to = (p: Point): Point => {
-    const dx = p.x - here.x;
-    const dy = p.y - here.y;
-    return { x: (dx * c - dy * s) / radiusM, y: (dx * s + dy * c) / radiusM };
-  };
-  // A wall counts when any part of it is near (corridor walls are long: their ends may be far away).
-  const near = (a: Point, b: Point) => {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const k = Math.max(0, Math.min(1, ((here.x - a.x) * dx + (here.y - a.y) * dy) / (dx * dx + dy * dy || 1e-12)));
-    return Math.hypot(a.x + k * dx - here.x, a.y + k * dy - here.y) <= radiusM * 1.5;
-  };
-  const walls = floor ? wallPieces(floor).filter(([a, b]) => near(a, b)).map(([a, b]) => [to(a), to(b)] as [Point, Point]) : [];
-  const part = (from: number, until: number) => {
-    const out: Point[][] = [];
-    let cur: Point[] = [];
-    for (let i = 0; i < track.points.length; i++) {
-      const m = track.cumulative[i];
-      const onFloor = track.floorIds[i] === floorId;
-      if (!onFloor || m < from - 1e-6 || m > until + 1e-6) {
-        if (cur.length >= 2) out.push(cur);
-        cur = [];
-        continue;
-      }
-      if (!cur.length && m > from + 1e-6) cur.push(to(pointAtDistance(track, from)));
-      cur.push(to(track.points[i]));
-    }
-    if (cur.length && until < track.length) cur.push(to(pointAtDistance(track, until)));
-    if (cur.length >= 2) out.push(cur);
-    return out;
-  };
-  return { walls, route: part(d, track.length), done: part(0, d) };
 }

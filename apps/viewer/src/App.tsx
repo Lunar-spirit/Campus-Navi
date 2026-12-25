@@ -208,7 +208,8 @@ function Viewer() {
   const [ArView, setArView] = useState<ComponentType<Parameters<typeof import('./ar/ArExperience').default>[0]> | null>(null);
   const [arStarting, setArStarting] = useState(false);
   const [arLost, setArLost] = useState(false); // AR tracking lost: the Camera guide stands in until it's back
-  const [cameraOverride, setCameraOverride] = useState<'camera' | 'map' | null>(null); // "Map" / "Show camera" taps
+  const [arLostWithMap, setArLostWithMap] = useState(false); // …with the tilt-down mini map up
+  const [fullMap, setFullMap] = useState(false); // Camera guide: "Map" tapped (the full 2D map) until "Show camera"
   const arRootRef = useRef<HTMLDivElement>(null);
   const scanAfterAr = useRef(false);
   const arUnavailable = useRef(false); // AR ended because the next floor has it off
@@ -479,11 +480,11 @@ function Viewer() {
   // Auto: the motion sensors move the marker (only while Auto is chosen; AR would track itself).
   const auto = useAutoTracking((activeMode === 'auto' || activeMode === 'camera' || arLost) && !PREVIEW && (!ar || arLost), engine, track);
 
-  // Camera guide: shown while the phone is held up (or after "Show camera"), the map when it's lowered.
+  // Camera guide: the camera with the path (and the tilt-down mini map); the "Map" button shows the full 2D map.
   const cameraMode = activeMode === 'camera' && !!nav && !PREVIEW;
   const tilt = usePhoneTilt(cameraMode || arLost);
-  useEffect(() => setCameraOverride(null), [tilt.raised, cameraMode]);
-  const cameraShown = cameraMode && (cameraOverride ? cameraOverride === 'camera' : display.raiseToView ? tilt.raised : true);
+  useEffect(() => setFullMap(false), [cameraMode]);
+  const cameraShown = cameraMode && !fullMap;
   const lastReroute = useRef(0);
   /** A sticker in view corrected the position: jump Auto's tracker there (it learns the step length) and set the heading. */
   const onCameraFix = useCallback(
@@ -823,7 +824,7 @@ function Viewer() {
         stepFree={stepFree}
         onStepFree={hasSteps ? changeStepFree : undefined}
         ar={{ stickerLabel: start?.kind === 'qr' && ui.atStart ? start.qr.label : null, starting: arStarting, onStart: startAr }}
-        cameraGuide={{ raiseToView: display.raiseToView, onShow: () => setCameraOverride('camera') }}
+        cameraGuide={{ onShow: () => setFullMap(false) }}
         detours={nav.detours.map((c) => ({ id: c.id, reason: c.reason, until: untilText(c, clock) }))}
         {...(voices?.length && !PREVIEW ? { voice: { on: display.voice, onToggle: () => setDisplay({ voice: !display.voice }) } } : {})}
         {...(progress && tour
@@ -1068,6 +1069,9 @@ function Viewer() {
             heading={() => sensors.filter.heading}
             tilt={tilt.read}
             isWalking={sensors.isWalking}
+            destinationName={dest ? roomTitle(dest) : ''}
+            reducedMotion={reducedMotion}
+            tiltMap={display.tiltMap}
             onStickerFix={onCameraFix}
             onOtherSticker={(id) => {
               // A sticker of this floor in view, but you're not on the route: route again from it (at most every 10 s).
@@ -1077,7 +1081,7 @@ function Viewer() {
               setToast('You’re off the route — finding the way from this sticker');
               navigate({ name: 'nav', from: `qr:${id}`, to: toId }, true);
             }}
-            onShowMap={() => setCameraOverride('map')}
+            onShowMap={() => setFullMap(true)}
             onExit={() => (setMode('auto'), saveNavMode('auto'))}
             onCameraFailed={(why) => {
               setMode('auto');
@@ -1097,6 +1101,8 @@ function Viewer() {
             reducedMotion={reducedMotion}
             anchor={ar.anchor}
             nav={{ track, engine }}
+            destinationName={dest ? roomTitle(dest) : ''}
+            tiltMap={display.tiltMap}
             onScan={() => {
               scanAfterAr.current = true;
             }}
@@ -1105,7 +1111,8 @@ function Viewer() {
               arUnavailable.current = true;
               void ar.session.end().catch(() => {});
             }}
-            onTrackingLost={(lost, headingDeg) => {
+            onTrackingLost={(lost, headingDeg, withMap) => {
+              setArLostWithMap(withMap);
               if (lost && headingDeg !== null) sensors.filter.anchorToHeading(headingDeg);
               setArLost(lost);
             }}
@@ -1113,7 +1120,7 @@ function Viewer() {
         )}
         {ar && arLost && track && (
           <Suspense fallback={null}>
-            <CameraGuide overlayOnly track={track} engine={engine} campus={campus} theme={theme} heading={() => sensors.filter.heading} tilt={tilt.read} isWalking={sensors.isWalking} onStickerFix={onCameraFix} />
+            <CameraGuide overlayOnly track={track} engine={engine} campus={campus} theme={theme} heading={() => sensors.filter.heading} tilt={tilt.read} isWalking={sensors.isWalking} destinationName={dest ? roomTitle(dest) : ''} reducedMotion={reducedMotion} tiltMap={display.tiltMap} startWithMap={arLostWithMap} onStickerFix={onCameraFix} />
           </Suspense>
         )}
       </div>
