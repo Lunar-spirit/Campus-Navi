@@ -83,8 +83,9 @@ detour there; `visitors-*.png`).
 turning, a sticker in view corrects the position, lowering shows the map and stops the camera, a floor with the Camera guide off switches to the map;
 pretend WebXR phone: a sticker read re-anchors AR, lost tracking → Camera guide and back; then its own Studio 5196 / viewer 5197: switches per floor,
 sent, the button only there; `camera-*.png`).
-`npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed + default + a custom look in the Studio, sent; on the phone exactly those plus the
-accessibility looks, picking restyles at once and stays, fallback note once, phone dark / light / more contrast; `themes-*.png`). `npm run screenshots:themes`
+`npm run check:themes` (own Studio 5198 / viewer 5199: 5 looks allowed with no high contrast (note, not a block) + default + a custom look in the Studio, sent;
+on the phone exactly those, picking restyles at once and stays, fallback notes once, phone dark / light / more contrast; theme choice off → only the other
+options; section hidden → no entry, phone dark mode and text size still apply; /dev/info; `themes-*.png`). `npm run screenshots:themes`
 (every look at start, middle, 3D → `docs/screenshots/themes/` + README). `npm run check:supabase` checks the real project with the public key
 (private tables refused, exam lookup locks after 5 wrong tries); setup steps in `docs/SUPABASE.md`.
 Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/samples/*`.
@@ -234,22 +235,25 @@ Apps import shared code from `@campus-nav/core`; samples via `@campus-nav/core/s
   the campus look, text scale from `theme.access` (root font size; map buttons keep their size via `.map-chrome`), reduce motion, voice. Speech
   (`nav/speech.ts`) is lazy. Screen readers: the visible instruction is hidden from them and a polite live region says "Step n of m: …"; the step
   list is an `<ol>` with `aria-current="step"`; map labels are `aria-hidden` (lists on each screen say the same).
-- Themes for viewers (step 14): 15 built-in looks in `packages/core/src/design/presets.ts` (`fromPalette` writes every theme field; they are
+- Viewer display options (step 14): 15 built-in looks in `packages/core/src/design/presets.ts` (`fromPalette` writes every theme field; they are
   also the Design tab's "Start from a look"), SVG thumbnails from theme data (`design/thumbnail.ts`, no map engine), and the choice rules in
-  `design/viewerThemes.ts` (offered = allowed ∪ always (High contrast light / dark, Dark) ∪ default ∪ light/dark pair; saved choice, else
-  prefers-contrast → high contrast, else the pair by prefers-color-scheme, else the default; a saved look no longer offered → default + note once;
+  `design/viewerThemes.ts` (`displayRules`: section shown (`showSettings`), theme picker (`themeChoice` and 2+ looks), options (`options`: text size,
+  reduce motion, high contrast switch); offered = allowed ∪ default ∪ light/dark pair, none compulsory; saved choice (only with the picker), else
+  prefers-contrast → high contrast, else the pair by prefers-color-scheme, else the default; a saved look or option no longer allowed → default + note
+  once (`allowedDisplayChoices`, `displayDroppedNote`);
   campus room kinds carried into every look; "Keep campus brand" = campus accent + typeface, never on high contrast). campus.json `viewerThemes`
-  (missing = only the campus look, no picker). Studio: `doc.project.viewerThemes` (owners / publishers only, trigger `guard_viewer_themes`,
+  (missing = only the campus look, no picker, every option shown). Studio: `doc.project.viewerThemes` (owners / publishers only, trigger `guard_viewer_themes`,
   history kind `viewer_themes`) and `doc.project.customThemes` (any editor; changes over the built-in default), ops in
   `editor/viewerThemeOps.ts`, UI `design/ViewerThemesPanel.tsx` + `EditingLookBar.tsx` (the Design controls edit the campus look or a custom one).
-  Viewer: `data/viewerTheme.ts` (choice per campus in `campus-nav:display` `themes`, media queries), `useTheme.ts` (`viewerLook` then display
+  Viewer: `data/viewerTheme.ts` (choice per campus in `campus-nav:display` `themes`, notes said in `noted`, media queries; `getShownDisplay()` =
+  the choices as they apply, used by the look, `main.tsx` and reduced motion; nothing dropped before the map loads), /dev/info "Display settings in effect", `useTheme.ts` (`viewerLook` then display
   choices), the grid in `DisplaySettings.tsx`; `main.tsx` adds `theme-switching` for a 0.35 s colour transition (not with reduced motion).
 - Practice floor: a separate Studio document (`campus-studio:practice`), never online, never mixed with the real project.
 
 ## Decisions (change only on purpose, and update docs/PLAN.md)
 
 QR stickers for indoor position (no indoor GPS) · GPS dot outdoors only · rooms as shapes, paths as
-a hand-placed node/edge graph · MapLibre in the viewer, Leaflet in the Studio · theme-driven look, visitors pick from the looks the campus offers (accessibility looks always) ·
+a hand-placed node/edge graph · MapLibre in the viewer, Leaflet in the Studio · theme-driven look, visitors pick from the looks and display options the campus offers (none compulsory; the campus may hide them) ·
 Steps / Walk / Auto (motion sensors) / Camera guide / AR navigation modes, AR only where `immersive-ar` is
 supported, Camera guide and AR only where the campus turns them on · static versioned map files + manifest, offline after one visit · Cloudflare Workers (static assets)
 hosting · Supabase for accounts, drafts and publishing.

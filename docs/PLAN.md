@@ -324,3 +324,44 @@ theme screenshots look polished.
 **Check:** in the Studio allow 5 looks, set the default, publish; on the phone open Display & accessibility, pick one, close and reopen the app.
 
 **Built:** `supabase/migrations/20261221000000_viewer_themes.sql` (run it once: `docs/SUPABASE.md`, step 1). Checks: `npm test`, `npm run check:themes` (own Studio 5198 / viewer 5199: older map offers only the campus look, 5 allowed + default, a duplicated and edited custom look, sent to the phone; exactly those plus the accessibility looks, picking restyles map and app at once, stays after reload, fallback note once, phone dark / light / more contrast; screenshots `themes-*.png`), `npm run screenshots:themes` (every look at start, middle and 3D in `docs/screenshots/themes/` with a README contact sheet). Decided: 15 built-in looks (Light, Dark, High contrast (light), High contrast (dark), Pastel, Game, Minimal, Blueprint, Night (OLED black), Sepia paper, Ocean, Forest, Sunset, Monochrome, Colour-blind safe) built from palettes in `design/presets.ts`, replacing the six Design presets (Clean became Light, High contrast became High contrast (light)); campus.json `viewerThemes` (`allowed`, `default`, `followPhone`, `keepBrand`, `custom`), missing = only the campus look and no picker, as before; the always-offered looks are High contrast (light), High contrast (dark) and Dark; nothing picked: a phone asking for more contrast gets the matching high-contrast look, with the pair the phone's light/dark setting decides, otherwise the default (without the pair a dark phone still gets the campus default); the "High contrast" switch now uses the high-contrast look matching the chosen look's brightness; built-in and custom looks keep the campus's own room kinds and decoration presets, coloured like that look's nearest built-in kind; "Keep campus brand" carries the campus accent colour (nudged to stay readable) and typeface to every look except the high-contrast ones (the app has no logo); custom looks are stored as changes over the built-in default look, editors may make and edit them, only those phones may pick are published; a deleted custom look is dropped from the settings when exported; the choice is kept per campus in `campus-nav:display`; colour-blind safety tested by simulating protanopia, deuteranopia and tritanopia (Machado 2009); the database refuses changes from editors (`viewer_themes_locked`) and writes each change to the history (`viewer_themes`).
+
+### 14b. Viewer display options (revision)
+
+```text
+Follow CLAUDE.md.
+
+Goal: a large set of polished built-in themes; viewers pick a theme and display options in the app; map editors decide in
+the Studio's Design tab which themes and options viewers get, or hide the choices completely. No theme is required.
+
+Must have:
+- Studio, Design tab → Viewer display options: "Show Display & accessibility settings to viewers" (default on), "Let viewers
+  choose a theme" (default on, only while the section shows), every look with a tick box (none locked; a gentle note "Some
+  users with low vision rely on these." when no high-contrast look is ticked), the default (one of the ticked looks), the
+  light/dark pair (both ticked), switches for text size, reduce motion and the high contrast switch, "Keep campus brand".
+- Phone: the section only when shown; the theme grid only with theme choice on and two or more looks; only the allowed
+  options. Hidden section: the default look (or the pair) and the phone's own settings (dark mode, text size, contrast,
+  reduced motion). A saved look or option no longer allowed falls back quietly with a note once. /dev/info shows the
+  display settings in effect.
+
+Done when: 5 themes allowed with High contrast unticked (a note, not a block), default set, published: the phone shows
+exactly those 5; theme choice off shows only the other allowed options; the section hidden shows no Display &
+accessibility yet still follows the phone's dark mode and text size; all theme screenshots look polished.
+```
+
+**Check:** `npm run check:themes` (all of the above, Studio 5198 / viewer 5199, screenshots `themes-*.png`, including
+`themes-phone-no-choice.png`, `themes-phone-hidden-nav.png`, `themes-dev-info.png`).
+
+**Built / decided:** campus.json `viewerThemes` gained `showSettings`, `themeChoice` and `options` (`largeText`,
+`reduceMotion`, `highContrast`), all on by default, so older settings and older maps behave as before. The always-offered
+looks are gone: phones offer exactly the ticked looks (the default and the pair are always among them; the last ticked
+look can't be unticked; unticking the default makes the campus look, or else the first ticked look, the default). The
+theme picker also hides when there is only one look. With theme choice off or the section hidden the default shows, or
+the pair by the phone's light/dark setting when it is set. A phone asking for more contrast still gets the matching
+high-contrast look until the visitor picks one, whatever is ticked (a phone setting, like dark mode). A saved display
+choice whose option is hidden is not applied but stays on the phone (other campuses, a later map); the note is said once
+per campus (`campus-nav:display` `noted`); nothing is forgotten or noted before the map to show has loaded. Voice
+guidance (also on the route screen) and "Raise for camera" are not campus options: they stay in the section and keep
+their saved values when it is hidden. The phone's own text size works because the root font size is a percentage of
+the browser's. "Keep campus brand" carries the accent colour and typeface: the app has no logo. No new migration: the
+step 14 trigger guards the whole `project.viewerThemes` object, so the new switches are owner / publisher only and in
+the change history too.
