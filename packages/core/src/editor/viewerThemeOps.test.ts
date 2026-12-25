@@ -1,5 +1,5 @@
-// "Themes for viewers" in the Studio: the allowed list, always-offered looks, default, light/dark pair,
-// keep brand, custom looks (duplicate, edit, rename, delete), export into campus.json and back, and
+// "Viewer display options" in the Studio: the section / theme choice / option switches, the allowed list
+// (none compulsory), default, light/dark pair, keep brand, custom looks (duplicate, edit, rename, delete), export into campus.json and back, and
 // merging with someone else's copy.
 import { describe, expect, it } from 'vitest';
 import { sampleFloors, sampleManifest } from '../../samples/sample';
@@ -15,8 +15,13 @@ import {
   renameCustomTheme,
   setCustomThemeLook,
   setDefaultTheme,
+  isLastOfferedTheme,
+  noHighContrastOffered,
+  setDisplayOption,
   setFollowPhone,
   setKeepBrand,
+  setShowDisplaySettings,
+  setThemeChoice,
   setThemeOffered,
   studioThemeLook,
   themeOffered,
@@ -24,7 +29,7 @@ import {
 import { projectOf } from './project';
 import { campusChanged, mergeProjects } from '../team/parts';
 import { presetById } from '../design/presets';
-import { offeredThemeIds, pickViewerTheme } from '../design/viewerThemes';
+import { displayRules, offeredThemeIds, pickViewerTheme } from '../design/viewerThemes';
 import { setThemeValue } from '../design/fields';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -48,31 +53,50 @@ describe('themes for viewers in the Studio', () => {
     expect(manifestOf(doc).viewerThemes).toBeUndefined();
     expect(themeOffered(undefined, 'campus')).toBe(true);
     expect(themeOffered(undefined, 'ocean')).toBe(false);
-    expect(themeOffered(undefined, 'dark')).toBe(true); // always offered
+    expect(themeOffered(undefined, 'dark')).toBe(false);
+    expect(displayRules(manifestOf(doc).viewerThemes)).toMatchObject({ section: true, themePicker: false });
   });
 
-  it('allow 5 looks and set the default: exactly those plus the always-offered ones reach the phone', () => {
+  it('allow 5 looks (no high contrast: a note, not a block) and set the default: exactly those reach the phone', () => {
     let doc = sampleDoc();
     for (const id of ['ocean', 'forest', 'sunset', 'sepia', 'blueprint']) doc = setThemeOffered(doc, id, true);
+    doc = setThemeOffered(doc, 'campus', false);
     doc = setDefaultTheme(doc, 'ocean');
+    expect(noHighContrastOffered(docViewerThemes(doc))).toBe(true);
+    expect(noHighContrastOffered(docViewerThemes(setThemeOffered(doc, 'high-contrast-dark', true)))).toBe(false);
     expect(campusChanged(sampleDoc(), doc)).toBe(true);
     const m = manifestOf(doc);
     expect(m.viewerThemes).toMatchObject({ default: 'ocean', keepBrand: false, custom: [] });
-    expect(offeredThemeIds(m.viewerThemes)).toEqual(['campus', 'dark', 'high-contrast', 'high-contrast-dark', 'blueprint', 'sepia', 'ocean', 'forest', 'sunset']);
+    expect(offeredThemeIds(m.viewerThemes)).toEqual(['blueprint', 'sepia', 'ocean', 'forest', 'sunset']);
+    expect(m.viewerThemes).toMatchObject({ showSettings: true, themeChoice: true, options: { largeText: true, reduceMotion: true, highContrast: true } });
     expect(pickViewerTheme({ settings: m.viewerThemes, saved: null, phoneDark: false, phoneMoreContrast: false }).id).toBe('ocean');
   });
 
-  it('the always-offered looks can’t be unticked; unticking the default or half the pair resets them', () => {
-    let doc = setThemeOffered(sampleDoc(), 'dark', false);
-    expect(docViewerThemes(doc)).toBeUndefined(); // nothing changed
-    doc = setDefaultTheme(sampleDoc(), 'forest');
+  it('any look can be unticked but the last one; unticking the default or half the pair moves them', () => {
+    expect(setThemeOffered(sampleDoc(), 'campus', false)).toEqual(sampleDoc()); // the last look left
+    expect(isLastOfferedTheme(undefined, 'campus')).toBe(true);
+    let doc = setDefaultTheme(sampleDoc(), 'forest');
     doc = setFollowPhone(doc, { light: 'forest', dark: 'night' });
     expect(docViewerThemes(doc)!.allowed).toEqual(['campus', 'forest', 'night']);
     doc = setThemeOffered(doc, 'forest', false);
-    expect(docViewerThemes(doc)).toEqual({ allowed: ['campus', 'night'], default: 'campus', keepBrand: false });
+    expect(docViewerThemes(doc)).toMatchObject({ allowed: ['campus', 'night'], default: 'campus', keepBrand: false });
+    expect(docViewerThemes(doc)!.followPhone).toBeUndefined();
+    doc = setThemeOffered(setDefaultTheme(doc, 'night'), 'campus', false);
+    doc = setThemeOffered(setThemeOffered(doc, 'ocean', true), 'night', false);
+    expect(docViewerThemes(doc)).toMatchObject({ allowed: ['ocean'], default: 'ocean' }); // the default is always one of the allowed
     doc = setFollowPhone(setKeepBrand(doc, true), { light: 'light', dark: 'dark' });
-    expect(docViewerThemes(doc)).toEqual({ allowed: ['campus', 'night', 'light'], default: 'campus', keepBrand: true, followPhone: { light: 'light', dark: 'dark' } });
+    expect(docViewerThemes(doc)).toMatchObject({ allowed: ['ocean', 'light', 'dark'], default: 'ocean', keepBrand: true, followPhone: { light: 'light', dark: 'dark' } });
     expect(docViewerThemes(setFollowPhone(doc, null))!.followPhone).toBeUndefined();
+  });
+
+  it('the master switches and the option switches reach the phone', () => {
+    let doc = setThemeOffered(sampleDoc(), 'ocean', true);
+    doc = setDisplayOption(setThemeChoice(doc, false), 'highContrast', false);
+    let m = manifestOf(doc);
+    expect(m.viewerThemes).toMatchObject({ themeChoice: false, options: { largeText: true, reduceMotion: true, highContrast: false } });
+    expect(displayRules(m.viewerThemes)).toEqual({ section: true, themePicker: false, options: { largeText: true, reduceMotion: true, highContrast: false } });
+    m = manifestOf(setShowDisplaySettings(doc, false));
+    expect(displayRules(m.viewerThemes).section).toBe(false);
   });
 
   it('duplicates a built-in look into a custom one, edited with the theme controls', () => {
@@ -109,7 +133,7 @@ describe('themes for viewers in the Studio', () => {
     m = manifestOf(doc);
     expect(m.viewerThemes).toMatchObject({ allowed: ['campus', 'light'], default: 'campus', custom: [] });
     expect(m.viewerThemes!.followPhone).toBeUndefined();
-    expect(exportViewerThemes({ ...projectOf(doc), viewerThemes: { allowed: [], default: 'custom-gone', keepBrand: false } })!.default).toBe('campus');
+    expect(exportViewerThemes({ ...projectOf(doc), viewerThemes: { ...docViewerThemes(doc)!, allowed: [], default: 'custom-gone' } })!.default).toBe('campus');
   });
 
   it('opening a published campus.json brings the settings and custom looks back', () => {

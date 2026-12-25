@@ -1,5 +1,5 @@
-// viewerThemes.test.ts — the database rule for the looks visitors may pick (step 14): only owners and
-// publishers may change doc.project.viewerThemes in a campus's draft, whoever saves it and however; any
+// viewerThemes.test.ts — the database rule for the viewer display options (step 14): only owners and
+// publishers may change doc.project.viewerThemes (looks, section / theme choice / option switches) in a campus's draft, whoever saves it and however; any
 // editor may make and edit custom looks; every change is in the change history. Runs the real
 // migrations in a real Postgres (testDb.ts).
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -69,6 +69,16 @@ describe('looks for visitors: only owners and publishers change them', () => {
     expect(await db.refused(EDITOR, `select public.save_draft('college-a', $1::jsonb, $2)`, [project({ label: '104', customThemes: edited }), version])).toContain('viewer_themes_locked');
   });
 
+  it('hiding Display & accessibility or one of its options is a publisher’s call too, and is in the history', async () => {
+    const HIDDEN = { ...WITH_PAIR, showSettings: false };
+    const NO_CHOICE = { ...WITH_PAIR, showSettings: true, themeChoice: false, options: { largeText: false, reduceMotion: true, highContrast: true } };
+    expect(await db.refused(EDITOR, `select public.save_draft('college-a', $1::jsonb, $2)`, [project({ label: '103', customThemes: CUSTOM, viewerThemes: HIDDEN }), version])).toContain('viewer_themes_locked');
+    await save(PUBLISHER, project({ label: '103', customThemes: CUSTOM, viewerThemes: HIDDEN }));
+    await save(OWNER, project({ label: '103', customThemes: CUSTOM, viewerThemes: NO_CHOICE }));
+    const log = await db.as<{ email: string; kind: string; details: { before: unknown; after: unknown } }>(VIEWER, `select * from public.list_activity('college-a') where kind = 'viewer_themes' order by id desc limit 2`);
+    expect(log.map(activityText)).toEqual(['showed Display & accessibility to visitors, stopped visitors choosing a theme, hid larger text', 'hid Display & accessibility from visitors']);
+  });
+
   it('nobody writes the drafts table directly, so the rule can’t be skipped', async () => {
     for (const who of [EDITOR, PUBLISHER, OWNER]) {
       expect(await db.refused(who, `update public.drafts set doc = jsonb_set(doc, '{project,viewerThemes}', '{"allowed":[]}') where campus_id = 'college-a' returning campus_id`)).toMatch(/permission|denied|policy/i);
@@ -77,7 +87,7 @@ describe('looks for visitors: only owners and publishers change them', () => {
 
   it('every change is in the change history, with who and what', async () => {
     const log = await db.as<{ email: string; kind: string; details: { before: unknown; after: unknown } }>(VIEWER, `select * from public.list_activity('college-a') where kind = 'viewer_themes' order by id`);
-    expect(log.map((l) => l.email)).toEqual(['publisher@a.edu', 'owner@a.edu']);
+    expect(log.map((l) => l.email)).toEqual(['publisher@a.edu', 'owner@a.edu', 'publisher@a.edu', 'owner@a.edu']);
     expect(log[0].details).toMatchObject({ before: null, after: FIVE });
     expect(activityText(log[0])).toBe('offered Campus default, Ocean, Forest, Sunset, Sepia paper to visitors, made Ocean the default look');
     expect(activityText(log[1])).toBe('offered Open day to visitors, set phones to follow their light/dark setting (Open day / Night (OLED black))');

@@ -1,30 +1,34 @@
-// viewerThemes.ts — which looks a visitor may pick on the phone (Display & accessibility) and which one
-// shows. Pure: the published settings, the visitor's saved choice and the phone's light/dark and
-// contrast settings in; a theme id and the finished look out.
+// viewerThemes.ts — the "Viewer display options" rules: whether phones show Display & accessibility, which
+// looks a visitor may pick there, which other options show, and which look shows. Pure: the published
+// settings, the visitor's saved choices and the phone's own settings in; a theme id, the display choices
+// that stay and the finished look out.
 //
 // Rules
-// - A map without viewer theme settings (published before theme choice existed) shows only the campus look.
-// - Otherwise phones offer the allowed looks, the default, the light/dark pair and always the high-contrast
-//   looks and one dark look (accessibility).
-// - A saved choice that is no longer offered falls back to the default (the phone says so once).
+// - A map without these settings (published before they existed) shows only the campus look, with the
+//   section and all its options (as before).
+// - Otherwise phones offer the allowed looks (the default and the light/dark pair are allowed too); no look is
+//   compulsory. The theme picker shows only while the section shows, theme choice is on and there are at
+//   least two looks to pick from.
+// - A saved choice that is no longer offered (or the picker is gone) falls back to the default; so does a
+//   saved display choice whose option is gone. The phone says so once, only when what shows changes.
 // - Nothing chosen: a phone asking for more contrast gets a high-contrast look (dark or light like the phone);
 //   with "Follow phone's light/dark setting" on, the light or dark look of the pair; else the default.
+//   The phone's own settings (more contrast, dark mode, reduced motion, text size) are always followed.
 // - "Keep campus brand" gives every look (except the high-contrast ones) the campus accent colour and typeface.
 // - A built-in or custom look keeps the campus's own room kinds and decoration presets, coloured like the
 //   nearest built-in kind of that look.
 import { colorDistance, contrastRatio, ensureContrast, mixColors, parseColor, relativeLuminance } from '../colors';
 import { isBuiltInDecorPreset, isBuiltInRoomType, resolveTheme, type Theme } from '../theme';
-import type { CustomTheme, ViewerThemeSettings, ViewerThemes } from '../schema';
+import { ALL_DISPLAY_OPTIONS, type CustomTheme, type DisplayOptions, type ViewerThemeSettings, type ViewerThemes } from '../schema';
 import { HIGH_CONTRAST_DARK, HIGH_CONTRAST_LIGHT, presetById, themePresets } from './presets';
 import { TEXT_CONTRAST } from './readability';
 
 export const CAMPUS_THEME = 'campus';
 export const AUTO_THEME = 'auto';
-/** Always offered to visitors, whatever the campus allows. */
-export const ALWAYS_OFFERED = [HIGH_CONTRAST_LIGHT, HIGH_CONTRAST_DARK, 'dark'] as const;
-export const ALWAYS_OFFERED_REASON = 'Always offered, for accessibility: people with low vision or light sensitivity need a high-contrast and a dark look.';
-
-export const isAlwaysOffered = (id: string): boolean => (ALWAYS_OFFERED as readonly string[]).includes(id);
+/** The high-contrast looks: the Studio gently notes when none of them is offered. */
+export const HIGH_CONTRAST_LOOKS = [HIGH_CONTRAST_LIGHT, HIGH_CONTRAST_DARK] as const;
+export const NO_HIGH_CONTRAST_NOTE = 'Some users with low vision rely on these.';
+export const isHighContrastLook = (id: string): boolean => (HIGH_CONTRAST_LOOKS as readonly string[]).includes(id);
 export const isCustomThemeId = (id: string): boolean => id.startsWith('custom-');
 
 export interface ThemeChoice {
@@ -33,7 +37,6 @@ export interface ThemeChoice {
   description: string;
   dark: boolean;
   theme: Theme;
-  always: boolean; // can't be turned off (accessibility)
   custom: boolean; // the campus's own
 }
 
@@ -59,11 +62,11 @@ export function customThemeLook(c: CustomTheme): Theme | null {
 
 /** Every look there is for this campus: its own look first, then the built-in ones, then its custom ones. */
 export function themeCatalogue(campusTheme: Theme, custom: readonly CustomTheme[] = []): ThemeChoice[] {
-  const campus: ThemeChoice = { id: CAMPUS_THEME, name: 'Campus default', description: 'This campus’s own look.', dark: isDarkTheme(campusTheme), theme: campusTheme, always: false, custom: false };
-  const builtIn = themePresets.map((p) => ({ id: p.id, name: p.name, description: p.description, dark: p.dark, theme: p.theme, always: isAlwaysOffered(p.id), custom: false }));
+  const campus: ThemeChoice = { id: CAMPUS_THEME, name: 'Campus default', description: 'This campus’s own look.', dark: isDarkTheme(campusTheme), theme: campusTheme, custom: false };
+  const builtIn = themePresets.map((p) => ({ id: p.id, name: p.name, description: p.description, dark: p.dark, theme: p.theme, custom: false }));
   const own = custom.flatMap((c) => {
     const theme = customThemeLook(c);
-    return theme ? [{ id: c.id, name: c.name, description: c.description, dark: c.dark, theme, always: false, custom: true }] : [];
+    return theme ? [{ id: c.id, name: c.name, description: c.description, dark: c.dark, theme, custom: true }] : [];
   });
   return [campus, ...builtIn, ...own];
 }
@@ -77,10 +80,10 @@ export function themeExists(id: string, custom: readonly CustomTheme[] = []): bo
 
 const ORDER = (custom: readonly CustomTheme[]) => [CAMPUS_THEME, ...themePresets.map((p) => p.id), ...custom.map((c) => c.id)];
 
-/** The ids phones offer, in catalogue order: allowed ∪ always ∪ default ∪ the light/dark pair. [] for a map without settings. */
+/** The ids phones offer, in catalogue order: allowed ∪ default ∪ the light/dark pair. [] for a map without settings. */
 export function offeredThemeIds(settings: ViewerThemes | undefined): string[] {
   if (!settings) return [];
-  const want = new Set<string>([...settings.allowed, ...ALWAYS_OFFERED, settings.default]);
+  const want = new Set<string>([...settings.allowed, settings.default]);
   if (settings.followPhone) want.add(settings.followPhone.light).add(settings.followPhone.dark);
   return ORDER(settings.custom).filter((id) => want.has(id) && themeExists(id, settings.custom));
 }
@@ -102,25 +105,75 @@ export interface PickedTheme {
   id: string; // the look to show
   auto: boolean; // following the phone's light/dark setting
   reason: 'old-map' | 'saved' | 'default' | 'phone-contrast' | 'phone-scheme';
-  dropped: string | null; // a saved choice that is not offered any more (show a note once, then forget it)
+  dropped: string | null; // a saved choice that is not offered any more (forget it; a note once when the look changed)
+}
+
+/** What the Display & accessibility section shows on phones for these settings. */
+export interface DisplayRules {
+  section: boolean; // the Display & accessibility entry and screen
+  themePicker: boolean; // the theme grid (theme choice on and at least two looks)
+  options: DisplayOptions; // which of the other options show (all off while the section is hidden)
+}
+
+const NO_OPTIONS: DisplayOptions = { largeText: false, reduceMotion: false, highContrast: false };
+
+export function displayRules(settings: ViewerThemes | undefined): DisplayRules {
+  if (!settings) return { section: true, themePicker: false, options: ALL_DISPLAY_OPTIONS };
+  if (!settings.showSettings) return { section: false, themePicker: false, options: NO_OPTIONS };
+  return { section: true, themePicker: settings.themeChoice && offeredThemeIds(settings).length > 1, options: settings.options ?? ALL_DISPLAY_OPTIONS };
+}
+
+/** The light/dark pair phones follow, when both looks are offered. */
+export function followPhonePair(settings: ViewerThemes | undefined): { light: string; dark: string } | undefined {
+  if (!settings?.followPhone) return undefined;
+  const offered = new Set(offeredThemeIds(settings));
+  const { light, dark } = settings.followPhone;
+  return offered.has(light) && offered.has(dark) ? { light, dark } : undefined;
 }
 
 /** Which look shows (see the rules at the top). */
 export function pickViewerTheme({ settings, saved, phoneDark, phoneMoreContrast }: PickInput): PickedTheme {
   if (!settings) return { id: CAMPUS_THEME, auto: false, reason: 'old-map', dropped: null };
   const offered = new Set(offeredThemeIds(settings));
-  const pair = settings.followPhone && offered.has(settings.followPhone.light) && offered.has(settings.followPhone.dark) ? settings.followPhone : undefined;
+  const pair = followPhonePair(settings);
+  const canPick = displayRules(settings).themePicker;
   let dropped: string | null = null;
   if (saved === AUTO_THEME) {
-    if (pair) return { id: phoneDark ? pair.dark : pair.light, auto: true, reason: 'saved', dropped: null };
+    if (pair && canPick) return { id: phoneDark ? pair.dark : pair.light, auto: true, reason: 'saved', dropped: null };
     dropped = saved;
   } else if (saved) {
-    if (offered.has(saved)) return { id: saved, auto: false, reason: 'saved', dropped: null };
+    if (offered.has(saved) && canPick) return { id: saved, auto: false, reason: 'saved', dropped: null };
     dropped = saved;
   }
   if (phoneMoreContrast) return { id: phoneDark ? HIGH_CONTRAST_DARK : HIGH_CONTRAST_LIGHT, auto: false, reason: 'phone-contrast', dropped };
   if (pair && phoneDark !== null) return { id: phoneDark ? pair.dark : pair.light, auto: true, reason: 'phone-scheme', dropped };
   return { id: offered.has(settings.default) ? settings.default : CAMPUS_THEME, auto: false, reason: 'default', dropped };
+}
+
+/** The visitor's saved display choices as far as the shown options allow (a hidden option goes back to its default). */
+export interface DisplayChoices {
+  contrast: boolean;
+  text: 'normal' | 'large' | 'largest';
+  motion: 'system' | 'reduce';
+}
+export function allowedDisplayChoices(d: DisplayChoices, rules: DisplayRules): { choices: DisplayChoices; dropped: Array<keyof DisplayChoices> } {
+  const dropped: Array<keyof DisplayChoices> = [];
+  const choices = { ...d };
+  if (d.contrast && !rules.options.highContrast) (choices.contrast = false), dropped.push('contrast');
+  if (d.text !== 'normal' && !rules.options.largeText) (choices.text = 'normal'), dropped.push('text');
+  if (d.motion !== 'system' && !rules.options.reduceMotion) (choices.motion = 'system'), dropped.push('motion');
+  return { choices, dropped };
+}
+
+/** The short note a phone shows once when the map took away something the visitor had chosen. */
+export function displayDroppedNote(look: string | null, settings: readonly (keyof DisplayChoices)[], custom: readonly CustomTheme[] = []): string | null {
+  const what = [
+    ...(look ? [`“${viewerThemeName(look, custom)}”`] : []),
+    ...settings.map((k) => (k === 'contrast' ? 'high contrast' : k === 'text' ? 'larger text' : 'reduced motion')),
+  ];
+  if (!what.length) return null;
+  const list = what.length === 1 ? what[0] : `${what.slice(0, -1).join(', ')} and ${what.at(-1)}`;
+  return `This map no longer offers ${list}, so you’re back to the campus’s default.`;
 }
 
 /** The campus's own room kinds and decoration presets, carried into another look (coloured like its nearest built-in kind). */
@@ -222,8 +275,17 @@ export function viewerThemesChangeText(before: LooseSettings, after: LooseSettin
   const bp = before?.followPhone;
   const ap = after?.followPhone;
   if (JSON.stringify(bp ?? null) !== JSON.stringify(ap ?? null)) parts.push(ap ? `set phones to follow their light/dark setting (${name(ap.light)} / ${name(ap.dark)})` : 'stopped following the phone’s light/dark setting');
+  const on = (s: LooseSettings, k: 'showSettings' | 'themeChoice') => s?.[k] !== false;
+  if (on(before, 'showSettings') !== on(after, 'showSettings')) parts.push(on(after, 'showSettings') ? 'showed Display & accessibility to visitors' : 'hid Display & accessibility from visitors');
+  if (on(before, 'themeChoice') !== on(after, 'themeChoice')) parts.push(on(after, 'themeChoice') ? 'let visitors choose a theme' : 'stopped visitors choosing a theme');
+  const optionNames: Record<keyof DisplayOptions, string> = { largeText: 'larger text', reduceMotion: 'reduce motion', highContrast: 'the high contrast switch' };
+  for (const k of Object.keys(optionNames) as Array<keyof DisplayOptions>) {
+    const b = before?.options?.[k] !== false;
+    const a = after?.options?.[k] !== false;
+    if (b !== a) parts.push(a ? `showed ${optionNames[k]}` : `hid ${optionNames[k]}`);
+  }
   if (!!before?.keepBrand !== !!after?.keepBrand) parts.push(after?.keepBrand ? 'kept the campus brand on every look' : 'stopped keeping the campus brand on every look');
-  if (!before && after && !parts.length) parts.push('turned on theme choice for visitors');
-  if (before && !after) parts.push('turned off theme choice for visitors');
-  return parts.length ? parts.join(', ') : 'saved the looks for visitors';
+  if (!before && after && !parts.length) parts.push('set the display options for visitors');
+  if (before && !after) parts.push('went back to only the campus look for visitors');
+  return parts.length ? parts.join(', ') : 'saved the display options for visitors';
 }

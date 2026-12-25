@@ -290,6 +290,8 @@
     }
   },
   "viewerThemes": {
+    "showSettings": true,
+    "themeChoice": true,
     "allowed": [
       "campus",
       "light",
@@ -310,6 +312,11 @@
     ],
     "default": "campus",
     "keepBrand": false,
-    "custom": []
+    "custom": [],
+    "options": {
+      "largeText": true,
+      "reduceMotion": true,
+      "highContrast": true
+    }
   }
 }

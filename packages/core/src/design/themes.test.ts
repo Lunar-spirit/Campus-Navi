@@ -1,6 +1,7 @@
 // themes.test.ts — the built-in themes (complete, readable, colour-blind safe where promised), their
-// thumbnails, and choosing a look on the phone (allowed list, always-offered looks, default, the
-// light/dark pair, a saved choice that is gone, prefers-contrast / prefers-color-scheme, brand).
+// thumbnails, and the viewer display options on the phone (allowed list, none compulsory, default, the
+// light/dark pair, section / picker / options shown or hidden, a saved choice that is gone,
+// prefers-contrast / prefers-color-scheme, brand).
 import { describe, expect, it } from 'vitest';
 import { defaultTheme, resolveTheme, themeOverride, ThemeSchema, type Theme } from '../theme';
 import { contrastRatio, colorDistance } from '../colors';
@@ -10,9 +11,11 @@ import { checkReadability, lowestTextContrast, MIN_ROUTE_DISTANCE, routeSeparati
 import { COLOUR_BLINDNESS, seenWith } from './colourBlind';
 import { themeThumbnailSvg, themeThumbnailUrl } from './thumbnail';
 import {
-  ALWAYS_OFFERED,
+  allowedDisplayChoices,
   AUTO_THEME,
   CAMPUS_THEME,
+  displayDroppedNote,
+  displayRules,
   highContrastFor,
   isDarkTheme,
   offeredThemeIds,
@@ -122,25 +125,25 @@ describe('looks offered on the phone', () => {
     expect(viewerLook('dark', campus, undefined)).toBe(campus);
   });
 
-  it('offers the allowed looks plus the always-offered accessibility looks, in catalogue order', () => {
+  it('offers exactly the allowed looks, in catalogue order: none is compulsory', () => {
     const s = settings({ allowed: ['ocean', 'campus', 'sepia', 'forest', 'sunset'], default: 'ocean' });
-    expect(offeredThemeIds(s)).toEqual(['campus', 'dark', 'high-contrast', 'high-contrast-dark', 'sepia', 'ocean', 'forest', 'sunset']);
-    expect(ALWAYS_OFFERED.every((id) => offeredThemeIds(settings()).includes(id))).toBe(true);
+    expect(offeredThemeIds(s)).toEqual(['campus', 'sepia', 'ocean', 'forest', 'sunset']);
+    expect(offeredThemeIds(settings())).toEqual(['campus']);
     expect(offeredThemes(s, campus).map((c) => c.name)).toContain('Campus default');
-    expect(offeredThemes(s, campus).find((c) => c.id === 'high-contrast')!.always).toBe(true);
+    expect(offeredThemeIds(settings({ allowed: ['ocean'], default: 'ocean' }))).toEqual(['ocean']); // even the campus look can go
   });
 
   it('the default, the light/dark pair and custom looks are offered; unknown ids are left out', () => {
     const custom = { id: 'custom-night-shift', name: 'Night shift', description: '', dark: true, theme: themeOverride(presetById('night')!.theme) };
     const s = settings({ allowed: ['nope', 'custom-gone'], default: 'pastel', followPhone: { light: 'light', dark: 'custom-night-shift' }, custom: [custom] });
-    expect(offeredThemeIds(s)).toEqual(['light', 'dark', 'high-contrast', 'high-contrast-dark', 'pastel', 'custom-night-shift']);
+    expect(offeredThemeIds(s)).toEqual(['light', 'pastel', 'custom-night-shift']);
     expect(themeCatalogue(campus, [custom]).at(-1)!.custom).toBe(true);
   });
 
   it('a saved choice wins while it is offered', () => {
     const s = settings({ allowed: ['ocean'] });
     expect(pickViewerTheme({ settings: s, saved: 'ocean', phoneDark: true, phoneMoreContrast: true })).toMatchObject({ id: 'ocean', reason: 'saved', dropped: null });
-    expect(pickViewerTheme({ settings: s, saved: 'dark', phoneDark: false, phoneMoreContrast: false }).id).toBe('dark'); // always offered
+    expect(pickViewerTheme({ settings: s, saved: 'dark', phoneDark: false, phoneMoreContrast: false })).toMatchObject({ id: 'campus', dropped: 'dark' }); // not offered
   });
 
   it('a saved choice no longer offered falls back to the default and says so once', () => {
@@ -164,6 +167,34 @@ describe('looks offered on the phone', () => {
     expect(pickViewerTheme({ settings: s, saved: null, phoneDark: null, phoneMoreContrast: false })).toMatchObject({ id: 'campus', reason: 'default' }); // the phone doesn't say
     expect(pickViewerTheme({ settings: s, saved: AUTO_THEME, phoneDark: true, phoneMoreContrast: true })).toMatchObject({ id: 'night', auto: true, reason: 'saved' });
     expect(pickViewerTheme({ settings: s, saved: 'sepia', phoneDark: true, phoneMoreContrast: false })).toMatchObject({ id: 'night', dropped: 'sepia' });
+  });
+
+  it('the section, the picker and each option show only when the editor lets them', () => {
+    expect(displayRules(undefined)).toEqual({ section: true, themePicker: false, options: { largeText: true, reduceMotion: true, highContrast: true } }); // an older map: as before
+    const five = settings({ allowed: ['campus', 'ocean', 'forest', 'sunset', 'sepia'] });
+    expect(displayRules(five)).toMatchObject({ section: true, themePicker: true });
+    expect(displayRules(settings({ ...five, themeChoice: false }))).toMatchObject({ section: true, themePicker: false, options: { largeText: true } });
+    expect(displayRules(settings({ allowed: ['ocean'], default: 'ocean' })).themePicker).toBe(false); // one look: nothing to pick
+    expect(displayRules(settings({ ...five, options: { largeText: false, reduceMotion: true, highContrast: false } })).options).toEqual({ largeText: false, reduceMotion: true, highContrast: false });
+    expect(displayRules(settings({ ...five, showSettings: false }))).toEqual({ section: false, themePicker: false, options: { largeText: false, reduceMotion: false, highContrast: false } });
+  });
+
+  it('theme choice off or the section hidden: the default (or the pair by the phone) shows and a saved look is dropped', () => {
+    const off = settings({ allowed: ['campus', 'ocean', 'night'], default: 'ocean', themeChoice: false });
+    expect(pickViewerTheme({ settings: off, saved: 'night', phoneDark: true, phoneMoreContrast: false })).toEqual({ id: 'ocean', auto: false, reason: 'default', dropped: 'night' });
+    const hidden = settings({ allowed: ['light', 'night'], default: 'light', followPhone: { light: 'light', dark: 'night' }, showSettings: false });
+    expect(pickViewerTheme({ settings: hidden, saved: null, phoneDark: true, phoneMoreContrast: false })).toMatchObject({ id: 'night', reason: 'phone-scheme' });
+    expect(pickViewerTheme({ settings: hidden, saved: AUTO_THEME, phoneDark: false, phoneMoreContrast: false })).toMatchObject({ id: 'light', dropped: AUTO_THEME });
+    expect(pickViewerTheme({ settings: hidden, saved: null, phoneDark: false, phoneMoreContrast: true }).id).toBe(HIGH_CONTRAST_LIGHT); // the phone's own setting still counts
+  });
+
+  it('a saved display choice whose option is hidden goes back to normal; the note names what went', () => {
+    const rules = displayRules(settings({ options: { largeText: false, reduceMotion: true, highContrast: false } }));
+    expect(allowedDisplayChoices({ contrast: true, text: 'largest', motion: 'reduce' }, rules)).toEqual({ choices: { contrast: false, text: 'normal', motion: 'reduce' }, dropped: ['contrast', 'text'] });
+    expect(allowedDisplayChoices({ contrast: false, text: 'normal', motion: 'system' }, displayRules(settings({ showSettings: false }))).dropped).toEqual([]);
+    expect(displayDroppedNote('night', ['text'])).toBe('This map no longer offers “Night (OLED black)” and larger text, so you’re back to the campus’s default.');
+    expect(displayDroppedNote(null, ['contrast', 'text', 'motion'])).toBe('This map no longer offers high contrast, larger text and reduced motion, so you’re back to the campus’s default.');
+    expect(displayDroppedNote(null, [])).toBeNull();
   });
 
   it('a built-in look keeps the campus’s own room kinds, coloured like that look', () => {
@@ -195,6 +226,9 @@ describe('looks offered on the phone', () => {
   });
 
   it('describes changes for the change history', () => {
+    const base = { allowed: ['campus'], default: 'campus', keepBrand: false };
+    expect(viewerThemesChangeText(base, { ...base, showSettings: false })).toBe('hid Display & accessibility from visitors');
+    expect(viewerThemesChangeText({ ...base, themeChoice: false }, { ...base, options: { largeText: false, reduceMotion: true, highContrast: true } })).toBe('let visitors choose a theme, hid larger text');
     expect(viewerThemesChangeText(null, { allowed: ['campus', 'ocean'], default: 'ocean', keepBrand: false })).toBe('offered Campus default, Ocean to visitors, made Ocean the default look');
     expect(viewerThemesChangeText({ allowed: ['ocean'], default: 'campus', keepBrand: false }, { allowed: [], default: 'campus', keepBrand: true, followPhone: { light: 'light', dark: 'night' } })).toBe(
       'stopped offering Ocean, set phones to follow their light/dark setting (Light / Night (OLED black)), kept the campus brand on every look',
@@ -204,6 +238,7 @@ describe('looks offered on the phone', () => {
   it('the sample campus offers every look (a demo of them all) and validates', () => {
     const m = CampusManifestSchema.parse(sampleCampus);
     expect(m.viewerThemes).toBeDefined();
-    expect(offeredThemeIds(m.viewerThemes).length).toBeGreaterThan(ALWAYS_OFFERED.length);
+    expect(offeredThemeIds(m.viewerThemes)).toHaveLength(themePresets.length + 1);
+    expect(displayRules(m.viewerThemes)).toMatchObject({ section: true, themePicker: true });
   });
 });

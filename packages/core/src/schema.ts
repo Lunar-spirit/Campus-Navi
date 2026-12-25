@@ -392,16 +392,29 @@ export const CustomThemeSchema = z.object({
 });
 export type CustomTheme = z.infer<typeof CustomThemeSchema>;
 
+/** Which of the other Display & accessibility options visitors see (each on unless turned off). */
+export const DisplayOptionsSchema = z.object({
+  largeText: z.boolean().default(true), // Text size
+  reduceMotion: z.boolean().default(true), // Reduce motion
+  highContrast: z.boolean().default(true), // High contrast switch
+});
+export type DisplayOptions = z.infer<typeof DisplayOptionsSchema>;
+export const ALL_DISPLAY_OPTIONS: DisplayOptions = { largeText: true, reduceMotion: true, highContrast: true };
+
 /**
- * Which looks visitors may pick in Display & accessibility, set by owners / publishers in the Studio's
- * Design tab. The high-contrast looks and one dark look are always offered too. A map without it
- * (published before theme choice existed) offers only the campus look.
+ * "Viewer display options", set by owners / publishers in the Studio's Design tab: whether phones show the
+ * Display & accessibility settings at all, whether visitors may pick a look and from which ones, the default
+ * look, the light/dark pair, which other options show, and "keep campus brand". No look is compulsory. A map
+ * without it (published before this existed) shows only the campus look, with the section and its options.
  */
 export const ViewerThemeSettingsSchema = z.object({
-  allowed: z.array(ViewerThemeIdSchema).max(64).default(['campus']), // besides the always-available ones
-  default: ViewerThemeIdSchema.default('campus'), // what phones show until the visitor picks one
-  followPhone: z.object({ light: ViewerThemeIdSchema, dark: ViewerThemeIdSchema }).optional(), // "Automatic": light / dark by the phone's setting
-  keepBrand: z.boolean().default(false), // every look keeps the campus accent colour and typeface
+  showSettings: z.boolean().default(true), // "Show Display & accessibility settings to viewers"
+  themeChoice: z.boolean().default(true), // "Let viewers choose a theme" (only while the section shows)
+  allowed: z.array(ViewerThemeIdSchema).max(64).default(['campus']), // the looks visitors may pick
+  default: ViewerThemeIdSchema.default('campus'), // what phones show until the visitor picks one (one of the allowed)
+  followPhone: z.object({ light: ViewerThemeIdSchema, dark: ViewerThemeIdSchema }).optional(), // "Automatic": light / dark by the phone's setting (both allowed)
+  options: DisplayOptionsSchema.default(() => ({ ...ALL_DISPLAY_OPTIONS })),
+  keepBrand: z.boolean().default(false), // every look keeps the campus accent colour (and typeface)
 });
 export type ViewerThemeSettings = z.infer<typeof ViewerThemeSettingsSchema>;
 
