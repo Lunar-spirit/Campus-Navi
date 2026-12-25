@@ -9,8 +9,8 @@ import { loadPublishedMap, markAppCached, subscribeTheme, theme } from './data/f
 import { applyThemeCssVars } from './theme/cssVars';
 import { currentLook } from './theme/useTheme';
 import { isDarkTheme, type Theme } from '@campus-nav/core';
-import { subscribeViewerTheme } from './data/viewerTheme';
-import { getDisplay, subscribeDisplay, textScale } from './data/display';
+import { getShownDisplay, subscribeViewerTheme } from './data/viewerTheme';
+import { subscribeDisplay, textScale } from './data/display';
 import { PREVIEW, startPreview } from './preview';
 import { flushEventsLater } from './data/events';
 
@@ -19,7 +19,7 @@ const exposeTheme = () => {
 };
 let shownLook: Theme | null = null;
 let switchTimer = 0;
-const calm = () => getDisplay().motion === 'reduce' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = () => getShownDisplay().motion === 'reduce' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** The look with the visitor's display choices: CSS variables, and the text scale for everything written (rem). */
 const applyLook = () => {
   const look = currentLook();
@@ -35,8 +35,8 @@ const applyLook = () => {
   applyThemeCssVars(look);
   document.documentElement.style.colorScheme = isDarkTheme(look) ? 'dark' : 'light'; // scrollbars and form controls match
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', look.ui.sheet);
-  document.documentElement.style.setProperty('--text-scale', String(PREVIEW ? 1 : textScale(look, getDisplay().text)));
-  document.documentElement.dataset.contrast = !PREVIEW && getDisplay().contrast ? 'high' : 'normal';
+  document.documentElement.style.setProperty('--text-scale', String(PREVIEW ? 1 : textScale(look, getShownDisplay().text)));
+  document.documentElement.dataset.contrast = !PREVIEW && getShownDisplay().contrast ? 'high' : 'normal';
 };
 subscribeTheme(() => {
   applyLook();

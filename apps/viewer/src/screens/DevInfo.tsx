@@ -2,8 +2,11 @@
 // still show the old map?". Build-time settings, the exact manifest URL and what is there right now,
 // the map on screen and its source, the copy saved on the phone, the app build the service worker
 // serves, the guidance modes (AR / Camera guide) in effect on each floor, and "Clear cache and reload".
-import { useEffect, useState } from 'react';
-import { CampusManifestSchema, guidanceTable } from '@campus-nav/core';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { CampusManifestSchema, followPhonePair, guidanceTable, offeredThemeIds, viewerThemeName } from '@campus-nav/core';
+import { getDisplayRules, getPickedTheme, getShownDisplay, phoneDark, phoneMoreContrast, phoneReducesMotion, savedThemeChoice, subscribeViewerTheme } from '../data/viewerTheme';
+import { getDisplay, subscribeDisplay } from '../data/display';
+import { useTheme } from '../theme/useTheme';
 import { LINK_CAMPUS } from '../data/campusLink';
 import { MANIFEST_URL, MAPS_BASE, MAP_CACHE, MAP_CONFIGURED, campus, mapProblem, mapSource, type MapSource } from '../data/floor';
 import { navigate } from '../router';
@@ -84,7 +87,7 @@ function Row({ label, value, testId, bad }: { label: string; value: string; test
   return (
     <div className="border-b border-[var(--ui-border)] py-2">
       <dt className="text-sm text-[var(--ui-muted)]">{label}</dt>
-      <dd data-testid={testId} className={`select-all break-all font-medium ${bad ? 'text-[var(--ui-warning-text)] bg-[var(--ui-warning)] px-1 rounded' : ''}`}>
+      <dd data-testid={testId} className={`select-all [overflow-wrap:anywhere] font-medium ${bad ? 'text-[var(--ui-warning-text)] bg-[var(--ui-warning)] px-1 rounded' : ''}`}>
         {value}
       </dd>
     </div>
@@ -130,6 +133,7 @@ export default function DevInfo() {
         {sampleFlag && <Row label="Test setting" value="campus-nav:use-sample is on: this phone always shows the sample (cleared below)" bad />}
       </dl>
       <Guidance />
+      <DisplayInEffect />
       <div className="mt-4 grid gap-2">
         <button
           type="button"
@@ -188,6 +192,51 @@ function Guidance() {
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+const WHY = {
+  'old-map': 'this map has no display options (published before they existed): only the campus look',
+  saved: 'picked on this phone',
+  default: 'the campus default',
+  'phone-contrast': 'the phone asks for more contrast',
+  'phone-scheme': 'the phone’s light/dark setting (the campus’s pair)',
+} as const;
+
+/** The viewer display options in effect: what the campus published, what this phone chose and what applies. */
+function DisplayInEffect() {
+  useSyncExternalStore(subscribeViewerTheme, getShownDisplay);
+  const saved = useSyncExternalStore(subscribeDisplay, getDisplay);
+  const look = useTheme();
+  if (mapSource === 'missing') return null;
+  const settings = campus.manifest.viewerThemes;
+  const rules = getDisplayRules();
+  const picked = getPickedTheme();
+  const shown = getShownDisplay();
+  const name = (id: string) => viewerThemeName(id, settings?.custom);
+  const onOff = (on: boolean) => (on ? 'shown' : 'hidden');
+  const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const pair = followPhonePair(settings);
+  const phone = [phoneDark() === null ? 'light/dark not said' : phoneDark() ? 'dark mode' : 'light mode', phoneMoreContrast() ? 'more contrast' : null, phoneReducesMotion() ? 'reduce motion' : null].filter(Boolean).join(', ');
+  return (
+    <section className="mt-4" data-testid="info-display">
+      <h2 className="font-bold">Display settings in effect</h2>
+      <p className="text-sm text-[var(--ui-muted)]">{settings ? 'Set in the Studio (Design tab → Viewer display options), sent with Publish.' : 'This map has no display options: the campus look, with every option shown.'}</p>
+      <dl>
+        <Row label="Display & accessibility" value={onOff(rules.section)} testId="info-display-section" />
+        <Row label="Theme picker" value={rules.themePicker ? `shown: ${offeredThemeIds(settings).map(name).join(', ')}` : 'hidden'} testId="info-display-picker" />
+        <Row label="Default look" value={settings ? name(settings.default) : 'Campus default'} testId="info-display-default" />
+        {pair && <Row label="Follow phone’s light/dark" value={`${name(pair.light)} / ${name(pair.dark)}`} testId="info-display-pair" />}
+        <Row label="Keep campus brand" value={settings?.keepBrand ? 'on' : 'off'} />
+        <Row label="Options shown" value={`text size ${onOff(rules.options.largeText)}, reduce motion ${onOff(rules.options.reduceMotion)}, high contrast ${onOff(rules.options.highContrast)}`} testId="info-display-options" />
+        <Row label="Look showing" value={`${look.name} (${picked.auto ? 'Automatic: ' : ''}${WHY[picked.reason]})`} testId="info-display-look" />
+        <Row label="Saved on this phone for this campus" value={savedThemeChoice() ? name(savedThemeChoice()!) : 'nothing (follows the campus)'} />
+        <Row label="Text" value={`${shown.text}${saved.text !== shown.text ? ` (${saved.text} chosen, option hidden)` : ''}; root ${rootPx}px (the phone's own text size × the app's)`} testId="info-display-text" />
+        <Row label="High contrast switch" value={`${shown.contrast ? 'on' : 'off'}${saved.contrast !== shown.contrast ? ' (on chosen, option hidden)' : ''}`} testId="info-display-contrast" />
+        <Row label="Reduce motion" value={phoneReducesMotion() ? 'on (the phone asks)' : shown.motion === 'reduce' ? 'on (chosen)' : `off${saved.motion !== shown.motion ? ' (on chosen, option hidden)' : ''}`} testId="info-display-motion" />
+        <Row label="Phone settings" value={phone} testId="info-display-phone" />
+      </dl>
     </section>
   );
 }

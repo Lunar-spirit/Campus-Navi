@@ -14,10 +14,14 @@ export interface Display {
   voiceLang: string | null; // "en", or the campus's language (e.g. "kn-IN"); null = English
   raiseToView: boolean; // Camera guide: raise the phone for the camera, lower it for the map
   themes: Record<string, string>; // campus id → the look picked there (a theme id or "auto")
+  noted: Record<string, string>; // campus id → the hidden options the phone already told the visitor about
 }
 
 const KEY = 'campus-nav:display';
-const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, raiseToView: true, themes: {} };
+const DEFAULT: Display = { contrast: false, text: 'normal', motion: 'system', voice: false, voiceLang: null, raiseToView: true, themes: {}, noted: {} };
+
+const strings = (v: unknown): Record<string, string> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string')) : {};
 
 function load(): Display {
   try {
@@ -29,7 +33,8 @@ function load(): Display {
       voice: v.voice === true,
       voiceLang: typeof v.voiceLang === 'string' ? v.voiceLang : null,
       raiseToView: v.raiseToView !== false,
-      themes: v.themes && typeof v.themes === 'object' && !Array.isArray(v.themes) ? Object.fromEntries(Object.entries(v.themes).filter(([, id]) => typeof id === 'string')) : {},
+      themes: strings(v.themes),
+      noted: strings(v.noted),
     };
   } catch {
     return DEFAULT;

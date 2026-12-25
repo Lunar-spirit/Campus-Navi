@@ -1,11 +1,13 @@
 // DisplaySettings.tsx — "Display & accessibility": the look (a grid of the looks this campus offers, with
-// thumbnails), high contrast, text size, reduced motion and voice guidance, kept on this phone. A modal
-// dialog: focus moves in, Escape or Done closes it.
+// thumbnails), high contrast, text size, reduced motion and voice guidance, kept on this phone. The campus
+// decides (Studio → Design → Viewer display options) whether the theme grid, high contrast, text size and
+// reduce motion show; voice guidance and "Raise for camera" always do. A modal dialog: focus moves in,
+// Escape or Done closes it.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { AUTO_THEME, offeredThemes, themeThumbnailUrl, viewerLook } from '@campus-nav/core';
+import { AUTO_THEME, followPhonePair, offeredThemes, themeThumbnailUrl, viewerLook } from '@campus-nav/core';
 import { getDisplay, setDisplay, subscribeDisplay, type TextSize } from '../data/display';
 import { theme as campusTheme } from '../data/floor';
-import { campusSettings, chooseTheme, getPickedTheme, subscribeViewerTheme } from '../data/viewerTheme';
+import { campusSettings, chooseTheme, getDisplayRules, getPickedTheme, subscribeViewerTheme } from '../data/viewerTheme';
 import type { VoiceChoice } from '../hooks/useVoices';
 import { primaryButton } from './Sheet';
 
@@ -24,15 +26,17 @@ const SIZES: Array<{ id: TextSize; label: string }> = [
 export default function DisplaySettings({ onClose, voices, phoneReducesMotion }: Props) {
   const d = useSyncExternalStore(subscribeDisplay, getDisplay);
   const picked = useSyncExternalStore(subscribeViewerTheme, getPickedTheme);
+  const rules = useSyncExternalStore(subscribeViewerTheme, getDisplayRules);
   const settings = campusSettings();
-  const offered = settings ? offeredThemes(settings, campusTheme) : []; // none: an older map offers only its own look
-  const pair = settings?.followPhone && offered.some((o) => o.id === settings.followPhone!.light) && offered.some((o) => o.id === settings.followPhone!.dark) ? settings.followPhone : undefined;
+  const offered = settings && rules.themePicker ? offeredThemes(settings, campusTheme) : []; // none: an older map, theme choice off or one look
+  const pair = offered.length ? followPhonePair(settings) : undefined;
   const checkedId = picked.auto ? AUTO_THEME : picked.id;
   const lookUrl = (id: string) => themeThumbnailUrl(viewerLook(id, campusTheme, settings));
   const first = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLElement>(null);
   const opener = useRef<Element | null>(document.activeElement);
   useEffect(() => {
-    first.current?.focus();
+    (first.current ?? dialog.current)?.focus();
     const back = opener.current;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -62,7 +66,7 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
         aria-describedby={`${id}-hint`}
         disabled={disabled}
         onClick={() => onChange(!on)}
-        ref={id === 'contrast' && !offered.length ? first : undefined}
+        ref={!offered.length && id === (rules.options.highContrast ? 'contrast' : 'voice') ? first : undefined}
         className={`relative h-8 w-14 shrink-0 rounded-full border-2 disabled:opacity-40 ${on ? 'border-[var(--ui-primary)] bg-[var(--ui-primary)]' : 'border-[var(--ui-muted)] bg-[var(--ui-surface)]'}`}
         data-testid={`switch-${id}`}
       >
@@ -103,6 +107,8 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
         role="dialog"
         aria-modal="true"
         aria-labelledby="display-title"
+        ref={dialog}
+        tabIndex={-1}
         className="max-h-[90dvh] w-full overflow-y-auto rounded-t-[var(--ui-radius)] bg-[var(--ui-sheet)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 text-[var(--ui-text)] shadow-[var(--ui-shadow)]"
         data-testid="display-settings"
       >
@@ -123,14 +129,15 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
                     <img src={lookUrl(pair.dark)} alt="" className="absolute inset-0 h-full w-full object-cover [clip-path:polygon(100%_0,100%_100%,0_100%)]" />
                   </>,
                 )}
-              {offered.map((o) => themeTile(o.id, o.name, o.always ? `${o.description} Always available.` : o.description, <img src={lookUrl(o.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />))}
+              {offered.map((o) => themeTile(o.id, o.name, o.description, <img src={lookUrl(o.id)} alt="" className="absolute inset-0 h-full w-full object-cover" />))}
             </div>
             {picked.reason === 'phone-contrast' && <p className="mt-2 text-sm text-[var(--ui-muted)]">Your phone asks for more contrast, so a high-contrast look shows until you pick one.</p>}
             {picked.reason === 'phone-scheme' && <p className="mt-2 text-sm text-[var(--ui-muted)]">Following your phone’s {picked.id === pair?.dark ? 'dark' : 'light'} setting.</p>}
           </fieldset>
         )}
-        {toggleRow('High contrast', 'Black outlines, bold labels and a yellow route.', d.contrast, (on) => setDisplay({ contrast: on }), 'contrast')}
-        <fieldset className="py-2">
+        {rules.options.highContrast && toggleRow('High contrast', 'Black outlines, bold labels and a yellow route.', d.contrast, (on) => setDisplay({ contrast: on }), 'contrast')}
+        {rules.options.largeText && (
+        <fieldset className="py-2" data-testid="text-size">
           <legend className="font-semibold">Text size</legend>
           <div className="mt-1 flex gap-2" role="radiogroup" aria-label="Text size">
             {SIZES.map((s) => (
@@ -140,7 +147,8 @@ export default function DisplaySettings({ onClose, voices, phoneReducesMotion }:
             ))}
           </div>
         </fieldset>
-        {toggleRow(
+        )}
+        {rules.options.reduceMotion && toggleRow(
           'Reduce motion',
           phoneReducesMotion ? 'On, because your phone asks for less motion.' : 'No map fly-overs, sliding or moving dashes.',
           phoneReducesMotion || d.motion === 'reduce',

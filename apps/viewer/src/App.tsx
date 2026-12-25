@@ -64,7 +64,7 @@ import { RepeatFilter } from '@campus-nav/core';
 import DisplaySettings, { DisplayIcon } from './components/DisplaySettings';
 import { ExitsScreen, TourScreen, ToursScreen } from './screens/Extras';
 import { getDisplay, setDisplay, subscribeDisplay } from './data/display';
-import { dismissThemeNote, getThemeNote, subscribeViewerTheme } from './data/viewerTheme';
+import { dismissThemeNote, getDisplayRules, getThemeNote, subscribeViewerTheme } from './data/viewerTheme';
 import { useVoices } from './hooks/useVoices';
 import { spokenStep } from './components/NavSheet';
 
@@ -220,7 +220,8 @@ function Viewer() {
   const mapStatus = useSyncExternalStore(subscribeMapStatus, getMapStatus);
   const display = useSyncExternalStore(subscribeDisplay, getDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
-  const themeNote = useSyncExternalStore(subscribeViewerTheme, getThemeNote); // a picked look this map no longer offers
+  const themeNote = useSyncExternalStore(subscribeViewerTheme, getThemeNote); // a picked look or option this map no longer offers
+  const displayRules = useSyncExternalStore(subscribeViewerTheme, getDisplayRules); // the campus may hide Display & accessibility
   const voices = useVoices(campus.manifest.language);
   const phoneReducesMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
@@ -674,7 +675,7 @@ function Viewer() {
     ...(features.reports && cloudConfigured() ? [{ label: 'Report wrong info', onClick: () => navigate({ name: 'report', room: null }) }] : []),
     ...(toursNow.length ? [{ label: 'Tours', onClick: () => navigate({ name: 'tours' }) }] : []),
     ...(exitsAvailable && !PREVIEW ? [{ label: 'Exits', onClick: () => navigate({ name: 'exits' }) }] : []),
-    ...(!PREVIEW ? [{ label: 'Display & accessibility', onClick: () => setDisplayOpen(true) }] : []),
+    ...(!PREVIEW && displayRules.section ? [{ label: 'Display & accessibility', onClick: () => setDisplayOpen(true) }] : []),
   ];
   const examHalls = (campus.manifest.exam?.hallIds ?? []).map((id) => findPickable(id)).filter((r): r is Room => !!r);
   const tourPurpose = useRef<string | null>(null); // a sticker scan to start this tour
@@ -945,7 +946,7 @@ function Viewer() {
         bearing={bearing}
         onResetNorth={() => mapRef.current?.resetNorth()}
         leading={
-          !PREVIEW && (
+          !PREVIEW && displayRules.section && (
           <button
             type="button"
             aria-label="Display and accessibility"
@@ -1048,7 +1049,7 @@ function Viewer() {
 
       {sheet}
 
-      {displayOpen && <DisplaySettings onClose={() => setDisplayOpen(false)} voices={voices} phoneReducesMotion={phoneReducesMotion} />}
+      {displayOpen && displayRules.section && <DisplaySettings onClose={() => setDisplayOpen(false)} voices={voices} phoneReducesMotion={phoneReducesMotion} />}
 
       {toast && (
         <p role="status" aria-live="polite" className="absolute inset-x-6 z-[1500] break-all rounded-[var(--ui-button-radius)] bg-[var(--ui-text)] px-4 py-3 text-center text-sm text-[var(--ui-sheet)] shadow-[var(--ui-shadow)]" style={{ bottom: sheetHeight + 70 }}>

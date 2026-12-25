@@ -274,7 +274,7 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
     const look = id === CAMPUS_THEME ? theme : studioThemeLook(doc, id);
     if (look) sendThemeToPreview(look);
   };
-  const viewerThemesLocked = team.active && !can(team.campus, 'publisher') ? 'Only owners and publishers can change which looks visitors may pick. You can still copy and edit looks.' : null;
+  const viewerThemesLocked = team.active && !can(team.campus, 'publisher') ? 'Only owners and publishers can change the viewer display options. You can still copy and edit looks.' : null;
   const setMode = (m: Mode) => {
     setModeState(m);
     try {
@@ -549,7 +549,7 @@ function Studio({ practice, onPractice: switchPractice, onRestart }: { practice:
           </main>
           <aside className="min-h-0 overflow-y-auto border-l border-slate-200 bg-white p-4" aria-label="Design">
             <details open className="mb-5 rounded-lg border border-slate-200 p-3 open:pb-4" data-testid="viewer-themes-box">
-              <summary className="cursor-pointer text-sm font-semibold text-slate-700">Themes for viewers</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">Viewer display options</summary>
               <div className="mt-2">
                 <ViewerThemesPanel
                   doc={doc}
